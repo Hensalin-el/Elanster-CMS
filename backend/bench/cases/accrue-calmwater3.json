@@ -1,0 +1,61 @@
+{
+  "id": "accrue-calmwater3",
+  "reference": "https://accrue.framer.ai/",
+  "refName": "Accrue",
+  "about": "Multi-page run (Stage A): Home, About, Services, Contact. Tests the page plan, the reference partner pages, per-page checks, and the shared header/footer repair.",
+  "brief": {
+    "name": "Calmwater Physiotherapy",
+    "kind": "physiotherapy clinic",
+    "about": "A small physiotherapy clinic in Kochi for back and neck pain, sports injuries and recovery after surgery. One-to-one sessions with a qualified physiotherapist.",
+    "audience": "Office workers with back or neck pain, amateur athletes, and people recovering from an operation",
+    "goals": [
+      "Book an appointment",
+      "Call the clinic"
+    ],
+    "tone": "Friendly",
+    "color": "#0e7490",
+    "mode": "Light",
+    "pages": [
+      "Home",
+      "About",
+      "Services",
+      "Contact"
+    ],
+    "services": "Back and neck pain treatment\nSports injury rehab\nPost-surgery recovery",
+    "pains": "Will it hurt?\nHow many sessions will I need?",
+    "different": "Every session is one-to-one with the same physiotherapist from start to finish.",
+    "limits": "We do not do home visits.",
+    "phone": "+91 484 000 0000",
+    "email": "",
+    "whatsapp": "",
+    "address": "Kochi, Kerala",
+    "language": "English",
+    "fidelity": "close",
+    "imageStyle": "reference"
+  },
+  "wants": "The website must look and behave like the reference, on every page. The booking button must sit right under the main headline on the home page. Show the three treatments as cards on the Services page. Make the phone number easy to tap on a phone on every page. No stock photos of people in pain.",
+  "answers": [
+    {
+      "gap": {
+        "section": "5. Times and places",
+        "fact": "Opening hours"
+      },
+      "answer": "Monday to Saturday, 9am to 6pm. Closed on Sundays."
+    },
+    {
+      "gap": {
+        "section": "5. Times and places",
+        "fact": "Street address"
+      },
+      "answer": "14 Marine Drive, Ernakulam, Kochi 682031"
+    },
+    {
+      "gap": {
+        "section": "9. FAQ",
+        "fact": "Answer to 'Do I need a referral?'"
+      },
+      "answer": "No. You can book without a doctor's referral."
+    }
+  ],
+  "acceptSuggestions": true
+}

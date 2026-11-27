@@ -1,0 +1,29 @@
+{
+  "id": "accrue-calmwater",
+  "reference": "https://accrue.framer.ai/",
+  "refName": "Accrue",
+  "about": "NO INDEX path: a fictional physiotherapy clinic with gaps on purpose (no opening hours, no prices, no email), plus the client's own words. Tests research, missing facts, the requests check, the motion theme and the last pass.",
+  "brief": {
+    "name": "Calmwater Physiotherapy",
+    "kind": "physiotherapy clinic",
+    "about": "A small physiotherapy clinic in Kochi for back and neck pain, sports injuries and recovery after surgery. One-to-one sessions with a qualified physiotherapist.",
+    "audience": "Office workers with back or neck pain, amateur athletes, and people recovering from an operation",
+    "goals": ["Book an appointment", "Call the clinic"],
+    "tone": "Friendly",
+    "color": "#0e7490",
+    "mode": "Light",
+    "pages": ["Home"],
+    "services": "Back and neck pain treatment\nSports injury rehab\nPost-surgery recovery",
+    "pains": "Will it hurt?\nHow many sessions will I need?",
+    "different": "Every session is one-to-one with the same physiotherapist from start to finish.",
+    "limits": "We do not do home visits.",
+    "phone": "+91 484 000 0000",
+    "email": "",
+    "whatsapp": "",
+    "address": "Kochi, Kerala",
+    "language": "English",
+    "fidelity": "close",
+    "imageStyle": "reference"
+  },
+  "wants": "A calm, light website, no dark sections. The booking button must sit right under the main headline. Show the three treatments as cards. Make the phone number easy to tap on a phone. No stock photos of people in pain."
+}

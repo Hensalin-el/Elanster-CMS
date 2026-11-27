@@ -1,0 +1,68 @@
+import { safeFetch, sniffImage } from "./netguard";
+
+/* Free photos to fill the gap when a client did not upload their own pictures. Openverse needs no API key and its
+   search can be filtered to CC0 (public domain) results, so nothing here needs attribution to be used legally —
+   credit.txt still names the photographer as a courtesy. Never used for a client who gave their own photos: those
+   always come first (see refbuild.ts), these only fill in what is still missing. If the search fails for any
+   reason, the website is still generated without a real photo there (SVG/CSS decoration) rather than failing. */
+
+const API = "https://api.openverse.org/v1/images/";
+const UA = "ElansterCMS-StockPhotos/1.0 (fills image gaps in AI-generated websites with free, CC0 photos)";
+const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+/* Which photos may be used. The photo search does not judge pictures, so every result is checked by its own title and tags.
+   For EVERY kind of site, anything adult, suggestive, about gambling, weapons, violence or the occult is refused, and so is anything showing people in pain or
+   distress (illness, injury, grief): a clinic or care site must look calm, never shown with someone suffering. For a church the rules are stricter: alcohol, parties,
+   fashion and similar are refused as well, and the title or tags must name something a church website would show (a church or chapel, worship, prayer, a congregation,
+   a choir, stained glass…). A photo that fails is skipped, never used. */
+export const UNSAFE_ANY = /(sex|nude|naked|nudity|lingerie|underwear|bikini|swimsuit|topless|cleavage|erotic|porn|adult|nsfw|fetish|boudoir|escort|glamou?r|burlesque|stripper|casino|gambl|poker|weapon|\bgun\b|rifle|blood|violen|war\b|corpse|dead|skull|satan|devil|occult|witch|demon|zombie|horror|sensual|seduc)/i;
+/** People in pain or distress: never shown on a site, whatever it sells. */
+export const DISTRESS = /(\bpain(ful)?\b|\bhurt|injur|wound|bruis|bandage|syringe|\bsick|\bill(ness)?\b|disease|cancer|patient|bedridden|hospital bed|surgery|\bcry(ing)?\b|\btears?\b|sobbing|suffer|distress|anguish|grief|mourning|funeral|depress|anxiety|trauma|abuse|addict|overdose|starv|famine|refugee|homeless|victim|disaster)/i;
+/** Extra words refused only for a church site. */
+const UNSAFE_CHURCH_EXTRA = /(\bmodel(s|ing)?\b|\bbar\b|\bpub\b|beer|wine|cocktail|alcohol|vodka|whisk(e)?y|party|nightclub|cigar|smok(e|ing)|knife|tattoo|halloween|hell\b|fashion|beauty|lips|kiss|bride|wedding dress|dating)/i;
+/** The full list a church site is held to (kept as a named export for older callers). */
+export const UNSAFE = new RegExp(UNSAFE_ANY.source + "|" + UNSAFE_CHURCH_EXTRA.source, "i");
+export const CHURCH_WORDS = /(church|cathedral|chapel|abbey|basilica|minster|worship|congregation|sanctuary|\bpews?\b|altar|choir|prayer|\bpray|bible|hymn|stained glass|\bcross\b|steeple|spire|parish|sunday|baptis|communion|christian|clergy|priest|pastor|\bnave\b|monaster|cloister|nativity|candles?|rosary|vicar|bell tower|crucifix)/i;
+const CHURCH_KIND = /church|chapel|cathedral|worship|christian|ministry|parish/i;
+const OFF_TOPIC = /(concert|\bband\b|guitar|festival|\bstage\b|nightclub|\bdj\b|athlet|sport|football|soccer|agricultur|usda|politic|protest|riot|celebrity|actor|actress|singer|rapper)/i;
+type PhotoItem = { title?: string; tags?: { name?: string }[] };
+/** Is this search result fit for a site of the given kind? The church rules (extra refusals, must show something churchy) apply only when `kind` (else the query) is a church. */
+export function photoOkFor(query: string, item: PhotoItem, kind?: string): boolean {
+  const title = item.title ?? ""; const tags = (item.tags ?? []).map((t) => t.name ?? "");
+  const text = title + " " + tags.join(" ");
+  if (UNSAFE_ANY.test(text) || DISTRESS.test(text)) return false;
+  if (!CHURCH_KIND.test(kind ?? query)) return true;
+  if (UNSAFE_CHURCH_EXTRA.test(text)) return false;
+  // for a church the TITLE must name something a church shows, or at least two different tags must; and it must not be about something else
+  if (OFF_TOPIC.test(text)) return false;
+  return CHURCH_WORDS.test(title) || new Set(tags.filter((t) => CHURCH_WORDS.test(t)).map((t) => t.toLowerCase())).size >= 2;
+}
+/** Same check as photoOkFor, deciding church-or-not from the query alone (the older call). */
+export function photoOk(query: string, item: PhotoItem): boolean { return photoOkFor(query, item); }
+
+export type StockPhoto = { path: string; content: string; b64: true; credit: string };
+
+/** `kind` (the site's kind of business) decides which safety rules apply; leave it out to decide from the query. */
+export async function findStockPhotos(query: string, count: number, kind?: string): Promise<StockPhoto[]> {
+  const out: StockPhoto[] = [];
+  try {
+    const url = `${API}?${new URLSearchParams({ q: query.slice(0, 100), license: "cc0", mature: "false", page_size: String(20), category: "photograph" })}`;
+    const r = await fetch(url, { headers: { "User-Agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
+    if (!r || !r.ok) return [];
+    const j = (await r.json()) as { results?: { url: string; creator?: string; title?: string; foreign_landing_url?: string; tags?: { name?: string }[] }[] };
+    for (const item of j.results ?? []) {
+      if (out.length >= count) break;
+      if (!item.url || !photoOkFor(query, item, kind)) continue;
+      try {
+        const img = await safeFetch(item.url, { maxBytes: 6_000_000, timeoutMs: 10_000, httpsOnly: true });
+        if (!img.ok) continue;
+        const type = sniffImage(img.buf); if (!type || !(type in EXT)) continue;
+        out.push({
+          path: `images/stock-${out.length + 1}.${EXT[type]}`, content: img.buf.toString("base64"), b64: true,
+          credit: `"${(item.title ?? "Untitled").slice(0, 120)}" by ${(item.creator ?? "unknown").slice(0, 60)}, CC0 (public domain)${item.foreign_landing_url ? ` — ${item.foreign_landing_url}` : ""}`,
+        });
+      } catch { /* this one didn't download cleanly; try the next result instead of failing the whole search */ }
+    }
+  } catch { /* stock photos are a nice-to-have: a search failure must never fail the whole generation */ }
+  return out;
+}
