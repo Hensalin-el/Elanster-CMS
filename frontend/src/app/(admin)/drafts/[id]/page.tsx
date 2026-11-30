@@ -102,18 +102,18 @@ export default function DraftPage() {
       <div>
         {d.kind === "ai" && (() => {
           const cur = sel?.sec ? secs?.find((s) => s.index === sel.sec!.index) : undefined; const edge = cur?.kind === "header" || cur?.kind === "footer";
-          const tb: React.CSSProperties = { height: 34, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--card, #fff)", color: "var(--ink)", font: "600 13px system-ui, sans-serif", cursor: "pointer" };
-          return (<div role="toolbar" aria-label="Page editor" style={{ position: "sticky", top: 8, zIndex: 5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: 8, marginBottom: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--card, #fff)", boxShadow: "0 4px 16px rgba(0,0,0,.06)" }}>
-            <button type="button" onClick={() => setAddAfter(cur ? cur.index : -1)} style={{ ...tb, background: "#116dff", borderColor: "#116dff", color: "#fff" }}>+ Add section</button>
+          return (<div role="toolbar" aria-label="Page editor" style={{ position: "sticky", top: 8, zIndex: 5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: "8px 10px", marginBottom: 12, border: "1px solid var(--line)", borderRadius: 999, background: "var(--card)", boxShadow: "0 6px 20px rgba(0,0,0,.08)" }}>
+            <button type="button" className="btn orange" onClick={() => setAddAfter(cur ? cur.index : -1)} style={{ boxShadow: "0 4px 14px rgba(242,111,44,.3)" }}>+ Add</button>
+            <span aria-hidden="true" style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 4px" }} />
             {cur ? <>
-              <span style={{ padding: "6px 10px", borderRadius: 6, background: "#e7f0ff", color: "#0b4fc2", font: "600 13px system-ui, sans-serif" }} title="The chosen section">{cur.label}</span>
-              {!edge && <button type="button" style={tb} onClick={() => secAct(cur.index, "up")} aria-label="Move section up">&#8593; Up</button>}
-              {!edge && <button type="button" style={tb} onClick={() => secAct(cur.index, "down")} aria-label="Move section down">&#8595; Down</button>}
-              {!edge && <button type="button" style={tb} onClick={() => secAct(cur.index, "duplicate")}>Duplicate</button>}
-              <button type="button" style={tb} onClick={() => secAct(cur.index, sel?.sec?.hidden ? "show" : "hide")}>{sel?.sec?.hidden ? "Show" : "Hide"}</button>
-              {!edge && <button type="button" style={{ ...tb, color: "#b42318" }} onClick={() => secAct(cur.index, "delete")}>Delete</button>}
-              <button type="button" style={{ ...tb, marginLeft: "auto" }} onClick={clearSel}>Done</button>
-            </> : <span className="mut" style={{ fontSize: 13, paddingLeft: 4 }}>Point at a section to see its tools; click anything to edit it. Double-click text to type.</span>}
+              <span style={{ padding: "6px 12px", borderRadius: 999, background: "var(--peach)", color: "var(--orange)", fontWeight: 650, fontSize: 13, maxWidth: 220, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title="The chosen section">{cur.label}</span>
+              {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "up")} aria-label="Move section up">&#8593; Up</button>}
+              {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "down")} aria-label="Move section down">&#8595; Down</button>}
+              {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "duplicate")}>Duplicate</button>}
+              <button type="button" className="btn sm" onClick={() => secAct(cur.index, sel?.sec?.hidden ? "show" : "hide")}>{sel?.sec?.hidden ? "Show" : "Hide"}</button>
+              {!edge && <button type="button" className="btn sm danger" onClick={() => secAct(cur.index, "delete")}>Delete</button>}
+              <button type="button" className="btn dark sm" style={{ marginLeft: "auto" }} onClick={clearSel}>Done</button>
+            </> : <span className="mut" style={{ fontSize: 13, paddingLeft: 2 }}>Click a section or anything on the page to edit it. Double-click text to type.</span>}
           </div>);
         })()}
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />

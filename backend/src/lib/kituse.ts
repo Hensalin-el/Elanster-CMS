@@ -19,7 +19,7 @@ export async function kitRubric(ids: string[] = defaultKitIds()): Promise<{ text
 export const layoutMenu = (): string =>
   SECTION_LIBRARY.filter((t) => t.key !== "navbar" && t.key !== "footer").map((t) => `- ${t.key}: ${t.variants.map((v) => `${v.id} (${v.name})`).join("; ")}`).join("\n");
 
-const TOKEN = /\[\s*([a-z]+)\s*:\s*([a-z]\d+)\s*\]/gi;
+const TOKEN = /\[\s*([a-z]+)\s*:\s*([a-z]x?\d+[dt]?)\s*\]/gi;   // h3, and the showcase (hx2) and brand-tone (h1d, w2t) designs
 
 /** The layout ids a page's section lines name, as "[type:id]". Unknown ids are ignored. */
 export function layoutIds(sections: string[]): { type: string; id: string }[] {

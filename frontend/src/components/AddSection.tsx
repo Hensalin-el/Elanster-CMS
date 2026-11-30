@@ -127,7 +127,7 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginLeft: "auto" }}>Where
           <select value={after} onChange={(e) => setAfter(e.target.value)} aria-label="Where to add it" style={{ maxWidth: 240 }}>
             <option value="end">At the end of the page</option>{places.map((s) => <option key={s.index} value={s.index}>After “{s.label}”</option>)}</select></label>
-        <button type="button" className="btn sm" onClick={() => { setGen((g) => !g); setErr(""); }} aria-expanded={gen} style={{ color: "var(--accent, #2563eb)" }}><Sparkles size={13} aria-hidden="true" /> Generate with AI</button>
+        <button type="button" className="btn sm" onClick={() => { setGen((g) => !g); setErr(""); }} aria-expanded={gen} style={{ color: "var(--orange)" }}><Sparkles size={13} aria-hidden="true" /> Generate with AI</button>
         <button type="button" className="btn sm" onClick={onClose} autoFocus>Close</button>
       </div>
       {gen && <div style={{ display: "flex", gap: 8, padding: "10px 16px", borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
@@ -138,7 +138,7 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
         <nav className="ins-side" aria-label="Groups" style={{ borderRight: "1px solid var(--line)", overflow: "auto", padding: 8 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px", margin: "2px 2px 6px" }}><Search size={14} aria-hidden="true" />
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search elements and sections" style={{ border: 0, outline: 0, background: "none", font: "inherit", fontSize: 14, width: "100%", color: "inherit" }} /></label>
-          {meta?.types.some((t) => t.key === "blank") && <button type="button" style={{ ...side(sel.kind === "grp" && sel.key === "Blank" && !query), color: "var(--accent, #2563eb)", fontWeight: 650 }} onClick={() => { setSel({ kind: "grp", key: "Blank" }); setElm(null); setQ(""); }}><Plus size={13} aria-hidden="true" /> Blank section</button>}
+          {meta?.types.some((t) => t.key === "blank") && <button type="button" style={{ ...side(sel.kind === "grp" && sel.key === "Blank" && !query), color: "var(--orange)", fontWeight: 650 }} onClick={() => { setSel({ kind: "grp", key: "Blank" }); setElm(null); setQ(""); }}><Plus size={13} aria-hidden="true" /> Blank section</button>}
           <div style={head}>Sections</div>
           {groups.filter((g) => g !== "Blank").map((g) => <button key={g} type="button" style={side(sel.kind === "grp" && sel.key === g && !query)} aria-current={sel.kind === "grp" && sel.key === g && !query} onClick={() => { setSel({ kind: "grp", key: g }); setElm(null); setQ(""); }}>{g}</button>)}
           <div style={head}>Elements</div>

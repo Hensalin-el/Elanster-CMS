@@ -84,6 +84,7 @@ const QA_EXPR = `(function(){
   function parse(c){ var n = nums(c); return n && n.length >= 3 ? { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1 } : null; }
   function lum(c){ function f(v){ v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); } return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
   function ratio(a,b){ var l1 = lum(a), l2 = lum(b); return (Math.max(l1,l2) + 0.05) / (Math.min(l1,l2) + 0.05); }
+  function overPicture(e, r){ var x = r.left + r.width / 2, y = r.top + r.height / 2; if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false; var st = document.elementsFromPoint(x, y); for (var i = 0; i < st.length; i++) { var n = st[i]; if (n === e || e.contains(n) || n.contains(e)) continue; if (/^(IMG|VIDEO|CANVAS|PICTURE)$/.test(n.tagName)) return true; var b = getComputedStyle(n).backgroundImage; if (b && b !== 'none' && b.indexOf('url(') >= 0) return true; } return false; }
   function bg(start){ var el = start, steps = 0; while (el && steps++ < 24) { var cs = getComputedStyle(el); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; var c = parse(cs.backgroundColor); if (c && c.a > 0.95) return c; el = el.parentElement; } return { r: 255, g: 255, b: 255, a: 1 }; }
   var out = { url: location.pathname, width: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth + 1, scrollWidth: document.documentElement.scrollWidth, wide: [], brokenImages: [], contrast: [], errors: errs.slice(0,10), textLength: document.body && document.body.innerText ? document.body.innerText.trim().length : 0, missingAlt: 0 };
   var all = document.querySelectorAll('*');
@@ -91,7 +92,7 @@ const QA_EXPR = `(function(){
   var imgs = document.querySelectorAll('img');
   for (var j = 0; j < imgs.length; j++) { var im = imgs[j]; if (im.complete && im.naturalWidth === 0) out.brokenImages.push(im.getAttribute('src') || ''); if (!im.getAttribute('alt')) out.missingAlt++; }
   var els = document.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,a,button,span,label,td,th,small,strong,em');
-  for (var k = 0; k < els.length; k++) { var e = els[k], t = (e.innerText || '').trim(); if (!t || t.length > 220) continue; var cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue; var er = e.getBoundingClientRect(); if (er.width < 2 || er.height < 2) continue; var fg = parse(cs.color); if (!fg || fg.a < 0.9) continue; var back = bg(e); if (!back) continue; var cr = ratio(fg,back), size = parseFloat(cs.fontSize) || 16, weight = parseInt(cs.fontWeight,10) || 400; var need = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5; if (cr < need - 0.05) { out.contrast.push({ text: t.slice(0,60), ratio: Math.round(cr * 100) / 100, need: need, color: cs.color, bg: 'rgb(' + back.r + ',' + back.g + ',' + back.b + ')' }); if (out.contrast.length >= 12) break; } }
+  for (var k = 0; k < els.length; k++) { var e = els[k], t = (e.innerText || '').trim(); if (!t || t.length > 220) continue; var cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue; var er = e.getBoundingClientRect(); if (er.width < 2 || er.height < 2) continue; var fg = parse(cs.color); if (!fg || fg.a < 0.9) continue; if (overPicture(e, er)) continue; var back = bg(e); if (!back) continue; var cr = ratio(fg,back), size = parseFloat(cs.fontSize) || 16, weight = parseInt(cs.fontWeight,10) || 400; var need = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5; if (cr < need - 0.05) { out.contrast.push({ text: t.slice(0,60), ratio: Math.round(cr * 100) / 100, need: need, color: cs.color, bg: 'rgb(' + back.r + ',' + back.g + ',' + back.b + ')' }); if (out.contrast.length >= 12) break; } }
   return out;
 })()`;
 
@@ -200,7 +201,10 @@ export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: b
       const p = resolve(dir, "./" + f.path.replace(/^\/+/, ""));
       if (p !== dir && !p.startsWith(dir + sep)) continue;
       await mkdir(dirname(p), { recursive: true });
-      const raw = f.b64 ? Buffer.from(f.content, "base64").toString("utf8") : f.content;
+      // a picture is written as its bytes: turning it into text first corrupted every photo, so the checks saw broken pictures and
+      // measured text over them as unreadable
+      if (f.b64) { await writeFile(p, Buffer.from(f.content, "base64")); continue; }
+      const raw = f.content;
       // probeSite already fails a missing phone-scaling tag. Add it here only so the browser measures the design at the
       // width we asked for instead of the 980px desktop layout a phone uses for pages without it.
       const content = /\.html?$/i.test(f.path) && !/<meta[^>]+name=["']viewport["']/i.test(raw)

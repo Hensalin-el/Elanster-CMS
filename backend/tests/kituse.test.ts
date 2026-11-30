@@ -20,6 +20,10 @@ test("a section line that names a layout hands that layout's markup to the page 
   assert.equal((layoutsFor(["[hero:h1]", "[hero:h2]", "[hero:h3]", "[hero:h4]", "[faq:f1]"]).match(/^\[\w+:\w+\] /gm) ?? []).length, 4, "at most four layouts per page");
 });
 
+test("showcase and brand-tone layouts are handed over too", () => {
+  assert.deepEqual(layoutIds(["[hero:hx2] hero", "[events:ex1] week", "[welcome:w2t] welcome", "[hero:h1d] dark"]), [{ type: "hero", id: "hx2" }, { type: "events", id: "ex1" }, { type: "welcome", id: "w2t" }, { type: "hero", id: "h1d" }]);
+});
+
 test("a layout token in front of a section line does not hide what the section is", () => {
   const k = sectionKeys(["[hero:h3] hero: full-bleed photograph", "[faq:f1] before you come: four first-visit questions", "[cta:c2] closing band: Come this Sunday"]);
   for (const x of ["hero", "faq", "cta"]) assert.ok(k.includes(x as never), `${x} missing from ${k}`);
