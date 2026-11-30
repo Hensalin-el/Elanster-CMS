@@ -89,6 +89,13 @@ const withPage = (files: DraftFile[], page: string, fn: (html: string) => string
 export function setElementStyle(files: DraftFile[], page: string, path: number[], tags: string[], props: Record<string, string>): Result {
   const decls: Record<string, string | null> = {};
   for (const [k, raw] of Object.entries(props)) {
+    if (k === "backgroundPhoto") {   // a section background picture (like the builders' "Replace background"): one of the site's own pictures, under a dark tint so text stays readable
+      const v = String(raw).trim();
+      if (!v) { decls["background-image"] = null; decls["background-size"] = null; decls["background-position"] = null; continue; }
+      if (!/^(\.\.\/)*[a-z0-9][a-z0-9/_.-]{0,160}\.(jpe?g|png|webp|avif)$/i.test(v) || v.includes("..//")) return { ok: false, error: "That picture is not one of the site's pictures." };
+      decls["background-image"] = `linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url('${v}')`; decls["background-size"] = "cover"; decls["background-position"] = "center"; decls["color"] = "#ffffff";
+      continue;
+    }
     const p = STYLE_PROPS[k]; if (!p) return { ok: false, error: `Cannot change “${k}”.` };
     const v = String(raw).trim(); if (!v) { decls[p.css] = null; continue; }
     if (!p.ok(v)) return { ok: false, error: `“${v}” is not a valid ${k.replace(/([A-Z])/g, " $1").toLowerCase()}.` };

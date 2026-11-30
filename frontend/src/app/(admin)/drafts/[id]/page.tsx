@@ -2,14 +2,14 @@
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Files, History, Palette, PencilLine, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, useToast } from "@/components/ui";
 import { Preview, type DFile, type EditMsg, type PreviewHandle, type Selection } from "@/components/DraftPreview";
 import { DraftInspector } from "@/components/DraftInspector";
 import { useSections } from "@/components/useSections";
 import { DraftTextEditor, type DraftFields } from "@/components/DraftTextEditor";
 import { AddSection } from "@/components/AddSection";
-import { AiPanel } from "@/components/AiPanel";
+import { SectionBackground } from "@/components/SectionBackground";
 import { useClickEdit } from "@/components/DraftClickEdit";
 import { DraftHistory } from "@/components/DraftHistory";
 import { DraftImages } from "@/components/DraftImages";
@@ -99,7 +99,7 @@ export default function DraftPage() {
     {d.kind === "ai" && <BlankPicturesBanner draftId={id} files={d.files} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />}
     <RepairBanner draftId={id} files={d.files} isClone={!!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
-    <style>{`.ed3{display:grid;grid-template-columns:300px minmax(0,1fr) 310px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0}.ed3>.ed-ai{order:2}@media(max-width:1280px){.ed3{grid-template-columns:minmax(0,1fr) 310px}.ed3>.ed-tools{order:3;grid-column:1/-1}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-ai{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
+    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 280px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}@media(max-width:1280px){.ed3{grid-template-columns:340px minmax(0,1fr)}.ed3>.ed-pub{order:3;grid-column:1/-1;position:static!important}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-tools{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
     <div className={d.kind === "ai" ? "ed3" : "ed2"}>
       <div className="ed-page">
         {d.kind === "ai" && (() => {
@@ -112,6 +112,11 @@ export default function DraftPage() {
               {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "up")} aria-label="Move section up">&#8593; Up</button>}
               {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "down")} aria-label="Move section down">&#8595; Down</button>}
               {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "duplicate")}>Duplicate</button>}
+              <span onMouseDownCapture={() => prev.current?.post({ elSelect: "section" })}><SectionBackground files={d.files} page={page} onPick={(props) => {
+                if (!sel || sel.kind !== "block") { toast("Click the section's edit icon first, then choose a background."); return; }
+                api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "style", page, path: sel.path, tags: sel.tags, props } })
+                  .then((r) => { onClickSaved(r.files, r.textFields); toast("Background changed"); }).catch((e) => toast((e as Error).message));
+              }} /></span>
               <button type="button" className="btn sm" onClick={() => secAct(cur.index, sel?.sec?.hidden ? "show" : "hide")}>{sel?.sec?.hidden ? "Show" : "Hide"}</button>
               {!edge && <button type="button" className="btn sm danger" onClick={() => secAct(cur.index, "delete")}>Delete</button>}
               <button type="button" className="btn dark sm" style={{ marginLeft: "auto" }} onClick={clearSel}>Done</button>
@@ -120,12 +125,6 @@ export default function DraftPage() {
         })()}
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />
       </div>
-      {d.kind === "ai" && <div className="ed-ai">{(() => { const cur = sel?.sec ? secs?.find((x) => x.index === sel.sec!.index) : undefined;
-        return <AiPanel section={cur ? { index: cur.index, label: cur.label } : null} busy={!!busy}
-          onGenerate={() => { setAddGen(true); setAddAfter(cur ? cur.index : -1); }} onAdd={() => { setAddGen(false); setAddAfter(cur ? cur.index : -1); }}
-          onDesign={() => { setTab("page"); toast("Colours and fonts are under Page, on the left."); }}
-          onAskSection={async (index, text) => { try { const r = await api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "instruct", page, index, instruction: text } }); onApplied(r.files, r.textFields); toast("Section changed. Undo it in History if you prefer the old one."); return true; } catch (e) { toast((e as Error).message); return false; } }}
-          onAskPage={(text) => applyChange(text)} onClearSection={clearSel} />; })()}</div>}
       <div className="ed-tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {d.kind === "template" ? <div className="card"><h2 style={{ marginTop: 0 }}>Customise <small className="mut" style={{ fontWeight: 400 }}>{saved}</small></h2>
           <div className="field"><label htmlFor="dn">Website name</label><input id="dn" type="text" value={name} onChange={(e) => change({ name: e.target.value })} /></div>
@@ -137,8 +136,9 @@ export default function DraftPage() {
           {!qs.length && <p className="mut">This design has no questions. Change the text after publishing, in the page editor.</p>}</div>
         : <>
           {stylesRun && <DraftStyles key={stylesRun.nonce} draftId={id} files={d.files} page={page} secs={secs} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} autoRun={stylesRun.index} />}
-          <div role="tablist" aria-label="Editor panel" style={{ display: "flex", gap: 6 }}>
-            {([["edit", "Edit"], ["pages", "Pages"], ["page", "Page"], ["history", "History"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={"btn sm" + (tab === k ? " dark" : "")} onClick={() => setTab(k)}>{l}{k === "edit" && sel ? " •" : ""}</button>)}
+          <div role="tablist" aria-label="Editor tools" aria-orientation="vertical" className="ed-rail">
+            {([["edit", "Edit", PencilLine], ["pages", "Pages", Files], ["page", "Design", Palette], ["history", "History", History]] as const).map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} title={l} onClick={() => setTab(k)} className={"ed-rail-btn" + (tab === k ? " on" : "")}><I size={18} aria-hidden="true" /><span>{l}</span>{k === "edit" && sel ? <i aria-hidden="true" /> : null}</button>)}
+            <button type="button" title="Add a section" onClick={() => { setAddGen(false); setAddAfter(sel?.sec ? sel.sec.index : -1); }} className="ed-rail-btn"><Plus size={18} aria-hidden="true" /><span>Add</span></button>
           </div>
           {tab === "edit" && <DraftInspector key={sel ? `${page}:${sel.kind}:${sel.path.join(".")}` : "none"} draftId={id} files={d.files} page={page} pages={d.files.filter((f) => /\.html?$/i.test(f.path)).map((f) => f.path)} sel={sel} secs={secs}
             reference={(d.source as { reference?: { name: string; creator?: string | null; url: string } }).reference ?? null} onApplied={(f, t) => { onApplied(f, t); }}
@@ -160,6 +160,9 @@ export default function DraftPage() {
             <DraftImages draftId={id} files={d.files} onDone={onClickSaved} />
             {d.textFields && <DraftTextEditor draftId={id} textFields={d.textFields} activePath={page} onSaved={(files, textFields) => setD((x) => (x ? { ...x, files, textFields } : x))} />}</>}
           {tab === "history" && <DraftHistory draftId={id} files={d.files} onMoved={(f, t) => { onClickSaved(f, t); clearSel(); }} />}</>}
+        <button className="btn danger" onClick={async () => { if (!confirm(`Delete the draft “${d.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${id}`, { method: "DELETE" }); router.push("/drafts"); } catch (e) { setErr((e as Error).message); } }}><Trash2 size={14} /> Delete draft</button>
+      </div>
+      {d.kind === "ai" ? <div className="ed-pub" style={{ display: "flex", flexDirection: "column", gap: 14, position: "sticky", top: 8 }}>
         {d.websiteId ? <div className="card"><h2 style={{ marginTop: 0 }}>Published</h2><p className="mut">This draft is already a website.</p><Link className="btn dark" href="/websites">Open Websites</Link></div>
         : <form className="card" onSubmit={(e) => { e.preventDefault(); publish(); }}><h2 style={{ marginTop: 0 }}>Last step: publish</h2>
           <p className="mut" style={{ marginTop: -4 }}>Connect an empty GitHub repository. The files are saved there and the website joins your CMS.</p>
@@ -171,7 +174,19 @@ export default function DraftPage() {
             <ul style={{ margin: "4px 0 8px 18px" }}>{pubProblems.slice(0, 15).map((p) => <li key={p.id + (p.page ?? "") + p.message}>{p.page ? `${p.page}: ` : ""}{p.message}</li>)}</ul>
             <button type="button" className="btn sm" disabled={!!busy} onClick={() => { if (confirm(`Publish anyway, with ${pubProblems.length} problem(s) still open? Visitors will see them.`)) void publish(true); }}>Publish anyway</button></div>}</form>}
         {err && !pubProblems.length && <p className="err-text" role="alert">{err}</p>}
-        <button className="btn danger" onClick={async () => { if (!confirm(`Delete the draft “${d.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${id}`, { method: "DELETE" }); router.push("/drafts"); } catch (e) { setErr((e as Error).message); } }}><Trash2 size={14} /> Delete draft</button>
-      </div></div>{click.ui}
+      </div> : <div style={{ display: "contents" }}>
+        {d.websiteId ? <div className="card"><h2 style={{ marginTop: 0 }}>Published</h2><p className="mut">This draft is already a website.</p><Link className="btn dark" href="/websites">Open Websites</Link></div>
+        : <form className="card" onSubmit={(e) => { e.preventDefault(); publish(); }}><h2 style={{ marginTop: 0 }}>Last step: publish</h2>
+          <p className="mut" style={{ marginTop: -4 }}>Connect an empty GitHub repository. The files are saved there and the website joins your CMS.</p>
+          <div className="field"><label htmlFor="p-r">GitHub repository (new, empty)</label><input id="p-r" type="text" required value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Hensalin/my-website" autoComplete="off" spellCheck={false} /></div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}><div className="field"><label htmlFor="p-b">Branch</label><input id="p-b" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} /></div>
+            <div className="field"><label htmlFor="p-d">Live address</label><input id="p-d" type="text" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="optional" /></div></div>
+          <button className="btn dark" disabled={!!busy}>Connect GitHub and publish</button>
+          {pubProblems.length > 0 && <div className="err-text" role="alert" style={{ marginTop: 10, fontSize: 13 }}><b>Not ready to publish yet:</b>
+            <ul style={{ margin: "4px 0 8px 18px" }}>{pubProblems.slice(0, 15).map((p) => <li key={p.id + (p.page ?? "") + p.message}>{p.page ? `${p.page}: ` : ""}{p.message}</li>)}</ul>
+            <button type="button" className="btn sm" disabled={!!busy} onClick={() => { if (confirm(`Publish anyway, with ${pubProblems.length} problem(s) still open? Visitors will see them.`)) void publish(true); }}>Publish anyway</button></div>}</form>}
+        {err && !pubProblems.length && <p className="err-text" role="alert">{err}</p>}
+      </div>}
+    </div>{click.ui}
     {addAfter !== null && <AddSection draftId={id} activePath={page} files={d.files} sections={secs} presetAfter={addAfter < 0 ? null : addAfter} startGen={addGen} onAdded={onClickSaved} onClose={() => { setAddAfter(null); setAddGen(false); }} />}{el}</>);
 }
