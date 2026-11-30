@@ -9,6 +9,7 @@ import { DraftInspector } from "@/components/DraftInspector";
 import { useSections } from "@/components/useSections";
 import { DraftTextEditor, type DraftFields } from "@/components/DraftTextEditor";
 import { AddSection } from "@/components/AddSection";
+import { AiPanel } from "@/components/AiPanel";
 import { useClickEdit } from "@/components/DraftClickEdit";
 import { DraftHistory } from "@/components/DraftHistory";
 import { DraftImages } from "@/components/DraftImages";
@@ -38,7 +39,7 @@ export default function DraftPage() {
   const onClickSaved = useCallback((files: DFile[], textFields: DraftFields) => setD((x) => (x ? { ...x, files, textFields: textFields ?? x.textFields } : x)), []);
   const click = useClickEdit({ draftId: id, files: d?.files ?? [], textFields: d?.textFields, page, onSaved: onClickSaved, toast });
   const secs = useSections(id, page, d?.files);
-  const [addAfter, setAddAfter] = useState<number | null>(null);
+  const [addAfter, setAddAfter] = useState<number | null>(null); const [addGen, setAddGen] = useState(false);
   const clickEdit = click.onEdit;
   const [sel, setSel] = useState<Selection | null>(null);
   const [tab, setTab] = useState<"edit" | "pages" | "page" | "history">("edit");
@@ -82,9 +83,9 @@ export default function DraftPage() {
     timer.current = setTimeout(async () => { try { const r = await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { answers: patch.answers ?? ans, name: (patch.name ?? name).trim().length >= 2 ? (patch.name ?? name) : undefined } });
       setD((x) => (x ? { ...x, files: r.files ?? x.files, name: patch.name ?? x.name } : x)); setSaved("Saved"); setErr(""); } catch (e) { setSaved(""); setErr((e as Error).message); } }, 700);
   };
-  const applyChange = async () => { if (!d) return; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
-    try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief, previous: { files: d.files.filter((f) => !f.b64), feedback } } });
-      await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${feedback.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
+  const applyChange = async (text: string = feedback): Promise<boolean> => { if (!d) return false; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
+    try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief, previous: { files: d.files.filter((f) => !f.b64), feedback: text } } });
+      await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${text.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); return true; } catch (e) { setErr((e as Error).message); return false; } finally { setBusy(""); } };
   // the publish check's problems (placeholders, contact fallback, broken links, a page still being built): shown as a list, with "Publish anyway"
   const [pubProblems, setPubProblems] = useState<{ id: string; page?: string; message: string }[]>([]);
   const publish = async (force = false) => { setErr(""); setBusy("Publishing…");
@@ -98,8 +99,9 @@ export default function DraftPage() {
     {d.kind === "ai" && <BlankPicturesBanner draftId={id} files={d.files} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />}
     <RepairBanner draftId={id} files={d.files} isClone={!!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 350px", gap: 18, alignItems: "start" }}>
-      <div>
+    <style>{`.ed3{display:grid;grid-template-columns:300px minmax(0,1fr) 310px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0}.ed3>.ed-ai{order:2}@media(max-width:1280px){.ed3{grid-template-columns:minmax(0,1fr) 310px}.ed3>.ed-tools{order:3;grid-column:1/-1}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-ai{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
+    <div className={d.kind === "ai" ? "ed3" : "ed2"}>
+      <div className="ed-page">
         {d.kind === "ai" && (() => {
           const cur = sel?.sec ? secs?.find((s) => s.index === sel.sec!.index) : undefined; const edge = cur?.kind === "header" || cur?.kind === "footer";
           return (<div role="toolbar" aria-label="Page editor" style={{ position: "sticky", top: 8, zIndex: 5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: "8px 10px", marginBottom: 12, border: "1px solid var(--line)", borderRadius: 999, background: "var(--card)", boxShadow: "0 6px 20px rgba(0,0,0,.08)" }}>
@@ -118,7 +120,13 @@ export default function DraftPage() {
         })()}
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {d.kind === "ai" && <div className="ed-ai">{(() => { const cur = sel?.sec ? secs?.find((x) => x.index === sel.sec!.index) : undefined;
+        return <AiPanel section={cur ? { index: cur.index, label: cur.label } : null} busy={!!busy}
+          onGenerate={() => { setAddGen(true); setAddAfter(cur ? cur.index : -1); }} onAdd={() => { setAddGen(false); setAddAfter(cur ? cur.index : -1); }}
+          onDesign={() => { setTab("page"); toast("Colours and fonts are under Page, on the left."); }}
+          onAskSection={async (index, text) => { try { const r = await api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "instruct", page, index, instruction: text } }); onApplied(r.files, r.textFields); toast("Section changed. Undo it in History if you prefer the old one."); return true; } catch (e) { toast((e as Error).message); return false; } }}
+          onAskPage={(text) => applyChange(text)} onClearSection={clearSel} />; })()}</div>}
+      <div className="ed-tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {d.kind === "template" ? <div className="card"><h2 style={{ marginTop: 0 }}>Customise <small className="mut" style={{ fontWeight: 400 }}>{saved}</small></h2>
           <div className="field"><label htmlFor="dn">Website name</label><input id="dn" type="text" value={name} onChange={(e) => change({ name: e.target.value })} /></div>
           {qs.map((q) => (<div className="field" key={q.key}><label htmlFor={"q-" + q.key}>{q.label}{q.required && " *"}</label>
@@ -144,7 +152,7 @@ export default function DraftPage() {
               <p className="mut" style={{ marginTop: -6, fontSize: 13 }}>For a change to one part, click that part instead: it is quicker and uses fewer AI credits.</p>
               <div className="field"><textarea rows={4} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Make the hero bigger, use a darker blue, add a pricing section…" aria-label="What should change?" /></div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button className="btn" disabled={!!busy || feedback.trim().length < 3} onClick={applyChange}><RefreshCw size={14} /> Apply change</button>
+                <button className="btn" disabled={!!busy || feedback.trim().length < 3} onClick={() => void applyChange()}><RefreshCw size={14} /> Apply change</button>
                 <button className="btn" disabled={!!busy} title="Checks the whole website against the anti-AI-look rules and fixes what it finds" onClick={() => setFeedback(LESS_AI)}>Make it look less AI-made</button></div></div>
             <DraftStyles draftId={id} files={d.files} page={page} secs={secs} onApplied={onClickSaved} />
             <DraftBrandStyles draftId={id} files={d.files} onApplied={onClickSaved} />
@@ -165,5 +173,5 @@ export default function DraftPage() {
         {err && !pubProblems.length && <p className="err-text" role="alert">{err}</p>}
         <button className="btn danger" onClick={async () => { if (!confirm(`Delete the draft “${d.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${id}`, { method: "DELETE" }); router.push("/drafts"); } catch (e) { setErr((e as Error).message); } }}><Trash2 size={14} /> Delete draft</button>
       </div></div>{click.ui}
-    {addAfter !== null && <AddSection draftId={id} activePath={page} files={d.files} sections={secs} presetAfter={addAfter < 0 ? null : addAfter} onAdded={onClickSaved} onClose={() => setAddAfter(null)} />}{el}</>);
+    {addAfter !== null && <AddSection draftId={id} activePath={page} files={d.files} sections={secs} presetAfter={addAfter < 0 ? null : addAfter} startGen={addGen} onAdded={onClickSaved} onClose={() => { setAddAfter(null); setAddGen(false); }} />}{el}</>);
 }

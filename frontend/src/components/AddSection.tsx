@@ -57,12 +57,12 @@ function usePreviewPhotos(files: DFile[], page: string): Record<string, string> 
 /** The insert picker, laid out like Framer's Elements panel: groups on the left (with search), a grid of tiles on the right. Pick a tile,
     fill in its details if it has any, pick a style, and it is added right after the section you choose. Opened from the card on the
     draft screen, or from "+ Add section" between two sections in the preview. Every addition is one step in History. */
-export function AddSection({ draftId, activePath, files, sections, onAdded, presetAfter = null, onClose }: {
+export function AddSection({ draftId, activePath, files, sections, onAdded, presetAfter = null, onClose, startGen = false }: {
   draftId: string; activePath: string; files: DFile[]; sections: PageSection[] | null; onAdded: (files: DFile[], textFields: DraftFields) => void;
-  presetAfter?: number | null; onClose?: () => void;
+  presetAfter?: number | null; onClose?: () => void; startGen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  if (onClose) return <Panel {...{ draftId, activePath, files, sections, onAdded, presetAfter, onClose }} />;
+  if (onClose) return <Panel {...{ draftId, activePath, files, sections, onAdded, presetAfter, onClose, startGen }} />;
   return (<div className="card">
     <h2 style={{ marginTop: 0, display: "flex", alignItems: "center", gap: 8 }}><LayoutTemplate size={16} /> Add to the page</h2>
     <p className="mut" style={{ marginTop: -6, fontSize: 13 }}>Sections, pictures, videos, music, social links, buttons and more. In the preview you can also hover the line between two sections and press <b>+ Add section</b>.</p>
@@ -71,15 +71,15 @@ export function AddSection({ draftId, activePath, files, sections, onAdded, pres
   </div>);
 }
 
-function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onClose }: {
-  draftId: string; activePath: string; files: DFile[]; sections: PageSection[] | null; onAdded: (files: DFile[], textFields: DraftFields) => void; presetAfter: number | null; onClose: () => void;
+function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onClose, startGen = false }: {
+  draftId: string; activePath: string; files: DFile[]; sections: PageSection[] | null; onAdded: (files: DFile[], textFields: DraftFields) => void; presetAfter: number | null; onClose: () => void; startGen?: boolean;
 }) {
   const { toast, el } = useToast();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [sel, setSel] = useState<Sel>({ kind: "grp", key: "Welcome" }); const [elm, setElm] = useState<string | null>(null);
   const [q, setQ] = useState(""); const [after, setAfter] = useState<string>(presetAfter === null ? "end" : String(presetAfter));
   const [vals, setVals] = useState<Record<string, Record<string, string>>>({});
-  const [gen, setGen] = useState(false); const [want, setWant] = useState(""); const [peek, setPeek] = useState<{ name: string; doc: string } | null>(null);
+  const [gen, setGen] = useState(startGen); const [want, setWant] = useState(""); const [peek, setPeek] = useState<{ name: string; doc: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null); const [err, setErr] = useState("");
   useEffect(() => { api(`/api/v1/admin/drafts/${draftId}/sections?page=${encodeURIComponent(activePath)}`).then((r: Meta) => setMeta(r)).catch((e) => setErr(e.message)); }, [draftId, activePath]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
