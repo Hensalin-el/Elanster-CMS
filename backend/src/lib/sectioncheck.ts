@@ -72,6 +72,10 @@ function analyse(files: DraftFile[]): { out: Result[]; raw: Record<string, strin
   const vague: string[] = [];
   for (const p of pages) { const hit = p.els.filter((e) => (e.name === "a" || e.name === "button") && VAGUE.test(text(e))); if (hit.length) vkids(hit, p.path, vague); }
   add("actions", "Buttons say what happens", vague, "No button says only “Learn more”, “Read more” or “Discover”.");
+  // HOME PAGE: a full first page (at least 10 sections between the header and the footer)
+  const homePage = pages.find((p) => p.path === "index.html");
+  const homeCount = homePage ? homePage.els.filter((e) => e.name === "section" && !inside(e, "section") && !inside(e, "header") && !inside(e, "footer")).length : 0;
+  if (homePage) add("home-length", "Home page has at least 10 sections", homeCount < 10 ? [`index.html has ${homeCount} sections; a full home page has at least 10 (each service on its own, times and place, how it works, why choose you, photos, questions, visit and contact, a closing invitation), made only from real content.`] : [], `index.html has ${homeCount} sections.`);
   return { out, raw };
 }
 

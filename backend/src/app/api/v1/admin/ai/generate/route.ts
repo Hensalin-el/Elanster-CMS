@@ -9,6 +9,8 @@ import { kitLinks, kitSkills, MAX_KIT_CHARS } from "@/lib/designkits";
 import { loadSkills, skillsRubric } from "@/lib/skillsource";
 import { repairSections } from "@/lib/sectionfix";
 import { bindContacts } from "@/lib/contactbind";
+import { findStockPhotos } from "@/lib/stockphotos";
+import { photoQueries } from "@/lib/prompts";
 
 export const maxDuration = 300;
 // `kits` are ids from designkits.ts (pinned GitHub design skills); `skills` are extra GitHub links the person typed. Both are read as design guidance only.
@@ -34,7 +36,16 @@ export const POST = admin(async (req, _c, user) => {
       if (all.length) { system = `${MASTER_SYSTEM}\n\n${skillsRubric(all)}`; kitNotes.push(`Design kits used: ${all.map((k) => k.name).join(", ")}.`); }
       kitNotes.push(...read.notes.filter((n) => !/^Skills read for the final review/.test(n)));
     }
-    const files = await generateSite(buildMasterPrompt({ brief: d.brief, design: buildDesign(d.brief) }), previous, system);
+    // a new site gets free online photos that fit the kind of business (CC0, filtered like every build); software and shops get none (product screens instead)
+    const photos: { path: string; content: string; b64: true }[] = []; const credits: string[] = [];
+    if (!previous) for (const q of photoQueries(d.brief.kind)) {
+      if (photos.length >= 6) break;
+      try { for (const p of await findStockPhotos(q, 3, d.brief.kind)) { if (photos.length >= 6 || photos.some((x) => x.content === p.content)) continue; const ext = p.path.split(".").pop() ?? "jpg"; photos.push({ path: `images/online-${photos.length + 1}.${ext}`, content: p.content, b64: true }); credits.push(p.credit); } } catch { /* a failed search leaves the site without that photo */ }
+    }
+    const assetNotes = photos.map((p, i) => `- ${p.path}: a free online photo that fits this kind of business (${credits[i]?.split(" by ")[0]?.slice(0, 80) ?? "photo"})`);
+    const files = [...await generateSite(buildMasterPrompt({ brief: d.brief, design: buildDesign(d.brief), assetNotes, hasStockPhotos: photos.length > 0 }), previous, system),
+      ...(previous ? [] : photos), ...(credits.length ? [{ path: "images/CREDITS.txt", content: Buffer.from(`Free online photos used on this site (CC0 / public domain):\n${credits.join("\n")}\n`).toString("base64"), b64: true as const }] : [])];
+    if (photos.length) kitNotes.push(`${photos.length} free online photos were added (not AI pictures); replace them with your own when you have them.`);
     if (previous) return json({ files });   // a change request keeps exactly what the AI returned
     const done = await completeSite(files, d.brief);   // a new site: pages the AI left out are written afterwards
     const bound = bindContacts(done.files, d.brief);   // the client's own phone, email, map and social links are set by code: the AI is never trusted with them

@@ -21,7 +21,7 @@ export const KIT: KitModule[] = [
   { id: "reveal", use: "elements that rise, fade or slide in once as they scroll into view",
     doc: `data-reveal="rise|fade|left|right|scale" on any element, optional data-delay="120" (ms) for a stagger. Vary the kinds; do not put the same one on everything.`,
     js: String.raw`function reveal(){var els=[].slice.call(d.querySelectorAll('[data-reveal]'));if(!els.length)return;var o=io(function(es){es.forEach(function(e){if(e.isIntersecting){var t=e.target,dl=t.getAttribute('data-delay');if(dl)t.style.transitionDelay=dl+'ms';t.classList.add('is-in');o.unobserve(t);}});},{threshold:.15,rootMargin:'0px 0px -6% 0px'});if(!o||rm){els.forEach(function(e){e.classList.add('is-in');});return;}els.forEach(function(e){o.observe(e);});}`,
-    css: String.raw`.js [data-reveal]{opacity:0;transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1)}
+    css: String.raw`html,body{overflow-x:clip}.js [data-reveal]{opacity:0;transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1)}
 .js [data-reveal=rise]{transform:translateY(24px)}.js [data-reveal=left]{transform:translateX(-28px)}.js [data-reveal=right]{transform:translateX(28px)}.js [data-reveal=scale]{transform:scale(.96)}
 .js [data-reveal].is-in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.js [data-reveal]{opacity:1;transform:none;transition:none}}` },

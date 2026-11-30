@@ -23,6 +23,11 @@ const UNSAFE_CHURCH_EXTRA = /(\bmodel(s|ing)?\b|\bbar\b|\bpub\b|beer|wine|cockta
 /** The full list a church site is held to (kept as a named export for older callers). */
 export const UNSAFE = new RegExp(UNSAFE_ANY.source + "|" + UNSAFE_CHURCH_EXTRA.source, "i");
 export const CHURCH_WORDS = /(church|cathedral|chapel|abbey|basilica|minster|worship|congregation|sanctuary|\bpews?\b|altar|choir|prayer|\bpray|bible|hymn|stained glass|\bcross\b|steeple|spire|parish|sunday|baptis|communion|christian|clergy|priest|pastor|\bnave\b|monaster|cloister|nativity|candles?|rosary|vicar|bell tower|crucifix)/i;
+const FOOD_KIND = /restaurant|trattoria|pizzeria|bistro|cafe|café|coffee|bakery|bar\b|pub\b|diner|kitchen|catering|food/i;
+const FOOD_WORDS = /(restaurant|trattoria|pizz|pasta|food|dish|meal|kitchen|chef|cook|table|dining|dinner|lunch|breakfast|cafe|café|coffee|bread|bak|wine|plate|menu|terrace|bistro)/i;
+const FOOD_OFF = /(cinema|theatre|theater|former|demolish|ruin|abandon|derelict|sign\b|signage|neon sign|logo|car park|parking|construction)/i;
+const HEALTH_KIND = /clinic|physio|dental|dentist|medical|health|therap|doctor|surgery|pharmac|osteopath|chiropract|optician|care home/i;
+const HEALTH_OFF = /(military|air force|\barmy\b|\bnavy\b|marine|soldier|veteran|combat|field hospital|fraxel|cosmetic|botox|laser|tattoo|\b1[5-9]\d\d\b|engraving|painting|lithograph|etching|antique|historic|museum|spurzheim|phrenolog)/i;
 const CHURCH_KIND = /church|chapel|cathedral|worship|christian|ministry|parish/i;
 const OFF_TOPIC = /(sleep|asleep|\bnap\b|ukraine|russia|\bwar\b|refugee|funeral|grave|tomb|monument|memorial|cemetery|ruin|derelict|abandon|concert|\bband\b|guitar|festival|\bstage\b|nightclub|\bdj\b|athlet|sport|football|soccer|agricultur|usda|politic|protest|riot|celebrity|actor|actress|singer|rapper)/i;
 type PhotoItem = { title?: string; tags?: { name?: string }[] };
@@ -31,6 +36,9 @@ export function photoOkFor(query: string, item: PhotoItem, kind?: string): boole
   const title = item.title ?? ""; const tags = (item.tags ?? []).map((t) => t.name ?? "");
   const text = title + " " + tags.join(" ");
   if (UNSAFE_ANY.test(text) || DISTRESS.test(text)) return false;
+  // a clinic is shown as a calm, present-day place: no military medicine, no cosmetic treatments, no old paintings or engravings
+  if (HEALTH_KIND.test(kind ?? query) && HEALTH_OFF.test(text)) return false;
+  if (FOOD_KIND.test(kind ?? query) && (FOOD_OFF.test(text) || !FOOD_WORDS.test(text))) return false;
   if (!CHURCH_KIND.test(kind ?? query)) return true;
   if (UNSAFE_CHURCH_EXTRA.test(text)) return false;
   // for a church the TITLE must name something a church shows, or at least two different tags must; and it must not be about something else

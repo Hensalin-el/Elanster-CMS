@@ -89,9 +89,9 @@ export const photoQueries = (kind: string | undefined): string[] => {
   switch (id) {
     case "church": return [`${k || "church"} interior`, `${k || "church"} congregation`, `${k || "church"} community gathering`, `${k || "church"} prayer`, `${k || "church"} children`, `${k || "church"} worship`];
     case "saas": case "ecommerce": case "portfolio": return [];
-    case "agency": return ["design studio workspace", "creative team meeting", "designer desk sketches"];
-    case "healthcare": return ["clinic reception", "doctor patient consultation", "medical team"];
-    case "restaurant": return ["restaurant interior", "chef kitchen cooking", "food table sharing"];
-    default: return ["small business team office", "office meeting table", "shop owner working"];
+    case "agency": return [...(k ? [k] : []), "design studio workspace", "creative team meeting", "designer desk sketches"];
+    case "healthcare": return [...(k ? [k, `${k} treatment`] : []), "clinic reception", "doctor patient consultation", "medical team"];
+    case "restaurant": return [...(k ? [k] : []), "restaurant interior", "chef kitchen cooking", "food table sharing"];
+    default: return [...(k ? [k] : []), "small business team office", "office meeting table", "shop owner working"];
   }
 };

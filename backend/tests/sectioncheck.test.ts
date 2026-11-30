@@ -16,7 +16,9 @@ const GOOD = page("index.html", `
   <footer><a href="about.html">About</a><a href="contact.html">Contact</a></footer>`);
 
 test("a well-formed page passes every section check", () => {
-  assert.deepEqual(status([GOOD]), { "section-navbar": "ok", "section-hero": "ok", "section-faq": "ok", "section-footer": "ok", "section-actions": "ok" });
+  const { "section-home-length": len, ...rest } = status([GOOD]);
+  assert.deepEqual(rest, { "section-navbar": "ok", "section-hero": "ok", "section-faq": "ok", "section-footer": "ok", "section-actions": "ok" });
+  assert.equal(len, "warn", "this short sample home page is below the 10-section home page");
 });
 
 test("navbar: no nav label, no skip link and no menu button are each reported with the page name", () => {
@@ -60,4 +62,10 @@ test("a nav inside the footer is not mistaken for the main menu, and fragments d
   const p = page("index.html", `<main><h1>Hi</h1></main><footer><nav aria-label="Footer"><a href="a">A</a><a href="b">B</a></nav></footer>`);
   assert.match(detail([p], "section-navbar"), /no <nav> landmark/);
   assert.doesNotThrow(() => sectionChecks([{ path: "index.html", content: "" }, { path: "a.css", content: "body{}" }]));
+});
+
+test("a home page with 10 sections passes the length check", () => {
+  const secs = Array.from({ length: 10 }, (_, i) => `<section><h2>Part ${i + 1}</h2><p>Text.</p></section>`).join("");
+  const long = { path: "index.html", content: `<!doctype html><html><head><title>x</title></head><body><header><nav aria-label="Main"><a href="index.html">Home</a></nav></header><main>${secs}</main><footer><p>f</p></footer></body></html>` };
+  assert.equal(status([long as never])["section-home-length"], "ok");
 });

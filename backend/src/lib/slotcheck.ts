@@ -136,7 +136,7 @@ export function slotText(slots: Slot[]): string {
   if (!slots.length) return "";
   const rows = slots.map((s) => `${s.n}. ${s.kind}${s.heading ? ` ("${s.heading}")` : ""}: ${SHOWS[s.kind]} -> ${s.status.toUpperCase()}${s.with ? `: ${s.with}` : s.question ? `: nothing real to put here yet (${s.question})` : ""}`);
   const left = slots.filter((s) => s.status === "missing").length, ok = slots.length - left;
-  return `REFERENCE SLOTS (the reference has ${slots.length} sections, read from its live page in order; ${ok} can be filled or swapped with the client's own content, ${left} cannot):\n${rows.join("\n")}\nHow to use this: keep the reference's order and layout for every FILLED or SWAP slot (a SWAP uses the client's own equivalent named after the colon); a MISSING slot is left out and its question goes in "missing"; invent nothing to fill a slot. The home page can carry up to ${supportedSections(slots)} sections from this list (six at most), so use them: do not make the site shorter than its content allows.`;
+  return `REFERENCE SLOTS (the reference has ${slots.length} sections, read from its live page in order; ${ok} can be filled or swapped with the client's own content, ${left} cannot):\n${rows.join("\n")}\nHow to use this: keep the reference's order and layout for every FILLED or SWAP slot (a SWAP uses the client's own equivalent named after the colon); a MISSING slot is left out and its question goes in "missing"; invent nothing to fill a slot. The home page can carry up to ${supportedSections(slots)} sections from this list, so use them, and the home page needs AT LEAST 10 sections in all: add sections from the client's own content (each service on its own, times and place, how it works, why choose them, photos, questions with given answers, visit and contact, a closing invitation) after the reference's slots.`;
 }
 
 /** The questions the client has to answer to get the sections that are still missing, and a one-line summary. */
@@ -194,7 +194,10 @@ const PAGE_ASK: Partial<Record<SlotKind, string>> = {
 export function pageCheck(menu: RefMenuItem[], chosen: string[], c: ClientContent): PageSlot[] {
   const have = new Set<PageKind>(chosen.map((p) => classifyPageName(p)).filter((k) => k !== "other"));
   let weekly = [...c.weekly]; const done = new Set<string>();
-  return menu.map((m): PageSlot => {
+  const seen = new Set<string>();
+  const clean = menu.map((m) => ({ ...m, name: m.name.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "").replace(/\s+/g, " ").trim() }))
+    .filter((m) => { const k = m.name.toLowerCase(); if (!m.name || seen.has(k)) return false; seen.add(k); return true; });
+  return clean.map((m): PageSlot => {
     const kind = classifyPageName(m.name, m.href); const base = { name: m.name, href: m.href, kind };
     if (kind === "skip") return { ...base, status: "skip" };
     if (kind === "home" || have.has(kind) || chosen.some((p) => p.trim().toLowerCase() === m.name.trim().toLowerCase())) return { ...base, status: "have" };

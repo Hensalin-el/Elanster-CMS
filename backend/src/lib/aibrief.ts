@@ -58,7 +58,7 @@ const STYLE: Record<string, { radius: string; shadow: string; density: string }>
   Playful: { radius: "28px", shadow: "colourful", density: "comfortable" }, Minimal: { radius: "8px", shadow: "none", density: "airy" },
 };
 const PAGE_PLAN: Record<string, string[]> = {
-  Home: ["hero", "trust-strip", "services-overview", "about-teaser", "testimonials", "cta"],
+  Home: ["hero", "key-facts-strip", "services-overview", "featured-service-split", "about-teaser", "how-it-works", "why-choose-us", "photo-gallery", "testimonials", "questions", "visit-and-contact", "closing-cta"],
   About: ["page-header", "story", "values", "team", "cta"], Services: ["page-header", "services-detail", "process", "faq", "cta"],
   Pricing: ["page-header", "pricing-table", "faq", "cta"], Gallery: ["page-header", "gallery-grid", "cta"], Blog: ["page-header", "post-cards", "newsletter"],
   Contact: ["page-header", "contact-details", "contact-form-mailto", "map-link"], FAQ: ["page-header", "faq", "cta"],

@@ -17,7 +17,7 @@ test("a section line that names a layout hands that layout's markup to the page 
   const t = layoutsFor(["[hero:h3] hero: a big photo", "[how:w2] how it works"]);
   assert.match(t, /^READY LAYOUTS FOR THIS PAGE/); assert.match(t, /\[hero:h3\] Big picture with a text panel/); assert.match(t, /<h1/); assert.match(t, /<ol/);
   assert.equal(layoutsFor(["hero: no token", "faq: no token"]), "");
-  assert.equal((layoutsFor(["[hero:h1]", "[hero:h2]", "[hero:h3]", "[hero:h4]", "[faq:f1]"]).match(/^\[\w+:\w+\] /gm) ?? []).length, 4, "at most four layouts per page");
+  assert.equal((layoutsFor(["[hero:h1]", "[hero:h2]", "[hero:h3]", "[hero:h4]", "[faq:f1]", "[faq:f2]", "[faq:f3]"]).match(/^\[\w+:\w+\] /gm) ?? []).length, 6, "at most six layouts per page");
 });
 
 test("showcase and brand-tone layouts are handed over too", () => {

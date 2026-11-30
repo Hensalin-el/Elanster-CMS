@@ -58,8 +58,8 @@ export function buildMasterPrompt(m: MasterInput): string {
   const pages = d.pages.map((p) => `${p.title} (${p.file})`).join(", ");
 
   const imageRule = [
-    m.hasOwnPhotos ? "Use only the client's own photos listed in Assets." : m.hasStockPhotos ? "Stock photos in Assets are generic: use them for atmosphere only, never as this church's real people or place." : "No photo files exist: use inline SVG illustration, pattern and CSS.",
-    imageStyle === "reference" && m.ref ? "Every picture, illustration and icon follows the reference's image style (kind, framing, colour treatment, crops, line style) but shows this church's own subject for its section."
+    m.hasOwnPhotos ? "Use only the client's own photos listed in Assets." : m.hasStockPhotos ? "Stock photos in Assets are generic: use them for atmosphere only, never as this business's real people, place or work." : "No photo files exist: use inline SVG illustration, pattern and CSS.",
+    imageStyle === "reference" && m.ref ? "Every picture, illustration and icon follows the reference's image style (kind, framing, colour treatment, crops, line style) but shows this business's own subject for its section."
       : imageStyle === "illustrations" ? "Illustrations and icons: one custom inline-SVG style made for this brand, matching each section's subject."
       : "Prefer real-photo layouts; describe each photo slot's ideal subject in its alt text.",
   ].join(" ");
@@ -67,10 +67,10 @@ export function buildMasterPrompt(m: MasterInput): string {
   let out = `# ${b.name}: ${b.kind}\n\nFACT SHEET (the only source of facts; use nothing else, invent nothing)\n`;
   out += line("What it is", b.about);
   out += line("For whom", b.audience);
-  out += lines("What a first-time visitor worries about, with the church's answer where it has one (pain points, skill 7)", b.pains);
+  out += lines("What a first-time visitor worries about, with the answer where the sheet gives one (pain points, skill 7)", b.pains);
   out += line("What is true here and not elsewhere", b.different);
   out += line("What it is not or does not do", b.limits);
-  out += lines("Offer, services, ministries", b.services);
+  out += lines("What they offer (services, products or ministries)", b.services);
   out += line("The site must achieve", b.goals);
   out += line("Features asked for (only with real content from this sheet)", b.features);
   out += line("Other facts and notes", b.notes);
@@ -78,7 +78,10 @@ export function buildMasterPrompt(m: MasterInput): string {
   if (m.existing?.trim()) out += `Existing content (reuse, keep facts exactly):\n<content>\n${clip(m.existing.trim(), 6000)}\n</content>\n`;
   out += `\nSETTINGS\nLanguage: ${b.language}. Voice: ${b.tone}. Mode: ${b.mode}.\n`;
   out += `Brand colour: ${b.color}${m.colors?.length ? `; extra: ${m.colors.join(", ")}` : ""}. ${m.refFacts && fidelity !== "inspired" ? "Fonts and the palette come from the detected reference facts." : "Choose a distinctive Google Fonts pairing that fits this brand and voice, and build the palette around the brand colour."}\n`;
-  out += `Pages: ${pages}. Choose each page's sections from the reference's structure and the fact sheet. Do not add a trust strip, stat strip, testimonials, ratings or partner logos unless the fact sheet supplies real ones.\n`;
+  out += `Pages: ${pages}. ${m.ref ? "Choose each page's sections from the reference's structure and the fact sheet." : "Build each page from its plan below, in order."}
+PAGE PLAN (sections in order; leave one out only when the fact sheet has nothing real for it, and give each its own composition; the HOME page keeps AT LEAST 10 sections):
+${d.pages.map((p) => `- ${p.title} (${p.file}): ${p.sections.join(", ")}`).join("\n")}
+ Do not add a trust strip, stat strip, testimonials, ratings or partner logos unless the fact sheet supplies real ones.\n`;
   out += `${sectionRulesText(d.pages.flatMap((p) => p.sections))}\n`;   // the rule cards of the sections these pages have (navbar and footer always)
   if (m.assetNotes?.length) out += `Assets (exact paths):\n${m.assetNotes.join("\n")}\n`;
   out += `Images: ${imageRule}\n`;

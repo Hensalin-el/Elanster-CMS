@@ -30,7 +30,7 @@ export function layoutIds(sections: string[]): { type: string; id: string }[] {
 
 /** The markup of the layouts a page names, as a starting structure for the page writer. Empty when the page names none. */
 export function layoutsFor(sections: string[]): string {
-  const ids = layoutIds(sections).slice(0, 4); if (!ids.length) return "";
+  const ids = layoutIds(sections).slice(0, 6); if (!ids.length) return "";
   return `READY LAYOUTS FOR THIS PAGE (tested and accessible section designs chosen by the plan). Start each named section from its markup: keep its structure, its landmarks and its states, but use THIS site's own classes and custom properties instead of the inline styles, and replace every placeholder with the client's real content:\n` +
     ids.map(({ type, id }) => { const v = findVariant(type, id)!; return `[${type}:${id}] ${v.name}\n${v.html.replace(/\s+/g, " ").trim()}`; }).join("\n\n");
 }

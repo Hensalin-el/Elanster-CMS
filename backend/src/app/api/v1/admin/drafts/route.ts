@@ -24,7 +24,13 @@ export const POST = admin(async (req, _c, user) => {
   const d = body.parse(await req.json());
   let source: object, files;
   if (d.kind === "template") { const r = await renderTemplateDraft(d.template, d.answers, d.name); if ("error" in r) return fail(r.error, 422); source = { template: d.template, answers: d.answers }; files = r.files; await db.insert(schema.templateEvents).values({ slug: d.template, type: "use" }).catch(() => {}); }
-  else { const c = checkFiles(d.files); if (!c.ok) return fail(c.error, 422); source = { brief: d.brief, ...(d.notes?.length ? { completion: { notes: d.notes } } : {}) }; files = c.files; }
+  else {
+    // text files get the full site check; pictures (the free online photos a new site comes with) are checked on their own: only in images/, only picture types
+    const bin = d.files.filter((f) => f.b64), c = checkFiles(d.files.filter((f) => !f.b64)); if (!c.ok) return fail(c.error, 422);
+    const badBin = bin.find((f) => !/^images\/[a-z0-9][a-z0-9_.-]{0,80}\.(jpe?g|png|webp|avif|gif|txt)$/i.test(f.path) || f.content.length > 8_000_000);
+    if (badBin) return fail(`Not an allowed picture: ${badBin.path}`, 422);
+    source = { brief: d.brief, ...(d.notes?.length ? { completion: { notes: d.notes } } : {}) }; files = [...c.files, ...bin];
+  }
   const [row] = await db.insert(schema.siteDrafts).values({ name: d.name, kind: d.kind, source, files, createdBy: user.id }).returning({ id: schema.siteDrafts.id });
   await db.insert(schema.activityLogs).values({ userId: user.id, action: "DRAFT_CREATE", entity: "draft", entityId: row.id, summary: `Started draft ${d.name}` });
   return json({ id: row.id }, 201);
