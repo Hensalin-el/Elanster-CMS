@@ -576,8 +576,10 @@ const withTones = (t: SectionType): SectionType => t.place === "header" || t.pla
   : (() => {
     // the photo-led showcase designs come first (ids with an x, see SHOWCASE), then the plain layouts, then their brand-tone versions
     const show = t.variants.filter((v) => /^[a-z]x[0-9]/.test(v.id)), base = t.variants.filter((v) => !/^[a-z]x[0-9]/.test(v.id));
-    const tones = [toned(base[0], "dark"), base[1] ? toned(base[1], "tint") : null, base[2] ? toned(base[2], "dark") : null, base[3] ? toned(base[3], "tint") : null].filter((x): x is SectionVariant => !!x);
-    return { ...t, variants: [...show, ...base, ...tones] };
+    const tones = [toned(base[0], "dark"), base[1] ? toned(base[1], "tint") : null, base[2] ? toned(base[2], "dark") : null, base[3] ? toned(base[3], "tint") : null, base[4] ? toned(base[4], "dark") : null, base[5] ? toned(base[5], "tint") : null, toned(base[0], "tint"), base[1] ? toned(base[1], "dark") : null].filter((x): x is SectionVariant => !!x);
+    // every photo-led design also comes in a brand tone (dark band and soft tint in turn), right after the originals
+    const showTones = show.map((v, i) => toned(v, i % 2 ? "tint" : "dark")).filter((x): x is SectionVariant => !!x);
+    return { ...t, variants: [...show, ...showTones, ...base, ...tones] };
   })();
 export const SECTION_LIBRARY: SectionType[] = BASE_LIBRARY.map(withTones);
 

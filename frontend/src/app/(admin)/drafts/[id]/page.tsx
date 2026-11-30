@@ -112,7 +112,7 @@ export default function DraftPage() {
             <button type="button" className="btn orange" onClick={() => setAddAfter(cur ? cur.index : -1)} style={{ boxShadow: "0 4px 14px rgba(242,111,44,.3)" }}>+ Add</button>
             <span aria-hidden="true" style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 4px" }} />
             {sel && !wholeSection ? <>
-              <QuickBar key={sel.path.join(".")} sel={sel} onStyle={(props) => put({ op: "style", props }, "Saved")} onAttrs={(attrs) => put({ op: "attrs", attrs }, "Description saved")}
+              <QuickBar key={sel.path.join(".")} sel={sel} onStyle={(props) => put({ op: "style", props }, "Saved")} onAttrs={(attrs) => put({ op: "attrs", attrs }, "Description saved")} onText={(before, after) => click.saveText(before, after)}
                 onSection={() => prev.current?.post({ elSelect: "section" })} onMore={() => setTab("edit")} />
               <button type="button" className="btn dark sm" style={{ marginLeft: "auto" }} onClick={clearSel}>Done</button>
             </> : cur ? <>

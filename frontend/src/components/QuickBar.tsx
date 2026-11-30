@@ -9,16 +9,19 @@ const hex6 = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : /^#[0-9a-f]{3}$/i.t
 
 /** The few tools a chosen thing needs, in the top bar (like the builders' floating toolbar): text gets colour, size, bold and alignment;
     a picture gets its description and Replace; a block gets its background and corners. "More" opens every setting on the left. */
-export function QuickBar({ sel, onStyle, onAttrs, onSection, onMore }: {
-  sel: Selection; onStyle: (props: Record<string, string>) => void; onAttrs: (attrs: Record<string, string>) => void; onSection: () => void; onMore: () => void;
+export function QuickBar({ sel, onStyle, onAttrs, onText, onSection, onMore }: {
+  sel: Selection; onStyle: (props: Record<string, string>) => void; onAttrs: (attrs: Record<string, string>) => void; onText: (before: string, after: string) => void; onSection: () => void; onMore: () => void;
 }) {
-  const st = sel.style; const [alt, setAlt] = useState(sel.attrs?.alt ?? "");
+  const st = sel.style; const [alt, setAlt] = useState(sel.attrs?.alt ?? ""); const [words, setWords] = useState(sel.text ?? "");
+  const saveWords = () => { const w = words.replace(/\s+/g, " ").trim(); if (w && w !== (sel.text ?? "")) onText(sel.text ?? "", w); };
   const icon = (on: boolean): React.CSSProperties => ({ width: 32, height: 32, display: "grid", placeItems: "center", border: "1px solid var(--line)", borderRadius: 8, background: on ? "var(--peach)" : "var(--card)", color: on ? "var(--orange)" : "var(--ink)", cursor: "pointer" });
   const sep = <span aria-hidden="true" style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 2px" }} />;
   const label = { text: "Text", image: "Picture", svg: "Icon", video: "Video", block: "Block" }[sel.kind];
   return (<>
     <span style={{ padding: "6px 12px", borderRadius: 999, background: "var(--peach)", color: "var(--orange)", fontWeight: 650, fontSize: 13 }}>{label}</span>
     {sel.kind === "text" && <>
+      <input type="text" value={words} onChange={(e) => setWords(e.target.value)} onBlur={saveWords} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setWords(sel.text ?? ""); }}
+        aria-label="The words of this text" maxLength={500} style={{ height: 32, flex: "1 1 220px", minWidth: 160, borderRadius: 8, border: "1px solid var(--line)", padding: "0 10px", background: "var(--card)", color: "var(--ink)" }} />
       <label title="Text colour" style={{ display: "inline-flex" }}><span className="sr-only" style={{ position: "absolute", left: -9999 }}>Text colour</span>
         <input type="color" value={hex6(st.color)} onChange={(e) => onStyle({ color: e.target.value })} style={{ width: 32, height: 32, flex: "none", padding: 2, border: "1px solid var(--line)", borderRadius: 8, background: "var(--card)", cursor: "pointer" }} /></label>
       <select aria-label="Text size" value={SIZES.includes(st.fontSize) ? st.fontSize : ""} onChange={(e) => e.target.value && onStyle({ fontSize: e.target.value })} style={{ height: 32, width: 96, flex: "none", borderRadius: 8, border: "1px solid var(--line)", padding: "0 6px", background: "var(--card)", color: "var(--ink)" }}>
