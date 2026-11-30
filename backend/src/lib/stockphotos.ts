@@ -24,7 +24,7 @@ const UNSAFE_CHURCH_EXTRA = /(\bmodel(s|ing)?\b|\bbar\b|\bpub\b|beer|wine|cockta
 export const UNSAFE = new RegExp(UNSAFE_ANY.source + "|" + UNSAFE_CHURCH_EXTRA.source, "i");
 export const CHURCH_WORDS = /(church|cathedral|chapel|abbey|basilica|minster|worship|congregation|sanctuary|\bpews?\b|altar|choir|prayer|\bpray|bible|hymn|stained glass|\bcross\b|steeple|spire|parish|sunday|baptis|communion|christian|clergy|priest|pastor|\bnave\b|monaster|cloister|nativity|candles?|rosary|vicar|bell tower|crucifix)/i;
 const CHURCH_KIND = /church|chapel|cathedral|worship|christian|ministry|parish/i;
-const OFF_TOPIC = /(concert|\bband\b|guitar|festival|\bstage\b|nightclub|\bdj\b|athlet|sport|football|soccer|agricultur|usda|politic|protest|riot|celebrity|actor|actress|singer|rapper)/i;
+const OFF_TOPIC = /(sleep|asleep|\bnap\b|ukraine|russia|\bwar\b|refugee|funeral|grave|tomb|monument|memorial|cemetery|ruin|derelict|abandon|concert|\bband\b|guitar|festival|\bstage\b|nightclub|\bdj\b|athlet|sport|football|soccer|agricultur|usda|politic|protest|riot|celebrity|actor|actress|singer|rapper)/i;
 type PhotoItem = { title?: string; tags?: { name?: string }[] };
 /** Is this search result fit for a site of the given kind? The church rules (extra refusals, must show something churchy) apply only when `kind` (else the query) is a church. */
 export function photoOkFor(query: string, item: PhotoItem, kind?: string): boolean {

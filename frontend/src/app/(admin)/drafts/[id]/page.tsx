@@ -45,12 +45,21 @@ export default function DraftPage() {
   const [stylesRun, setStylesRun] = useState<{ index: number; nonce: number } | null>(null);
   const prev = useRef<PreviewHandle>(null);
   // What the preview reports: a click selects (the right-hand panel then shows only what fits it), a double-click edit saves text, the + bar opens the add picker.
+  type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete";
+  const secAct = useCallback((index: number, action: SecAct) => {
+    if (action === "delete" && !confirm("Delete this section from the page? You can bring it back from History.")) return;
+    const done: Record<string, string> = { up: "Moved up", down: "Moved down", duplicate: "Section duplicated", hide: "Section hidden", show: "Section shown", delete: "Section deleted" };
+    api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "section", page, index, action } })
+      .then((r) => { onClickSaved(r.files, r.textFields); setSel(null); toast(done[action] ?? "Saved"); })
+      .catch((e) => toast((e as Error).message));
+  }, [id, page, onClickSaved, toast]);
   const onPreviewEdit = useCallback((m: EditMsg) => {
     if (m.type === "addAfter") setAddAfter(m.index);
+    else if (m.type === "secAction") secAct(m.index, m.action);
     else if (m.type === "select") { setSel(m); setTab("edit"); }
     else if (m.type === "deselect") setSel(null);
     else clickEdit(m);
-  }, [clickEdit]);
+  }, [clickEdit, secAct]);
   const clearSel = useCallback(() => { setSel(null); prev.current?.post({ elClear: true }); }, []);
   const goPage = (p: string) => { setSel(null); setPage(p); };
   // A page that no longer exists (deleted, renamed, or removed by Undo) must not stay open in the preview.
@@ -91,7 +100,22 @@ export default function DraftPage() {
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 350px", gap: 18, alignItems: "start" }}>
       <div>
-        {d.kind === "ai" && <p className="mut" style={{ margin: "0 0 8px", fontSize: 13 }}><b>Click anything</b> on the page to change it in the panel on the right. Double-click text to type in the page. Hover the line between two sections to add one. Changes are instant and free; the AI is used only when you press an AI button.</p>}
+        {d.kind === "ai" && (() => {
+          const cur = sel?.sec ? secs?.find((s) => s.index === sel.sec!.index) : undefined; const edge = cur?.kind === "header" || cur?.kind === "footer";
+          const tb: React.CSSProperties = { height: 34, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--card, #fff)", color: "var(--ink)", font: "600 13px system-ui, sans-serif", cursor: "pointer" };
+          return (<div role="toolbar" aria-label="Page editor" style={{ position: "sticky", top: 8, zIndex: 5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: 8, marginBottom: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--card, #fff)", boxShadow: "0 4px 16px rgba(0,0,0,.06)" }}>
+            <button type="button" onClick={() => setAddAfter(cur ? cur.index : -1)} style={{ ...tb, background: "#116dff", borderColor: "#116dff", color: "#fff" }}>+ Add section</button>
+            {cur ? <>
+              <span style={{ padding: "6px 10px", borderRadius: 6, background: "#e7f0ff", color: "#0b4fc2", font: "600 13px system-ui, sans-serif" }} title="The chosen section">{cur.label}</span>
+              {!edge && <button type="button" style={tb} onClick={() => secAct(cur.index, "up")} aria-label="Move section up">&#8593; Up</button>}
+              {!edge && <button type="button" style={tb} onClick={() => secAct(cur.index, "down")} aria-label="Move section down">&#8595; Down</button>}
+              {!edge && <button type="button" style={tb} onClick={() => secAct(cur.index, "duplicate")}>Duplicate</button>}
+              <button type="button" style={tb} onClick={() => secAct(cur.index, sel?.sec?.hidden ? "show" : "hide")}>{sel?.sec?.hidden ? "Show" : "Hide"}</button>
+              {!edge && <button type="button" style={{ ...tb, color: "#b42318" }} onClick={() => secAct(cur.index, "delete")}>Delete</button>}
+              <button type="button" style={{ ...tb, marginLeft: "auto" }} onClick={clearSel}>Done</button>
+            </> : <span className="mut" style={{ fontSize: 13, paddingLeft: 4 }}>Point at a section to see its tools; click anything to edit it. Double-click text to type.</span>}
+          </div>);
+        })()}
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>

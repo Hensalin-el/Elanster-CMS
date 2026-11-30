@@ -60,7 +60,7 @@ export function buildClaudePrompt(i: ClaudePromptInput): string {
   const parsedIx = i.existing && isProductIndex(i.existing) ? parseProductIndex(i.existing).index : null;
   const theme = parsedIx?.theme ?? null;
   // a church, a cleaner or a salon gets service pieces where the reference shows an app: from its index, or from the kind of business typed in the form
-  const service = !!parsedIx?.service || (SERVICE_KIND.test(b.kind) && !/software|saas|app|platform/i.test(b.kind));
+  const service = !!parsedIx?.service || (SERVICE_KIND.test(b.kind) && !/software|saas|app\b|platform/i.test(b.kind));
   const themeBlock = hasTheme(theme) ? `\n${themeRules(theme)}\n` : "";
   const images = b.imageStyle === "illustrations" ? "Use drawn illustrations (inline SVG you write) in one consistent style." : b.imageStyle === "photos" ? "Use real photographs." : "Use the same kind of imagery the reference uses (photos, product screens, illustrations), with the client's own subject.";
 

@@ -73,3 +73,11 @@ test("stock photo searches fit the kind of client, and sites carried by product 
   assert.ok(photoQueries("dental clinic").every((q) => !/church|worship|prayer|congregation/i.test(q)));
   assert.ok(photoQueries("plumbing company").length > 0 && photoQueries("plumbing company").every((q) => !/worship|prayer/i.test(q)));
 });
+
+test("files written without END lines are still read, each up to the next FILE line", async () => {
+  const { parseFiles } = await import("../src/lib/aisite");
+  const f = parseFiles("=== FILE: css/style.css ===\n:root{--a:1}\n\n=== FILE: _header.html ===\n<header>x</header>\n");
+  assert.deepEqual(f.map((x) => x.path), ["css/style.css", "_header.html"]);
+  assert.equal(f[0].content, ":root{--a:1}\n"); assert.equal(f[1].content, "<header>x</header>\n");
+  assert.equal(parseFiles("=== FILE: a.css ===\nx\n=== END FILE ===\n=== FILE: b.css ===\ny").length, 1, "the normal format is unchanged");
+});

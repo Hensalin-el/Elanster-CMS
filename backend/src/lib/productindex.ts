@@ -210,7 +210,9 @@ export type FormBrief = { name: string; kind: string; about: string; audience?: 
 export function indexFromForm(b: FormBrief, existing = ""): string {
   const service = SERVICE_KIND_RE.test(b.kind) && !/software|saas|app\b|platform/i.test(b.kind);
   const lines = (s?: string) => (s ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-  const offers = [...new Set([...lines(b.services), ...(b.features ?? [])])];
+  // for a service business the form's "features" are things the WEBSITE should have (an FAQ, a gallery), not services it offers; for a product they are product features
+  const offers = [...new Set([...lines(b.services), ...(service ? [] : b.features ?? [])])];
+  const siteWants = service ? (b.features ?? []).filter(Boolean) : [];
   const out = [
     `# PRODUCT INDEX — ${b.name}`,
     "<!-- Made by the CMS from the form (no index file was uploaded). Download it, add what is missing (services with prices, times and places, photos), and upload it for a fuller site. -->",
@@ -221,6 +223,7 @@ export function indexFromForm(b: FormBrief, existing = ""): string {
     ...(lines(b.pains).length ? ["- Their worries before they choose you:", ...lines(b.pains).map((x) => `  - ${x}`)] : []),
     ...(b.different ? [`- What is true about you that is not true of others: ${b.different}`] : []), ...(b.limits ? [`- What you are NOT / do NOT do: ${b.limits}`] : []),
     "", service ? "## 3. Services" : "## 3. Features", ...offers.map((x) => `### ${x}`),
+    ...(siteWants.length ? ["", "## 13. Website features asked for (parts of the website, not services)", ...siteWants.map((x) => `- ${x}`)] : []),
     ...(b.notes?.trim() ? ["", "## 10. Extra content you have", ...lines(b.notes).map((x) => `- ${x}`)] : []),
     "", "## 11. Contact and links", ...(b.phone ? [`- Phone: ${b.phone}`] : []), ...(b.whatsapp ? [`- WhatsApp: ${b.whatsapp}`] : []), ...(b.email ? [`- Email: ${b.email}`] : []), ...(b.address ? [`- Address: ${b.address}`] : []), ...(b.social ? [`- Social links: ${lines(b.social).join(", ")}`] : []),
     ...(b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? ["", "## 12. Theme (your colours, type and motion: these WIN over the reference)", "### Colours", `- Primary (buttons, links, highlights): ${b.color}`] : []),

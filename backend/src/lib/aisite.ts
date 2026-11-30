@@ -20,6 +20,15 @@ export function parseFiles(text: string): SiteFile[] {
     let content = m[2]; const fence = content.match(/^```[a-z]*\r?\n([\s\S]*?)\r?\n```\s*$/i); if (fence) content = fence[1];   // a code fence around a file is removed
     out.push({ path: m[1].trim().replace(/^\.?\//, ""), content });
   }
+  // an answer that forgot the END lines is still read: each file runs to the next FILE line (one slip must not lose a whole build)
+  if (!out.length && /=== FILE:/.test(text)) {
+    const parts = text.split(/^=== FILE:\s*([^\n=]+?)\s*===\r?\n/m);
+    for (let i = 1; i < parts.length; i += 2) {
+      let content = parts[i + 1].replace(/\r?\n=== END FILE ===[\s\S]*$/, "").replace(/\s+$/, "\n");
+      const fence = content.match(/^```[a-z]*\r?\n([\s\S]*?)\r?\n```\s*$/i); if (fence) content = fence[1];
+      out.push({ path: parts[i].trim().replace(/^\.?\//, ""), content });
+    }
+  }
   return out;
 }
 

@@ -36,7 +36,7 @@ function tagSvgs(html: string) {
    whole section, to highlight an element again after the page is rebuilt, or to scroll back. An element is described by its path:
    the index of each ancestor among its element siblings from <body> down, plus the tag names along the way (the server checks both). */
 const EDITOR_JS = `(function(){
-var s=document.createElement("style");s.textContent=".el-hover{outline:2px dashed #f26f2c!important;outline-offset:2px;cursor:pointer}.el-editing{outline:2px solid #f26f2c!important;outline-offset:2px;background:rgba(242,111,44,.12)!important;cursor:text}iframe{pointer-events:none!important}[data-reveal],.reveal,[data-aos],.fade-in,.fade-up{opacity:1!important;transform:none!important}";(document.head||document.documentElement).appendChild(s);
+var s=document.createElement("style");s.textContent=".el-hover{outline:2px dashed #116dff!important;outline-offset:2px;cursor:pointer}.el-editing{outline:2px solid #116dff!important;outline-offset:2px;background:rgba(242,111,44,.12)!important;cursor:text}iframe{pointer-events:none!important}[data-reveal],.reveal,[data-aos],.fade-in,.fade-up{opacity:1!important;transform:none!important}";(document.head||document.documentElement).appendChild(s);
 var post=function(m){parent.postMessage({elEdit:m},"*")},L=/\\p{L}/u,norm=function(t){return String(t||"").replace(/\\s+/g," ").trim()};
 function txt(el){var o="";(function w(n){n.childNodes.forEach(function(c){if(c.nodeType===3)o+=c.nodeValue;else if(c.nodeType===1){if(c.tagName==="BR")o+=" ";else if(!/^(SCRIPT|STYLE|SVG|svg|NOSCRIPT|TEMPLATE)$/.test(c.tagName))w(c)}})})(el);return norm(o)}
 function own(el){for(var i=0;i<el.childNodes.length;i++){var n=el.childNodes[i];if(n.nodeType===3&&L.test(n.nodeValue))return true}return false}
@@ -46,7 +46,7 @@ function pick(t){if(!t||!t.closest||t.closest("#el-add-ui"))return null;var fr=t
 function hex(c){var m=String(c).match(/rgba?\\((\\d+)[ ,]+(\\d+)[ ,]+(\\d+)(?:[ ,/]+([\\d.]+%?))?/);if(!m)return"";if(m[4]!==undefined&&parseFloat(m[4])===0)return"transparent";return"#"+[m[1],m[2],m[3]].map(function(x){return(+x).toString(16).padStart(2,"0")}).join("")}
 function pathOf(el){var path=[],tags=[];for(var n=el;n&&n!==document.body&&n.parentElement;n=n.parentElement){var i=0;for(var c=n.parentElement.firstElementChild;c&&c!==n;c=c.nextElementSibling)i++;path.unshift(i);tags.unshift(n.tagName.toLowerCase())}return{path:path,tags:tags}}
 var selEl=null,hov=null,ed=null,before="",beforeHTML="",cur=-1;
-var bx=document.createElement("div");bx.id="el-sel-box";bx.style.cssText="position:absolute;z-index:2147483645;pointer-events:none;border:2px solid #f26f2c;background:rgba(242,111,44,.10);border-radius:4px;display:none;box-sizing:border-box";document.body.appendChild(bx);
+var bx=document.createElement("div");bx.id="el-sel-box";bx.style.cssText="position:absolute;z-index:2147483645;pointer-events:none;border:2px solid #116dff;background:rgba(242,111,44,.10);border-radius:4px;display:none;box-sizing:border-box";document.body.appendChild(bx);
 function box(el){if(!el||!el.isConnected){bx.style.display="none";return}var r=el.getBoundingClientRect();bx.style.display="block";bx.style.left=(r.left+scrollX)+"px";bx.style.top=(r.top+scrollY)+"px";bx.style.width=r.width+"px";bx.style.height=r.height+"px"}
 addEventListener("resize",function(){box(selEl)});addEventListener("load",function(){box(selEl)});if(window.ResizeObserver)new ResizeObserver(function(){box(selEl)}).observe(document.body);
 function attrs(el){return{alt:el.getAttribute("alt")||"",target:el.getAttribute("target")||"",rel:el.getAttribute("rel")||"",ariaLabel:el.getAttribute("aria-label")||"",title:el.getAttribute("title")||""}}
@@ -63,6 +63,8 @@ document.addEventListener("mouseover",function(e){if(ed)return;var p=pick(e.targ
 function startEdit(el){ed=el;before=txt(ed);beforeHTML=ed.innerHTML;ed.classList.remove("el-hover");ed.classList.add("el-editing");bx.style.display="none";ed.setAttribute("contenteditable","true");ed.focus()}
 function finish(cancel){if(!ed)return;var el=ed;ed=null;el.removeAttribute("contenteditable");el.classList.remove("el-editing");var after=txt(el);box(selEl);if(cancel||!after){el.innerHTML=beforeHTML;return}if(after!==before)post({type:"text",before:before,after:after,tag:el.tagName.toLowerCase()})}
 document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#el-add-ui")){e.preventDefault();e.stopPropagation();if(cur>=0)post({type:"addAfter",index:cur});return}
+var sb=e.target.closest&&e.target.closest("#el-sec-ui [data-act]");if(sb){e.preventDefault();e.stopPropagation();var a=sb.getAttribute("data-act");if(hsec){var hi=+hsec.getAttribute("data-el-sec");if(a==="add")post({type:"addAfter",index:hi});else if(a==="select")choose({k:"block",el:hsec});else post({type:"secAction",index:hi,action:a})}return}
+if(e.target.closest&&e.target.closest("#el-sec-ui"))return;
 if(ed&&ed.contains(e.target))return;if(ed)finish(false);if(e.target.closest&&e.target.closest("a,button,form,label,summary"))e.preventDefault();
 var t=e.target;if(!t||t===document.documentElement||t===document.body){clear();post({type:"deselect"});return}
 e.preventDefault();e.stopPropagation();choose(pick(t)||{k:"block",el:t})},true);
@@ -71,29 +73,38 @@ document.addEventListener("keydown",function(e){if(!ed)return;if(e.key==="Escape
 document.addEventListener("focusout",function(e){if(ed&&e.target===ed)finish(false)},true);
 document.addEventListener("paste",function(e){if(!ed)return;e.preventDefault();var t=(e.clipboardData||window.clipboardData).getData("text");document.execCommand("insertText",false,t.replace(/\\s+/g," "))},true);
 document.addEventListener("submit",function(e){e.preventDefault()},true);
-function byPath(path,tags){var el=document.body;for(var i=0;i<path.length;i++){var k=el.children[path[i]];var n=0,c=null;for(var j=0;j<el.children.length;j++){if(el.children[j].id==="el-sel-box"||el.children[j].id==="el-add-ui")continue;if(n===path[i]){c=el.children[j];break}n++}if(!c||c.tagName.toLowerCase()!==tags[i])return null;el=c}return el}
+function byPath(path,tags){var el=document.body;for(var i=0;i<path.length;i++){var k=el.children[path[i]];var n=0,c=null;for(var j=0;j<el.children.length;j++){if(/^el-(sel-box|add-ui|sec-frame|sec-ui)$/.test(el.children[j].id))continue;if(n===path[i]){c=el.children[j];break}n++}if(!c||c.tagName.toLowerCase()!==tags[i])return null;el=c}return el}
 addEventListener("message",function(e){var d=e.data;if(!d)return;if(typeof d.elScroll==="number")scrollTo(0,d.elScroll);
 else if(d.elSelect==="parent"&&selEl&&selEl.parentElement&&selEl.parentElement!==document.body)choose({k:"block",el:selEl.parentElement});
 else if(d.elSelect==="section"&&selEl){var s=selEl.closest("[data-el-sec]");if(s)choose({k:"block",el:s})}
 else if(d.elHighlight){var el=byPath(d.elHighlight.path,d.elHighlight.tags);if(el){selEl=el;box(el)}}
 else if(d.elClear)clear()});
+var hsec=null,sf=document.createElement("div");sf.id="el-sec-frame";sf.style.cssText="position:absolute;z-index:2147483644;pointer-events:none;border:2px solid #116dff;box-sizing:border-box;display:none";document.body.appendChild(sf);
+var I={select:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',up:'<path d="M12 19V5M5 12l7-7 7 7"/>',down:'<path d="M12 5v14M19 12l-7 7-7-7"/>',duplicate:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',hide:'<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.6 6.6C3.9 8.4 2.5 12 2.5 12S6 18 12 18a9.6 9.6 0 0 0 4.4-1"/>',show:'<path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="3"/>',delete:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'};
+var T={select:"Edit this section",up:"Move up",down:"Move down",duplicate:"Duplicate",hide:"Hide",show:"Show",delete:"Delete"};
+var ib=function(act){return'<button type="button" data-act="'+act+'" title="'+T[act]+'" aria-label="'+T[act]+'" style="width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#1d2433;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[act]+'</svg></button>'};
+var su=document.createElement("div");su.id="el-sec-ui";su.style.cssText="position:fixed;z-index:2147483646;display:none;pointer-events:none";
+su.innerHTML='<span data-tag style="position:absolute;left:0;top:0;pointer-events:auto;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#116dff;color:#fff;padding:5px 10px;border-radius:6px;font:600 12px system-ui,sans-serif"></span><span data-tools style="position:absolute;right:0;top:0;pointer-events:auto;display:flex;gap:1px;padding:3px;background:#fff;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.2)">'+ib("select")+ib("up")+ib("down")+ib("duplicate")+ib("hide")+ib("delete")+'</span><button type="button" data-act="add" style="position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);pointer-events:auto;height:30px;padding:0 14px;border:0;border-radius:999px;background:#116dff;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap">+ Add Section</button>';
+document.body.appendChild(su);
+var css=document.createElement("style");css.textContent="#el-sec-ui [data-tools] button:hover{background:#e7f0ff!important;color:#116dff!important}";document.head.appendChild(css);
+function secFrame(sec){hsec=sec;if(!sec){sf.style.display="none";su.style.display="none";return}var r=sec.getBoundingClientRect();sf.style.display="block";sf.style.left=(r.left+scrollX)+"px";sf.style.top=(r.top+scrollY)+"px";sf.style.width=r.width+"px";sf.style.height=r.height+"px";
+var top=Math.max(8,r.top+8),bottom=Math.min(innerHeight-8,r.bottom);su.style.display="block";su.style.left=(r.left+8)+"px";su.style.width=Math.max(0,r.width-16)+"px";su.style.top=top+"px";su.style.height=Math.max(0,bottom-top)+"px";
+su.querySelector("[data-tag]").textContent=sec.getAttribute("data-el-label")||sec.getAttribute("data-el-kind")||"Section";
+var hid=sec.hasAttribute("data-el-hidden"),hb=su.querySelector('[data-act="hide"],[data-act="show"]');if(hb){var want=hid?"show":"hide";if(hb.getAttribute("data-act")!==want){hb.outerHTML=ib(want)}}
+var edge=sec.getAttribute("data-el-kind")==="footer"||sec.getAttribute("data-el-kind")==="header";["up","down","duplicate","delete"].forEach(function(k){var x=su.querySelector('[data-act="'+k+'"]');if(x)x.style.display=edge?"none":""});
+var add=su.querySelector('[data-act="add"]');add.style.display=sec.getAttribute("data-el-kind")==="footer"||r.bottom>innerHeight?"none":""}
+document.addEventListener("mousemove",function(e){if(ed)return;if(e.target.closest&&e.target.closest("#el-sec-ui,#el-add-ui"))return;var sec=e.target.closest&&e.target.closest("[data-el-sec]");if(sec!==hsec)secFrame(sec||null)},true);
+document.addEventListener("mouseleave",function(){secFrame(null)});addEventListener("scroll",function(){if(hsec)secFrame(hsec)},{passive:true});
 var st=0;addEventListener("scroll",function(){clearTimeout(st);st=setTimeout(function(){post({type:"scroll",y:scrollY})},150)},{passive:true});
-var secs=[].slice.call(document.querySelectorAll("[data-el-sec]")).filter(function(x){return x.getAttribute("data-el-kind")!=="footer"});
-if(secs.length){var bar=document.createElement("div");bar.id="el-add-ui";bar.style.cssText="position:fixed;left:0;right:0;height:0;z-index:2147483646;display:none;pointer-events:none";
-bar.innerHTML='<div style="position:absolute;left:0;right:0;top:-1px;height:2px;background:#f26f2c"></div><button type="button" style="pointer-events:auto;position:absolute;left:50%;top:-15px;transform:translateX(-50%);height:30px;padding:0 14px;border:0;border-radius:999px;background:#f26f2c;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)">+ Add section</button>';
-document.body.appendChild(bar);
-document.addEventListener("mousemove",function(e){if(ed)return;var y=e.clientY,f=-1,by=0;for(var i=0;i<secs.length;i++){var b=secs[i].getBoundingClientRect().bottom;if(b>16&&b<innerHeight-16&&Math.abs(y-b)<=16){f=+secs[i].getAttribute("data-el-sec");by=b;break}}
-if(f>=0){cur=f;bar.style.top=by+"px";bar.style.display="block"}else if(!(e.target.closest&&e.target.closest("#el-add-ui"))){bar.style.display="none";cur=-1}},true);
-addEventListener("scroll",function(){bar.style.display="none";cur=-1},{passive:true});
-document.addEventListener("mouseleave",function(){bar.style.display="none";cur=-1});}
+
 })();`;
 
-export type PreviewSection = { index: number; start: number; kind: string };
+export type PreviewSection = { index: number; start: number; kind: string; label?: string };
 /** Marks each section's opening tag (data-el-sec, data-el-kind) using the positions the server found, so the editor script can draw the "add a section here" bar and the panel can act on the whole section. */
 function tagSections(html: string, secs: PreviewSection[]) {
   for (const s of [...secs].sort((a, b) => b.start - a.start)) {
     const m = /^<[a-zA-Z][\w-]*/.exec(html.slice(s.start, s.start + 40)); if (!m) continue;
-    html = html.slice(0, s.start + m[0].length) + ` data-el-sec="${s.index}" data-el-kind="${s.kind}"` + html.slice(s.start + m[0].length);
+    html = html.slice(0, s.start + m[0].length) + ` data-el-sec="${s.index}" data-el-kind="${s.kind}" data-el-label="${(s.label ?? s.kind).replace(/["<>&]/g, "").slice(0, 40)}"` + html.slice(s.start + m[0].length);
   }
   return html;
 }
@@ -127,7 +138,7 @@ export type SelAttrs = { alt: string; target: string; rel: string; ariaLabel: st
 export type Selection = { type: "select"; kind: "text" | "image" | "svg" | "video" | "block"; tag: string; path: number[]; tags: string[]; style: SelStyle; attrs: SelAttrs;
   sec: { index: number; kind: string; hidden?: boolean } | null;
   link: { href: string; path: number[]; tags: string[] } & Partial<SelAttrs> | null; text?: string; src?: string; index?: number; iconColor?: string };
-export type EditMsg = { type: "text"; before: string; after: string; tag: string } | Selection | { type: "deselect" } | { type: "addAfter"; index: number };
+export type EditMsg = { type: "text"; before: string; after: string; tag: string } | Selection | { type: "deselect" } | { type: "addAfter"; index: number } | { type: "secAction"; index: number; action: "up" | "down" | "duplicate" | "hide" | "show" | "delete" };
 export type PreviewHandle = { post: (msg: Record<string, unknown>) => void };
 
 /** The website preview: page buttons and a sandboxed frame (the site's scripts can never touch the CMS).

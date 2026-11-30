@@ -240,7 +240,7 @@ function classify(c: CapturedMotion): Raw[] {
   const revealed = new Set(c.anims.filter((a) => a.src === "css-transition" && a.phase !== "style").map((a) => a.target));
   const hov = new Map<string, CapturedTransition[]>();
   for (const t of c.transitions) {
-    if (t.hover && revealed.has(t.target) && !/^(a|button|summary|input)/.test(t.target)) continue;
+    if (t.hover && revealed.has(t.target) && !/^(a|button|summary|input)\b/.test(t.target)) continue;
     if (t.hover) { const k = `${t.duration}|${cssEase(t.easing)}`; hov.set(k, [...(hov.get(k) ?? []), t]); continue; }
     if (/aos|reveal|fade|animate|inview|in-view|appear|sal-/i.test(t.target) && /all|opacity|transform|translate/.test(t.prop))
       push({ kind: "reveal", trigger: "scroll", duration: t.duration, delay: t.delay, easing: cssEase(t.easing), selectorHint: t.target, weight: t.count, observed: `CSS transition on ${t.prop}, ${t.duration}ms, ${cssEase(t.easing)}, on ${t.count} element(s) such as ${t.target}` });

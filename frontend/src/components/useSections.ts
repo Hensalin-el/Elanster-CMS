@@ -14,8 +14,13 @@ export function useSections(draftId: string, page: string, files: DFile[] | unde
     let live = true;
     // An identical answer keeps the same array, so the preview is not rebuilt for nothing.
     const keep = (prev: PageSection[] | null, next: PageSection[]) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
-    api(`/api/v1/admin/drafts/${draftId}/styles?page=${encodeURIComponent(page)}`).then((r) => { if (live) setSecs((p) => keep(p, r.sections)); }).catch(() => { if (live) setSecs([]); });
-    return () => { live = false; };
+    // a failed read (a dropped database connection) is tried again twice, so the editor does not silently lose its section tools
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (tries: number) => api(`/api/v1/admin/drafts/${draftId}/styles?page=${encodeURIComponent(page)}`)
+      .then((r) => { if (live) setSecs((p) => keep(p, r.sections)); })
+      .catch(() => { if (!live) return; if (tries > 0) timer = setTimeout(() => load(tries - 1), 1500); else setSecs([]); });
+    load(2);
+    return () => { live = false; if (timer) clearTimeout(timer); };
   }, [draftId, page, files]);
   return secs;
 }

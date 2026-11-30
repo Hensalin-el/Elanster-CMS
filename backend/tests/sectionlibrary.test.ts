@@ -6,7 +6,7 @@ import { placeSection } from "../src/lib/sectioninsert";
 import { repairPage } from "../src/lib/sectionfix";
 import { sectionChecks } from "../src/lib/sectioncheck";
 
-const KEYS = ["blank", "welcome", "events", "talks", "ministries", "news", "next", "navbar", "hero", "how", "cta", "features", "contact", "gallery", "team", "testimonials", "pricing", "faq", "footer"];
+const KEYS = ["blank", "welcome", "events", "talks", "ministries", "news", "next", "products", "promote", "restaurant", "resume", "navbar", "hero", "how", "cta", "features", "contact", "gallery", "team", "testimonials", "pricing", "faq", "footer"];
 const all = SECTION_LIBRARY.flatMap((t) => t.variants.map((v) => ({ type: t.key, ...v })));
 const PAGE = `<!doctype html><html lang="en"><head><title>x</title></head><body><header><nav><a href="a.html">Old</a></nav></header><main><h1>Old hero</h1><p>Page text.</p></main><footer><a href="x">Old footer</a></footer></body></html>`;
 const status = (html: string) => Object.fromEntries(sectionChecks([{ path: "index.html", content: html }] as DraftFile[]).map((c) => [c.id, c.status]));
