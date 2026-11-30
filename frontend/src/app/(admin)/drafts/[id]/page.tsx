@@ -10,6 +10,7 @@ import { useSections } from "@/components/useSections";
 import { DraftTextEditor, type DraftFields } from "@/components/DraftTextEditor";
 import { AddSection } from "@/components/AddSection";
 import { SectionBackground } from "@/components/SectionBackground";
+import { QuickBar } from "@/components/QuickBar";
 import { useClickEdit } from "@/components/DraftClickEdit";
 import { DraftHistory } from "@/components/DraftHistory";
 import { DraftImages } from "@/components/DraftImages";
@@ -42,7 +43,7 @@ export default function DraftPage() {
   const [addAfter, setAddAfter] = useState<number | null>(null); const [addGen, setAddGen] = useState(false);
   const clickEdit = click.onEdit;
   const [sel, setSel] = useState<Selection | null>(null);
-  const [tab, setTab] = useState<"edit" | "pages" | "page" | "history">("edit");
+  const [tab, setTab] = useState<"" | "edit" | "pages" | "page" | "history">("");
   const [stylesRun, setStylesRun] = useState<{ index: number; nonce: number } | null>(null);
   const prev = useRef<PreviewHandle>(null);
   // What the preview reports: a click selects (the right-hand panel then shows only what fits it), a double-click edit saves text, the + bar opens the add picker.
@@ -57,7 +58,7 @@ export default function DraftPage() {
   const onPreviewEdit = useCallback((m: EditMsg) => {
     if (m.type === "addAfter") setAddAfter(m.index);
     else if (m.type === "secAction") secAct(m.index, m.action);
-    else if (m.type === "select") { setSel(m); setTab("edit"); }
+    else if (m.type === "select") setSel(m);
     else if (m.type === "deselect") setSel(null);
     else clickEdit(m);
   }, [clickEdit, secAct]);
@@ -99,16 +100,23 @@ export default function DraftPage() {
     {d.kind === "ai" && <BlankPicturesBanner draftId={id} files={d.files} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />}
     <RepairBanner draftId={id} files={d.files} isClone={!!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
-    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 280px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}@media(max-width:1280px){.ed3{grid-template-columns:340px minmax(0,1fr)}.ed3>.ed-pub{order:3;grid-column:1/-1;position:static!important}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-tools{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
-    <div className={d.kind === "ai" ? "ed3" : "ed2"}>
+    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 280px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr) 280px}.ed3.rail-only>.ed-tools{grid-template-columns:64px!important}.ed3.rail-only>.ed-tools>*:not(.ed-rail){display:none}@media(max-width:1280px){.ed3{grid-template-columns:340px minmax(0,1fr)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr)}.ed3>.ed-pub{order:3;grid-column:1/-1;position:static!important}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-tools{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
+    <div className={d.kind === "ai" ? "ed3" + (tab ? "" : " rail-only") : "ed2"}>
       <div className="ed-page">
         {d.kind === "ai" && (() => {
           const cur = sel?.sec ? secs?.find((s) => s.index === sel.sec!.index) : undefined; const edge = cur?.kind === "header" || cur?.kind === "footer";
+          const wholeSection = !!sel && sel.kind === "block" && /^(section|header|footer|div|article|aside|nav)$/.test(sel.tag) && !!cur && sel.path.length <= 3;
+          const put = (body: Record<string, unknown>, done: string) => api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { page, path: sel!.path, tags: sel!.tags, ...body } })
+            .then((r) => { onClickSaved(r.files, r.textFields); toast(done); }).catch((e) => toast((e as Error).message));
           return (<div role="toolbar" aria-label="Page editor" style={{ position: "sticky", top: 8, zIndex: 5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: "8px 10px", marginBottom: 12, border: "1px solid var(--line)", borderRadius: 999, background: "var(--card)", boxShadow: "0 6px 20px rgba(0,0,0,.08)" }}>
             <button type="button" className="btn orange" onClick={() => setAddAfter(cur ? cur.index : -1)} style={{ boxShadow: "0 4px 14px rgba(242,111,44,.3)" }}>+ Add</button>
             <span aria-hidden="true" style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 4px" }} />
-            {cur ? <>
-              <span style={{ padding: "6px 12px", borderRadius: 999, background: "var(--peach)", color: "var(--orange)", fontWeight: 650, fontSize: 13, maxWidth: 220, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title="The chosen section">{cur.label}</span>
+            {sel && !wholeSection ? <>
+              <QuickBar key={sel.path.join(".")} sel={sel} onStyle={(props) => put({ op: "style", props }, "Saved")} onAttrs={(attrs) => put({ op: "attrs", attrs }, "Description saved")}
+                onSection={() => prev.current?.post({ elSelect: "section" })} onMore={() => setTab("edit")} />
+              <button type="button" className="btn dark sm" style={{ marginLeft: "auto" }} onClick={clearSel}>Done</button>
+            </> : cur ? <>
+              <span style={{ padding: "6px 12px", borderRadius: 999, background: "var(--peach)", color: "var(--orange)", fontWeight: 650, fontSize: 13, maxWidth: 220, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title="The chosen section">{cur.kind === "header" ? "Header" : cur.kind === "footer" ? "Footer" : cur.label}</span>
               {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "up")} aria-label="Move section up">&#8593; Up</button>}
               {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "down")} aria-label="Move section down">&#8595; Down</button>}
               {!edge && <button type="button" className="btn sm" onClick={() => secAct(cur.index, "duplicate")}>Duplicate</button>}
@@ -137,7 +145,7 @@ export default function DraftPage() {
         : <>
           {stylesRun && <DraftStyles key={stylesRun.nonce} draftId={id} files={d.files} page={page} secs={secs} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} autoRun={stylesRun.index} />}
           <div role="tablist" aria-label="Editor tools" aria-orientation="vertical" className="ed-rail">
-            {([["edit", "Edit", PencilLine], ["pages", "Pages", Files], ["page", "Design", Palette], ["history", "History", History]] as const).map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} title={l} onClick={() => setTab(k)} className={"ed-rail-btn" + (tab === k ? " on" : "")}><I size={18} aria-hidden="true" /><span>{l}</span>{k === "edit" && sel ? <i aria-hidden="true" /> : null}</button>)}
+            {([["edit", "Edit", PencilLine], ["pages", "Pages", Files], ["page", "Design", Palette], ["history", "History", History]] as const).map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} title={l} onClick={() => setTab((t) => (t === k ? "" : k))} className={"ed-rail-btn" + (tab === k ? " on" : "")}><I size={18} aria-hidden="true" /><span>{l}</span>{k === "edit" && sel ? <i aria-hidden="true" /> : null}</button>)}
             <button type="button" title="Add a section" onClick={() => { setAddGen(false); setAddAfter(sel?.sec ? sel.sec.index : -1); }} className="ed-rail-btn"><Plus size={18} aria-hidden="true" /><span>Add</span></button>
           </div>
           {tab === "edit" && <DraftInspector key={sel ? `${page}:${sel.kind}:${sel.path.join(".")}` : "none"} draftId={id} files={d.files} page={page} pages={d.files.filter((f) => /\.html?$/i.test(f.path)).map((f) => f.path)} sel={sel} secs={secs}

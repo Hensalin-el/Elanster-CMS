@@ -104,7 +104,7 @@ export type PreviewSection = { index: number; start: number; kind: string; label
 function tagSections(html: string, secs: PreviewSection[]) {
   for (const s of [...secs].sort((a, b) => b.start - a.start)) {
     const m = /^<[a-zA-Z][\w-]*/.exec(html.slice(s.start, s.start + 40)); if (!m) continue;
-    html = html.slice(0, s.start + m[0].length) + ` data-el-sec="${s.index}" data-el-kind="${s.kind}" data-el-label="${(s.label ?? s.kind).replace(/["<>&]/g, "").slice(0, 40)}"` + html.slice(s.start + m[0].length);
+    html = html.slice(0, s.start + m[0].length) + ` data-el-sec="${s.index}" data-el-kind="${s.kind}" data-el-label="${(s.kind === "header" ? "Header" : s.kind === "footer" ? "Footer" : s.label ?? s.kind).replace(/["<>&]/g, "").slice(0, 40)}"` + html.slice(s.start + m[0].length);
   }
   return html;
 }
