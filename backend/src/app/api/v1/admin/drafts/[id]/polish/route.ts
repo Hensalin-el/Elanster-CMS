@@ -1,5 +1,3 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { briefSchema } from "@/lib/aibrief";
@@ -11,10 +9,11 @@ import { brandSwap, relinkDead, removeInventedStats, tidyMenu } from "@/lib/clon
 import { bindContacts } from "@/lib/contactbind";
 import { probeSite } from "@/lib/sitecheck";
 import { hit } from "@/lib/ratelimit";
+import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 300;
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 
 /** The full check: facts counted from the draft's own files (pages, links, pictures, phones, animation, leftovers). No AI, no tokens. */
 export const GET = admin<Ctx>(async (_r, c) => {

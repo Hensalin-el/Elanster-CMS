@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
@@ -6,9 +6,10 @@ import { admin, fail, json } from "@/lib/http";
 import { commitDraft } from "@/lib/drafthistory";
 import { draftFields } from "@/lib/draftfields";
 import { PAGE_TEMPLATES, addPage, deletePage, duplicatePage, forPublish, homePath, linksTo, listPages, readMeta, removeFiles, reorderPages, setMenu, setStatus, unusedMedia, updatePage, htmlPages } from "@/lib/pagemanager";
+import { loadDraft } from "@/lib/draftcache";
 
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 const path = z.string().min(1).max(200);
 
 /** The page manager's data: every page of the draft (read from its files, never a fixed list), the page types that can be added, pictures nobody uses any more,

@@ -1,6 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { draftFields } from "@/lib/draftfields";
@@ -13,10 +11,11 @@ import { applyVariant, deleteSection, duplicateSection, instructSection, listSec
 import { setThemeVars } from "@/lib/theme";
 import { hasAiKey } from "@/lib/aisite";
 import { hit } from "@/lib/ratelimit";
+import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 300;
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 
 const where = { page: z.string().min(1).max(200), path: z.array(z.number().int().min(0).max(5000)).min(1).max(40), tags: z.array(z.string().max(20)).min(1).max(40) };
 const body = z.union([

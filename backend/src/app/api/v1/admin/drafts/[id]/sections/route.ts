@@ -1,6 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { SECTION_LIBRARY, findVariant } from "@/lib/sections";
@@ -14,9 +12,10 @@ import { fillContent, siteFacts } from "@/lib/sitecontent";
 type Brief = { brief?: { name?: string; phone?: string; email?: string; address?: string } };
 import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
+import { loadDraft } from "@/lib/draftcache";
 
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 
 /** What can be inserted: ready-made sections (with their HTML, so the picker can show a live preview of each style) and elements
     (names and the details each asks for; an element's HTML is only built when one is added). */

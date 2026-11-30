@@ -1,16 +1,15 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
 import { EFFECT_IDS, ENGINES, apply, catalogue, list, needsGsapDownload, readPresets, remove } from "@/lib/motionedit";
 import { pickLibs, vendorLibs } from "@/lib/techcatalog";
+import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 60;
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 
 /** The Animation panel: the effects that can be added, the ones already on the draft's pages, and the reference's motion (if any). */
 export const GET = admin<Ctx>(async (_r, c) => {

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
@@ -7,9 +7,10 @@ import { checkFiles } from "@/lib/aisite";
 import { fileSchema, renderTemplateDraft } from "@/lib/drafts";
 import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
+import { loadDraft } from "@/lib/draftcache";
 
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 
 /** `textFields`: every piece of text on the draft's own pages, click-editable with PUT .../edit — see docs/ai-editor-roadmap.md Phase A. */
 export const GET = admin<Ctx>(async (_r, c) => {
@@ -22,7 +23,7 @@ const put = z.object({ name: z.string().trim().min(2).max(80).optional(), answer
 export const PUT = admin<Ctx>(async (req, c) => {
   const cur = await find((await c.params).id); if (!cur) return fail("Not found", 404);
   const d = put.parse(await req.json()); const name = d.name ?? cur.name; const src = cur.source as { template?: string; answers?: Record<string, string>; brief?: object };
-  const set: Partial<typeof schema.siteDrafts.$inferInsert> = { name };
+  const set: Partial<typeof schema.siteDrafts.$inferInsert> = { name, updatedAt: new Date() };
   if (cur.kind === "template" && (d.answers || d.name)) {
     const answers = d.answers ?? src.answers ?? {}; const r = await renderTemplateDraft(src.template!, answers, name); if ("error" in r) return fail(r.error, 422);
     set.files = r.files; set.source = { template: src.template, answers };

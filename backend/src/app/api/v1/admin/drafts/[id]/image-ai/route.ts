@@ -1,6 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { draftFields } from "@/lib/draftfields";
@@ -8,10 +6,11 @@ import { commitDraft } from "@/lib/drafthistory";
 import { imageSlots, replaceImage, type ImageSlot } from "@/lib/draftassets";
 import { generateImage, hasImageKey, imagePrompt, imageProvider } from "@/lib/aiimage";
 import { hit } from "@/lib/ratelimit";
+import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 300;
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 const LIMIT = 24, WINDOW = 3_600_000, BULK_MAX = 6;
 const slotsOf = (files: DraftFile[]) => imageSlots(files, { raster: true }).filter((s) => !/logo|favicon/i.test(s.path));
 

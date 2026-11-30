@@ -1,12 +1,11 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import { admin, fail, json } from "@/lib/http";
 import { draftFields } from "@/lib/draftfields";
 import { listHistory, moveTo } from "@/lib/drafthistory";
+import { loadDraft } from "@/lib/draftcache";
 
 type Ctx = { params: Promise<{ id: string }> };
-const find = async (id: string) => (await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, id), isNull(schema.siteDrafts.deletedAt))))[0];
+const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
 
 /** The draft's saved versions (newest last) and where it is now. */
 export const GET = admin<Ctx>(async (_r, c) => {
