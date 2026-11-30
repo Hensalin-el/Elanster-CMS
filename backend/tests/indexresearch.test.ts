@@ -22,15 +22,16 @@ const reply = JSON.stringify({
 
 /** A fake Anthropic answer: the research call never reaches the network. */
 function withFakeAI<T>(texts: string[], fn: () => Promise<T>): Promise<T> {
-  const saved = { fetch: globalThis.fetch, key: process.env.ANTHROPIC_API_KEY, gem: process.env.GEMINI_API_KEY, prov: process.env.AI_PROVIDER };
+  const saved = { fetch: globalThis.fetch, key: process.env.ANTHROPIC_API_KEY, gem: process.env.GEMINI_API_KEY, prov: process.env.AI_PROVIDER, kits: process.env.RESEARCH_KITS };
   process.env.ANTHROPIC_API_KEY = "test"; delete process.env.GEMINI_API_KEY; delete process.env.AI_PROVIDER;
+  process.env.RESEARCH_KITS = "0";   // the research kits are read from GitHub with fetch, which this test has replaced: keep the test offline and its calls countable
   const bodies: unknown[] = [];
   globalThis.fetch = (async (_u: unknown, init?: { body?: string }) => {
     bodies.push(JSON.parse(init?.body ?? "{}"));
     const text = texts.shift() ?? texts[0] ?? "";
     return new Response(JSON.stringify({ content: [{ type: "web_search_tool_result", content: [{ url: "https://example.org/cleaning-faq", title: "Cleaning FAQ" }] }, { type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
-  return fn().finally(() => { globalThis.fetch = saved.fetch; process.env.ANTHROPIC_API_KEY = saved.key; if (saved.gem) process.env.GEMINI_API_KEY = saved.gem; if (saved.prov) process.env.AI_PROVIDER = saved.prov; if (!saved.key) delete process.env.ANTHROPIC_API_KEY; }).then((r) => { (withFakeAI as unknown as { last: unknown[] }).last = bodies; return r; });
+  return fn().finally(() => { if (saved.kits === undefined) delete process.env.RESEARCH_KITS; else process.env.RESEARCH_KITS = saved.kits; globalThis.fetch = saved.fetch; process.env.ANTHROPIC_API_KEY = saved.key; if (saved.gem) process.env.GEMINI_API_KEY = saved.gem; if (saved.prov) process.env.AI_PROVIDER = saved.prov; if (!saved.key) delete process.env.ANTHROPIC_API_KEY; }).then((r) => { (withFakeAI as unknown as { last: unknown[] }).last = bodies; return r; });
 }
 
 test("research: with no index it starts from the form, searches the web, drops suggestions that state facts, and lists gaps", async () => {

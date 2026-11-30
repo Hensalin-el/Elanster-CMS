@@ -1,6 +1,21 @@
 import { z } from "zod";
 import { askAI, canSearch, type AIUsage } from "./ai";
 import { indexFromForm, isProductIndex, parseProductIndex, type FormBrief } from "./productindex";
+import { researchKitLinks } from "./designkits";
+import { loadSkills, skillsRubric } from "./skillsource";
+
+/** The research kits (public GitHub skills on marketing, audience and competitor research, each pinned to one commit) as guidance for the research step. Read once and kept for six
+    hours; when GitHub cannot be reached the research simply runs without them. They guide HOW to research: they never add facts about the client. */
+let kitCache: { at: number; text: string } | null = null;
+export async function researchKitText(): Promise<string> {
+  if (/^(0|off|false|none)$/i.test((process.env.RESEARCH_KITS ?? "").trim())) return "";   // RESEARCH_KITS=0 turns the research kits off
+  if (kitCache && Date.now() - kitCache.at < 6 * 3_600_000) return kitCache.text;
+  const links = researchKitLinks().join("\n"); if (!links) return "";
+  const s = await loadSkills(links, { maxLinks: 6, maxSkills: 6, maxTotal: 40_000 });
+  const text = s.skills.length ? `\n\n${skillsRubric(s.skills)}\nUse these only for HOW to research (questions to ask, angles to look for, how to read competitors). They never add facts about this client.` : "";
+  if (text) kitCache = { at: Date.now(), text };
+  return text;
+}
 
 /* RESEARCH THE INDEX, the way Claude prepares before it builds: the client's index (uploaded, or written from the form when there is none) is
    read together with a web search about THEIR FIELD (what customers of this kind of business ask, the sections others in the field show, the
@@ -69,14 +84,16 @@ Return ONLY one JSON object, no other text:
 const jsonOf = (text: string): unknown => { const a = text.indexOf("{"), b = text.lastIndexOf("}"); if (a < 0 || b <= a) throw new Error("no JSON object"); return JSON.parse(text.slice(a, b + 1)); };
 
 /** One AI call with web search (when the provider can), validated; one retry with the error when the reply is not usable. */
-export async function researchIndex(form: FormBrief, existing = "", o: { search?: boolean } = {}): Promise<ResearchResult> {
+export async function researchIndex(form: FormBrief, existing = "", o: { search?: boolean; kits?: boolean } = {}): Promise<ResearchResult> {
   const base = baseIndex(form, existing);
   const search = o.search !== false && canSearch();
   const user = `<index>\n${base.slice(0, 30_000)}\n</index>\n<form>\nKind of business: ${form.kind}\nWhat it does: ${form.about}\n${form.address ? `Place: ${form.address}\n` : ""}${form.language ? `Website language: ${form.language}\n` : ""}</form>\n${search ? "Search the web first, then answer." : "Web search is not available: use what you know about this field and say so in \"field\"."}`;
   const notes: string[] = []; let usage: AIUsage | undefined; let sources: ResearchResult["sources"] = []; let searched = false;
   let research: Research | null = null; let lastErr = "";
+  const kitText = o.kits === false ? "" : await researchKitText();
+  if (kitText) notes.push("Research kits read from GitHub: Marketing research, Competitor audit.");
   for (let attempt = 0; attempt < 2 && !research; attempt++) {
-    const r = await askAI({ system: SYSTEM, tier: "main", maxTokens: 6000, timeoutMs: 240_000, webSearch: search,
+    const r = await askAI({ system: SYSTEM + kitText, tier: "main", maxTokens: 6000, timeoutMs: 240_000, webSearch: search,
       messages: [{ role: "user", content: attempt ? `${user}\n\nYour last reply could not be used (${lastErr}). Reply with the JSON object only.` : user }] });
     usage = r.usage; sources = r.sources ?? []; searched = !!r.searched && sources.length > 0;
     try { research = researchSchema.parse(jsonOf(r.text)); } catch (e) { lastErr = (e as Error).message.slice(0, 200); }

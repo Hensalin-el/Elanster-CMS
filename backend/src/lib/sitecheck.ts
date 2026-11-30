@@ -9,6 +9,7 @@ import { missingFiles } from "./clonerepair";
 import { brandCheck, contrastIssues } from "./brand";
 import { contactCheck } from "./contactbind";
 import { designChecks } from "./designcheck";
+import { sectionChecks } from "./sectioncheck";
 
 /* The full check ("probe") of a draft: facts counted from its own files, no AI and no tokens. It answers the questions a client asks before publishing:
    does every page have its basics, do all links work, does it work on a phone, is it alive (animation), is the client's brand actually used, is the
@@ -94,5 +95,6 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
     contrast.length ? `${contrast.length} rule(s) put text below the readable contrast (${list(contrast.map((c) => `${c.selector} ${c.ratio}:1`), 3)}). Light text on a light surface or dark on dark is the usual cause.` : "No obvious low-contrast text colours were found in the styles.");
   if (brief) { const c = contactCheck(files, brief); add("contacts", "Content", c.status, "Contact links are yours", c.detail); }
   out.push(...designChecks(files));   // the "AI look" signs: gradient text, glows, floating shapes, one card grid repeated, pills above headings, emoji icons
+  out.push(...sectionChecks(files));  // the section rules that can be tested in code: navbar, hero, FAQ buttons, footer, vague buttons
   return out;
 }

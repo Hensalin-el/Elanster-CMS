@@ -1,30 +1,57 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Headphones, Image as ImageIcon, LayoutTemplate, Minus, MousePointerClick, Music, Plus, Podcast, Search, Share2, SquarePlay, Video, MoveVertical, type LucideIcon } from "lucide-react";
+import { Eye, Sparkles, Headphones, Image as ImageIcon, LayoutTemplate, Minus, MousePointerClick, Music, Plus, Podcast, Search, Share2, SquarePlay, Video, MoveVertical, type LucideIcon } from "lucide-react";
 import { api, useToast } from "@/components/ui";
-import type { DFile } from "@/components/DraftPreview";
+import { dataUrl, type DFile } from "@/components/DraftPreview";
 import type { DraftFields } from "@/components/DraftTextEditor";
 import type { PageSection } from "@/components/useSections";
 import { Thumb } from "@/components/Thumb";
 
 type Variant = { id: string; name: string; description: string; html?: string };
-type SectionType = { key: string; label: string; variants: Variant[] };
+type SectionType = { key: string; label: string; cat?: string; variants: Variant[] };
 type Field = { key: string; label: string; type: "text" | "url" | "select"; placeholder?: string; options?: string[]; default?: string };
 type ElementType = SectionType & { category: string; hint: string; fields: Field[] };
 type Meta = { types: SectionType[]; elements: ElementType[] };
-type Sel = { kind: "cat"; key: string } | { kind: "sec"; key: string };
+type Sel = { kind: "cat"; key: string } | { kind: "sec"; key: string } | { kind: "grp"; key: string };
 
 const CATS = ["Media", "Social", "Buttons", "Utility"];
 const ICON: Record<string, LucideIcon> = { image: ImageIcon, youtube: SquarePlay, vimeo: Video, spotify: Music, soundcloud: Headphones, applemusic: Music, podcasts: Podcast, social: Share2, button: MousePointerClick, divider: Minus, spacer: MoveVertical };
 
-/** The first stylesheet the page links to, so each section style can be previewed in the site's own colours and fonts. */
+/** Every stylesheet the page links to, so each section style is previewed in the site's own colours, fonts and spacing. */
 function siteCss(files: DFile[], page: string): string {
   const html = files.find((f) => f.path === page)?.content ?? "";
-  const href = html.match(/<link[^>]+rel=["']?stylesheet[^>]*>/i)?.[0].match(/href=["']([^"']+)["']/i)?.[1];
-  if (!href || /^([a-z]+:|\/\/)/i.test(href)) return "";
-  const dir = page.includes("/") ? page.slice(0, page.lastIndexOf("/") + 1) : ""; const out: string[] = [];
-  for (const s of (dir + href.split(/[?#]/)[0]).split("/")) { if (s === "." || s === "") continue; if (s === "..") out.pop(); else out.push(s); }
-  return (files.find((f) => f.path === out.join("/") && !f.b64)?.content ?? "").slice(0, 60_000);
+  const dir = page.includes("/") ? page.slice(0, page.lastIndexOf("/") + 1) : ""; let all = "";
+  for (const m of html.matchAll(/<link[^>]+rel=["']?stylesheet[^>]*>/gi)) {
+    const href = m[0].match(/href=["']([^"']+)["']/i)?.[1]; if (!href || /^([a-z]+:|\/\/)/i.test(href)) continue;
+    const out: string[] = [];
+    for (const x of (dir + href.split(/[?#]/)[0]).split("/")) { if (x === "." || x === "") continue; if (x === "..") out.pop(); else out.push(x); }
+    all += (files.find((f) => f.path === out.join("/") && !f.b64)?.content ?? "").slice(0, 80_000) + "\n";
+  }
+  return all;
+}
+
+/** Small copies (480px wide JPEG) of the draft's own photos, so a preview frame can show them: the frame cannot open the draft's files by path,
+    and the full files are far too big to repeat in every preview. Keyed by the path as a page at `page` would write it. */
+function usePreviewPhotos(files: DFile[], page: string): Record<string, string> {
+  const [map, setMap] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true; const up = "../".repeat(page.split("/").length - 1);
+    const pics = files.filter((f) => f.b64 && /\.(jpe?g|png|webp|avif)$/i.test(f.path) && !/logo|icon|favicon/i.test(f.path)).slice(0, 6);
+    (async () => {
+      const out: Record<string, string> = {};
+      for (const f of pics) {
+        try {
+          const img = new Image(); img.src = dataUrl(f); await img.decode();
+          const w = Math.min(480, img.naturalWidth), h = Math.round((img.naturalHeight / img.naturalWidth) * w);
+          const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d")?.drawImage(img, 0, 0, w, h);
+          out[up + f.path] = c.toDataURL("image/jpeg", 0.72);
+        } catch { /* a picture that cannot be read keeps its empty frame */ }
+      }
+      if (live) setMap(out);
+    })();
+    return () => { live = false; };
+  }, [files, page]);
+  return map;
 }
 
 /** The insert picker, laid out like Framer's Elements panel: groups on the left (with search), a grid of tiles on the right. Pick a tile,
@@ -49,13 +76,15 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
 }) {
   const { toast, el } = useToast();
   const [meta, setMeta] = useState<Meta | null>(null);
-  const [sel, setSel] = useState<Sel>({ kind: "cat", key: "Media" }); const [elm, setElm] = useState<string | null>(null);
+  const [sel, setSel] = useState<Sel>({ kind: "grp", key: "Welcome" }); const [elm, setElm] = useState<string | null>(null);
   const [q, setQ] = useState(""); const [after, setAfter] = useState<string>(presetAfter === null ? "end" : String(presetAfter));
   const [vals, setVals] = useState<Record<string, Record<string, string>>>({});
+  const [gen, setGen] = useState(false); const [want, setWant] = useState(""); const [peek, setPeek] = useState<{ name: string; doc: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null); const [err, setErr] = useState("");
-  useEffect(() => { api(`/api/v1/admin/drafts/${draftId}/sections`).then((r: Meta) => setMeta(r)).catch((e) => setErr(e.message)); }, [draftId]);
+  useEffect(() => { api(`/api/v1/admin/drafts/${draftId}/sections?page=${encodeURIComponent(activePath)}`).then((r: Meta) => setMeta(r)).catch((e) => setErr(e.message)); }, [draftId, activePath]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const css = useMemo(() => siteCss(files, activePath), [files, activePath]);
+  const photos = usePreviewPhotos(files, activePath);
 
   const add = async (kind: "section" | "element", type: string, variant: string, params: Record<string, string>) => {
     setErr(""); setBusy(variant);
@@ -65,6 +94,14 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   };
 
+  const generate = async () => {
+    setErr(""); setBusy("gen");
+    try {
+      const r = await api(`/api/v1/admin/drafts/${draftId}/sections/generate`, { method: "POST", body: { file: activePath, want, after: after === "end" ? undefined : Number(after) } });
+      onAdded(r.files, r.textFields); toast("Added. Click its text in the preview to personalise it."); onClose();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+  };
+  const pageDoc = (html: string, scroll = false) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body style="margin:0${scroll ? "" : ";overflow:hidden"}">${html.replace(/url\('([^']+)'\)/g, (m, u: string) => (photos[u] ? `url('${photos[u]}')` : m))}</body></html>`;
   const query = q.trim().toLowerCase();
   const places = (sections ?? []).filter((s) => s.kind !== "footer");
   const el0 = meta?.elements.find((t) => t.key === elm) ?? null;
@@ -72,7 +109,10 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
     ? [...meta.elements.filter((t) => t.label.toLowerCase().includes(query) || t.category.toLowerCase().includes(query)).map((t) => ({ k: "el" as const, key: t.key, label: t.label, sub: t.category })),
        ...meta.types.filter((t) => t.label.toLowerCase().includes(query)).map((t) => ({ k: "sec" as const, key: t.key, label: t.label, sub: "Section" }))]
     : sel.kind === "cat" ? meta.elements.filter((t) => t.category === sel.key).map((t) => ({ k: "el" as const, key: t.key, label: t.label, sub: "" })) : []) : [];
+  const groups = meta ? [...new Set(meta.types.map((t) => t.cat ?? "More"))] : [];
+  const grpTypes = sel.kind === "grp" && !query ? (meta?.types.filter((t) => (t.cat ?? "More") === sel.key) ?? []) : [];
   const curSec = sel.kind === "sec" && !query ? meta?.types.find((t) => t.key === sel.key) : undefined;
+  const showSecs = curSec ? [curSec] : grpTypes;
   const pickTile = (t: { k: "el" | "sec"; key: string }) => { setErr(""); if (t.k === "el") { setElm(t.key); if (query) { const c = meta?.elements.find((x) => x.key === t.key)?.category ?? "Media"; setSel({ kind: "cat", key: c }); setQ(""); } } else { setSel({ kind: "sec", key: t.key }); setElm(null); setQ(""); } };
   const setVal = (type: string, k: string, v: string) => setVals((o) => ({ ...o, [type]: { ...o[type], [k]: v } }));
   const paramsFor = (t: ElementType) => Object.fromEntries(t.fields.map((f) => [f.key, vals[t.key]?.[f.key] ?? f.default ?? ""]));
@@ -80,23 +120,29 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
   const side = (active: boolean): React.CSSProperties => ({ display: "block", width: "100%", textAlign: "left", padding: "8px 10px", border: 0, borderRadius: 8, background: active ? "var(--soft, #f3f4f6)" : "none", color: "var(--ink)", fontWeight: active ? 650 : 400, fontSize: 14, cursor: "pointer" });
   const head: React.CSSProperties = { fontSize: 11, letterSpacing: ".06em", color: "var(--muted)", padding: "12px 10px 4px", textTransform: "uppercase" };
   return (<div role="dialog" aria-modal="true" aria-labelledby="ins-h" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 50, display: "grid", placeItems: "center", padding: 16 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <style>{`.ins{display:grid;grid-template-columns:210px minmax(0,1fr);gap:0;min-height:0}@media(max-width:720px){.ins{grid-template-columns:minmax(0,1fr)}.ins-side{border-right:0!important;border-bottom:1px solid var(--line);max-height:170px}}.ins-tile:hover{background:var(--soft,#f3f4f6)}`}</style>
+    <style>{`.ins{display:grid;grid-template-columns:210px minmax(0,1fr);gap:0;min-height:0}@media(max-width:720px){.ins{grid-template-columns:minmax(0,1fr)}.ins-side{border-right:0!important;border-bottom:1px solid var(--line);max-height:170px}}.ins-wall{columns:3 240px;column-gap:16px}.ins-wall .ins-card{break-inside:avoid;margin-bottom:16px}.ins-hover{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.35);opacity:0;transition:opacity .15s}.ins-card:hover .ins-hover,.ins-hover:focus-within{opacity:1}@media(hover:none){.ins-hover{opacity:1;background:none;place-items:end end;padding:8px}}.ins-tile:hover{background:var(--soft,#f3f4f6)}`}</style>
     <div className="card" style={{ width: "min(1000px, 100%)", height: "min(720px, 92vh)", display: "flex", flexDirection: "column", padding: 0, overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
         <h2 id="ins-h" style={{ margin: 0, fontSize: 18 }}>Add to {activePath}</h2>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginLeft: "auto" }}>Where
           <select value={after} onChange={(e) => setAfter(e.target.value)} aria-label="Where to add it" style={{ maxWidth: 240 }}>
             <option value="end">At the end of the page</option>{places.map((s) => <option key={s.index} value={s.index}>After “{s.label}”</option>)}</select></label>
+        <button type="button" className="btn sm" onClick={() => { setGen((g) => !g); setErr(""); }} aria-expanded={gen} style={{ color: "var(--accent, #2563eb)" }}><Sparkles size={13} aria-hidden="true" /> Generate with AI</button>
         <button type="button" className="btn sm" onClick={onClose} autoFocus>Close</button>
       </div>
+      {gen && <div style={{ display: "flex", gap: 8, padding: "10px 16px", borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
+        <input value={want} onChange={(e) => setWant(e.target.value)} maxLength={600} placeholder="Describe the section, for example: three upcoming events with date, place and a sign-up link" aria-label="Describe the section to generate" style={{ flex: 1, minWidth: 220 }} onKeyDown={(e) => { if (e.key === "Enter" && want.trim().length >= 5 && !busy) generate(); }} />
+        <button type="button" className="btn dark sm" disabled={!!busy || want.trim().length < 5} onClick={generate}><Sparkles size={13} /> {busy === "gen" ? "Writing…" : "Generate"}</button>
+        {err && <span className="err-text" role="alert" style={{ flexBasis: "100%" }}>{err}</span>}</div>}
       <div className="ins" style={{ flex: 1, overflow: "hidden" }}>
         <nav className="ins-side" aria-label="Groups" style={{ borderRight: "1px solid var(--line)", overflow: "auto", padding: 8 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px", margin: "2px 2px 6px" }}><Search size={14} aria-hidden="true" />
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search elements and sections" style={{ border: 0, outline: 0, background: "none", font: "inherit", fontSize: 14, width: "100%", color: "inherit" }} /></label>
+          {meta?.types.some((t) => t.key === "blank") && <button type="button" style={{ ...side(sel.kind === "grp" && sel.key === "Blank" && !query), color: "var(--accent, #2563eb)", fontWeight: 650 }} onClick={() => { setSel({ kind: "grp", key: "Blank" }); setElm(null); setQ(""); }}><Plus size={13} aria-hidden="true" /> Blank section</button>}
+          <div style={head}>Sections</div>
+          {groups.filter((g) => g !== "Blank").map((g) => <button key={g} type="button" style={side(sel.kind === "grp" && sel.key === g && !query)} aria-current={sel.kind === "grp" && sel.key === g && !query} onClick={() => { setSel({ kind: "grp", key: g }); setElm(null); setQ(""); }}>{g}</button>)}
           <div style={head}>Elements</div>
           {CATS.map((c) => <button key={c} type="button" style={side(sel.kind === "cat" && sel.key === c && !query)} aria-current={sel.kind === "cat" && sel.key === c && !query} onClick={() => { setSel({ kind: "cat", key: c }); setElm(null); setQ(""); }}>{c}</button>)}
-          <div style={head}>Sections</div>
-          {meta?.types.map((t) => <button key={t.key} type="button" style={side(sel.kind === "sec" && sel.key === t.key && !query)} aria-current={sel.kind === "sec" && sel.key === t.key && !query} onClick={() => { setSel({ kind: "sec", key: t.key }); setElm(null); setQ(""); }}>{t.label}</button>)}
         </nav>
         <div style={{ overflow: "auto", padding: 16 }}>
           {!meta ? <p className="mut" style={{ margin: 0 }}>{err || "Loading…"}</p> : <>
@@ -116,18 +162,20 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
                 {el0.key === "social" && <small className="mut">Fill in only the networks you use. Empty ones are left out.</small>}</div>}
               <div style={{ display: "grid", gap: 10, maxWidth: 520 }}>{el0.variants.map((v) => <VariantRow key={v.id} v={v} busy={busy} onAdd={() => add("element", el0.key, v.id, paramsFor(el0))} />)}</div>
             </section>}
-            {curSec && <section aria-label={`${curSec.label} styles`}>
-              <h3 style={{ margin: "0 0 12px" }}>{curSec.label}</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16 }}>{curSec.variants.map((v) => (<div key={v.id}>
-                {v.html && <Thumb title={`${v.name} preview`} height={120} doc={`<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0">${v.html}</body></html>`} />}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 8 }}><div style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{v.name}</b><div className="mut" style={{ fontSize: 12.5 }}>{v.description}</div></div>
-                  <button type="button" className="btn sm" disabled={!!busy} onClick={() => add("section", curSec.key, v.id, {})}><Plus size={13} /> {busy === v.id ? "Adding…" : "Add"}</button></div></div>))}</div>
-            </section>}
+            {showSecs.length > 0 && <div className="ins-wall">{showSecs.flatMap((st) => st.variants.map((v) => (<div key={st.key + v.id} className="ins-card" title={`${st.label}: ${v.name}. ${v.description}`}>
+                <div style={{ position: "relative", border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden", padding: 6, background: "var(--soft, #f3f4f6)" }}>
+                  {v.html && <Thumb fit title={`${st.label}: ${v.name} preview`} height={150} doc={pageDoc(v.html)} />}
+                  <div className="ins-hover"><button type="button" className="btn sm" aria-label={`Preview ${st.label}: ${v.name}`} onClick={() => setPeek({ name: `${st.label}: ${v.name}`, doc: pageDoc(v.html ?? "", true) })}><Eye size={13} /></button> <button type="button" className="btn sm dark" aria-label={`Add ${st.label}: ${v.name}`} disabled={!!busy} onClick={() => add("section", st.key, v.id, {})}><Plus size={13} /> {busy === v.id ? "Adding…" : "Add section"}</button></div></div>
+                <div className="mut" style={{ fontSize: 12, marginTop: 6 }}>{st.label} · {v.name}</div></div>)))}</div>}
             {!query && sel.kind === "cat" && !el0 && tiles.length > 0 && <p className="mut" style={{ margin: 0, fontSize: 13 }}>Pick one to see its styles.</p>}
             {err && <p className="err-text" role="alert">{err}</p>}
           </>}
         </div>
       </div>
+      {peek && <div role="dialog" aria-modal="true" aria-label={`Preview of ${peek.name}`} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 20, zIndex: 2 }} onClick={() => setPeek(null)}>
+        <div style={{ width: "100%", height: "100%", background: "#fff", borderRadius: 12, overflow: "hidden", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", borderBottom: "1px solid var(--line)" }}><b>{peek.name}</b><button type="button" className="btn sm" onClick={() => setPeek(null)} autoFocus>Close preview</button></div>
+          <iframe title={`${peek.name} full preview`} sandbox="" srcDoc={peek.doc} style={{ flex: 1, border: 0, width: "100%" }} /></div></div>}
       {el}
     </div></div>);
 }

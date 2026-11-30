@@ -37,7 +37,7 @@ test("a refused AI request says what the provider answered", async () => {
 test("a failed design plan stops the build with the reason instead of making a generic site", async () => {
   process.env.ANTHROPIC_API_KEY = "t"; delete process.env.GEMINI_API_KEY; delete process.env.OPENAI_COMPAT_API_KEY; delete process.env.ALLOW_FALLBACK_PLAN;
   const real = globalThis.fetch; let aiCalls = 0;
-  globalThis.fetch = (async (u: string) => { if (String(u).includes("anthropic")) { aiCalls++; return new Response(JSON.stringify({ error: { message: "Request contains an invalid argument." } }), { status: 400 }); } return new Response("no", { status: 404 }); }) as typeof fetch;
+  globalThis.fetch = (async (u: string) => { if (String(u).includes("api.anthropic.com")) { aiCalls++; return new Response(JSON.stringify({ error: { message: "Request contains an invalid argument." } }), { status: 400 }); } return new Response("no", { status: 404 }); }) as typeof fetch;
   try {
     const ref = { source: "framer", slug: "x", name: "Ref", categories: [], categoryLabels: [], tags: [], status: "", image: null, description: "", url: "https://example.com" } as never;
     const brief = { name: "FlowDesk", kind: "SaaS", about: "A project tool for small teams.", audience: "", goals: [], tone: "Professional", color: "#2563eb", mode: "Light", inspiration: "", pages: ["Home"], services: "", features: [], phone: "", email: "", address: "", whatsapp: "", social: "", language: "English", notes: "", pains: "", different: "", limits: "", fidelity: "close", imageStyle: "reference" } as never;

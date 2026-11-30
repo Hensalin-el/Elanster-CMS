@@ -158,7 +158,7 @@ async function askQueue(system: string, messages: AIMessage[], maxTokens: number
     await new Promise((r) => setTimeout(r, 1000));
   }
   await rm(join(dir, `${id}.request.json`), { force: true });
-  throw new RequestError(`No answer was written to the AI queue within ${Number(process.env.AI_QUEUE_TIMEOUT_MIN) || 45} minutes (request ${id}).`);
+  throw new RequestError(`Queue mode is on (AI_PROVIDER=queue in the backend settings), so the AI does not answer by itself: each step waits for a person or an assistant to write the answer, and nobody did within ${Number(process.env.AI_QUEUE_TIMEOUT_MIN) || 45} minutes (request ${id}). To build on your own, remove AI_PROVIDER=queue and add a working ANTHROPIC_API_KEY or GEMINI_API_KEY, then restart the backend.`);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

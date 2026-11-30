@@ -11,7 +11,7 @@ import { ANTI_SLOP, TESTING } from "./prompts";
 import { preserved } from "./finalverify";
 
 type Brief = NonNullable<Parameters<typeof probeSite>[1]> & { name?: string };
-const FIXABLE = /^(slop-.+|alive|reveal|parallax|hover|reduced|mq|fixed|alt|h1|desc|slop|contrast|brand|brackets|compare-.+)$/;
+const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|alt|h1|desc|slop|contrast|brand|brackets|compare-.+)$/;
 const MAX_CHARS = 140_000;
 const score = (cs: Check[]) => cs.reduce((n, c) => n + (c.status === "fail" ? 3 : c.status === "warn" ? 1 : 0), 0);
 const isVendor = (p: string) => /^(js|css)\/vendor\//.test(p);

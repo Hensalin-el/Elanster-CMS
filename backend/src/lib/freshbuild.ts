@@ -13,6 +13,10 @@ import { relinkDead } from "./clonebrand";
 import { enforceBrand } from "./brand";
 import { bindContacts } from "./contactbind";
 import { probeSite } from "./sitecheck";
+import { sectionRulesText } from "./sectionrules";
+import { hasSkipLink, repairSections } from "./sectionfix";
+import { contentFrom, matchedPages, pageCheck, pageNotes, readReference, slotCheck, slotNotes, slotText } from "./slotcheck";
+import { kitRubric, layoutPlanText, layoutsFor } from "./kituse";
 import { fixLoop } from "./fixloop";
 import { agentEnabled, agentRefine } from "./agentrefine";
 import { deliveryReport } from "./report";
@@ -99,13 +103,24 @@ export function readPlan(text: string): { plan: Plan | null; error: string } {
 const fallbackPlan = (brief: Brief): Plan => ({ design: "A clean, modern website with a strong hero, generous spacing and a single accent colour.", pages: (brief.pages?.length ? brief.pages : ["Home", "About", "Services", "Contact"]).slice(0, 12).map((n, i) => ({ file: i === 0 ? "index.html" : `${slug(n)}.html`, name: n, title: `${n} | ${brief.name}`.slice(0, 60), description: `${n} at ${brief.name}${brief.address ? `, ${brief.address}` : ""}.`.slice(0, 155), purpose: n, sections: [] })) });
 
 export type FreshResult = { files: DraftFile[]; notes: string[]; plan: Plan; report: string; contract: Contract };
-export async function freshBuild(ref: Ref, brief: Brief, o: { existing?: string; logo?: Upload; images?: Upload[]; screens?: Upload[]; colors?: string[]; onStep?: (s: string) => void } = {}): Promise<FreshResult> {
+export async function freshBuild(ref: Ref, brief: Brief, o: { existing?: string; logo?: Upload; images?: Upload[]; screens?: Upload[]; colors?: string[]; matchPages?: boolean; kits?: string[]; onStep?: (s: string) => void } = {}): Promise<FreshResult> {
   const t0 = Date.now(); const marks: [string, number][] = [];
   const step = (s: string) => { marks.push([s, Date.now()]); o.onStep?.(s); }; const notes: string[] = []; const files: DraftFile[] = []; const assets: Asset[] = [];
-  const SYS = skillsFor(brief.kind);   // the master prompt for this kind of client (a church keeps it unchanged)
+  let SYS = skillsFor(brief.kind);   // the master prompt for this kind of client (a church keeps it unchanged)
   // every plan, foundation and page call goes through here, so what the provider really reported (tokens, cache reads) is counted, not assumed
   const usage = { calls: 0, input: 0, output: 0, cached: 0 };
   const ask: typeof askAI = async (opts) => { const r = await askRetry(opts); usage.calls++; usage.input += r.usage?.input ?? 0; usage.output += r.usage?.output ?? 0; usage.cached += r.usage?.cached ?? 0; return r; };
+  // the connected steps (before, these sat apart from the build): the design kits, and the comparison of the reference's sections and pages with the client's real content
+  step("Comparing the reference with your content…");
+  { const k = await kitRubric(o.kits); if (k.text) { SYS = `${SYS}\n\n${k.text}`; notes.push(k.note); } }
+  const refRead = ref.preview ? await readReference(ref.preview) : null;
+  const clientContent = contentFrom(brief, o.existing ?? "");
+  const slots = refRead ? slotCheck(refRead.bp, clientContent) : [];
+  const pageSlots = refRead ? pageCheck(refRead.menu, brief.pages ?? [], clientContent) : [];
+  notes.push(...slotNotes(slots), ...pageNotes(pageSlots, brief.pages ?? []));
+  if (!refRead) notes.push("The reference's sections and pages could not be read (no browser, or the page did not load), so they were not compared with your content.");
+  if (o.matchPages && pageSlots.length) { const m = matchedPages(brief.pages ?? [], pageSlots); const added = m.filter((p) => !(brief.pages ?? []).includes(p)); if (added.length) { notes.push(`Pages added to match the reference: ${added.join(", ")}.`); brief = { ...brief, pages: m }; } }
+  const planExtra = [slotText(slots), layoutPlanText()].filter(Boolean).join("\n\n");
   const factText = `${facts(brief, o.existing ?? "")}
 Brand colour (use exactly as the accent): ${brief.color}${o.colors?.length ? `\nExtra brand colours (supporting colours for surfaces, highlights and illustrations; the accent stays the brand colour): ${o.colors.join(", ")}` : ""}`;
 
@@ -138,7 +153,7 @@ Brand colour (use exactly as the accent): ${brief.color}${o.colors?.length ? `\n
   step("Planning the pages and the design…");
   const planUser = `${SECTION_HINT(siteTypeOf(brief.kind))}
 
-REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.facts || "(no design facts could be read; rely on the picture and the name)"}\n${picNote}\n\nCLIENT BRIEF\n${factText}\n\nPICTURE ASSETS (use only these paths):\n${assetList}\n\nLIBRARIES YOU MAY CHOOSE (each is added to the site as a local file):\n${catalogText()}\n\nMOTION KIT YOU MAY CHOOSE ("motion" ids; the chosen modules are written into the site as js/kit.js and css/kit.css):\n${kitCatalog()}\n\nReturn the JSON plan now.`;
+REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.facts || "(no design facts could be read; rely on the picture and the name)"}\n${picNote}\n\n${planExtra ? planExtra + "\n\n" : ""}CLIENT BRIEF\n${factText}\n\nPICTURE ASSETS (use only these paths):\n${assetList}\n\nLIBRARIES YOU MAY CHOOSE (each is added to the site as a local file):\n${catalogText()}\n\nMOTION KIT YOU MAY CHOOSE ("motion" ids; the chosen modules are written into the site as js/kit.js and css/kit.css):\n${kitCatalog()}\n\nReturn the JSON plan now.`;
   let plan: Plan | null = null; let planErr = "";
   const attempts: { tier: "strong" | "main"; think: boolean; images: AIImage[]; extra: string }[] = [
     { tier: "strong", think: true, images: shots, extra: "" },
@@ -180,7 +195,7 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
 
   // 3) foundation
   step("Writing the shared design, header, footer and motion…");
-  const found = await ask({ system: SYS, messages: [{ role: "user", content: `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\nPICTURE ASSETS\n${assetList}\n\n${libText}\n\n${kit.doc}\n\nPAGE FILES THE MENU LINKS TO: ${pages.map((p) => `${p.file} (${p.name})`).join(", ")}\n\n${picNote}\n\n${FOUNDATION_TASK}`, ...(foundationShots.length ? { images: foundationShots } : {}) }], maxTokens: 30000, timeoutMs: 240_000, tier: "strong", think: true });
+  const found = await ask({ system: SYS, messages: [{ role: "user", content: `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\nPICTURE ASSETS\n${assetList}\n\n${sectionRulesText(pages.flatMap((q) => q.sections))}\n\n${libText}\n\n${kit.doc}\n\nPAGE FILES THE MENU LINKS TO: ${pages.map((p) => `${p.file} (${p.name})`).join(", ")}\n\n${picNote}\n\n${FOUNDATION_TASK}`, ...(foundationShots.length ? { images: foundationShots } : {}) }], maxTokens: 30000, timeoutMs: 240_000, tier: "strong", think: true });
   const base = parseFiles(found.text); const get = (p: string) => base.find((f) => f.path === p)?.content ?? "";
   const css = get("css/style.css"), js = get("js/main.js"), head = get("_head.html"), header = get("_header.html"), footer = get("_footer.html");
   if (css.length < 400 || header.length < 40) throw new Error("The AI did not return a usable design. Try again.");
@@ -191,7 +206,7 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
   // 4) pages, three at a time
   const written = new Map<string, { html: string; css: string }>(); let done = 0;
   const writePage = async (p: PlanPage) => {
-    const user = `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\nTHIS PAGE: ${p.file} (${p.name}). Purpose: ${p.purpose}. Sections to write:\n${p.sections.map((s) => `- ${s}`).join("\n") || "- choose 3 to 5 sections that fit this page, from the brief"}\n\nPICTURE ASSETS (use only these)\n${assetList}${p.images?.length ? `\nSuggested for this page: ${p.images.join(", ")}` : ""}\n\nTHE SITE'S css/style.css (use these classes):\n${css.length > 36_000 ? css.slice(0, 36_000) + "\n/* … */" : css}\n\nTHE SITE'S HEADER AND FOOTER (for the class names; do not repeat them):\n${header}\n${footer}\n\n${kit.doc}\n\n${PAGE_TASK}\n\nName the file ${p.file}.`;
+    const user = `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\n${sectionRulesText(p.sections)}${layoutsFor(p.sections) ? "\n\n" + layoutsFor(p.sections) : ""}\n\nTHIS PAGE: ${p.file} (${p.name}). Purpose: ${p.purpose}. Sections to write:\n${p.sections.map((s) => `- ${s}`).join("\n") || "- choose 3 to 5 sections that fit this page, from the brief"}\n\nPICTURE ASSETS (use only these)\n${assetList}${p.images?.length ? `\nSuggested for this page: ${p.images.join(", ")}` : ""}\n\nTHE SITE'S css/style.css (use these classes):\n${css.length > 36_000 ? css.slice(0, 36_000) + "\n/* … */" : css}\n\nTHE SITE'S HEADER AND FOOTER (for the class names; do not repeat them):\n${header}\n${footer}\n\n${kit.doc}\n\n${PAGE_TASK}\n\nName the file ${p.file}.`;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const r = await ask({ system: SYS, messages: [{ role: "user", content: user }], maxTokens: 16000, timeoutMs: 200_000 });
@@ -213,10 +228,11 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
     const w = written.get(p.file); if (!w) continue;
     const pageCss = w.css ? `css/${p.file.replace(/\.html?$/, "")}.css` : ""; if (pageCss) files.push({ path: pageCss, content: w.css });
     const nav = pages.filter((q) => written.has(q.file)).map((q) => `<li><a href="${q.file}"${q.file === p.file ? ' aria-current="page"' : ""}>${esc(q.name)}</a></li>`).join("");
-    const html = `<!doctype html>\n<html lang="${esc((brief.language || "en").slice(0, 2).toLowerCase())}">\n<head>\n<meta charset="utf-8">\n<title>${esc(p.title)}</title>\n<meta name="description" content="${esc(p.description)}">\n${headWithKit}${pageCss ? `\n<link rel="stylesheet" href="${pageCss}">` : ""}\n</head>\n<body>\n<a class="skip-link" href="#main">Skip to content</a>\n${header.replace("{{NAV}}", nav)}\n<main id="main">\n${w.html}\n</main>\n${footer}\n${vt.body ? vt.body + "\n" : ""}<script src="js/main.js"></script>\n</body>\n</html>\n`;
+    const html = `<!doctype html>\n<html lang="${esc((brief.language || "en").slice(0, 2).toLowerCase())}">\n<head>\n<meta charset="utf-8">\n<title>${esc(p.title)}</title>\n<meta name="description" content="${esc(p.description)}">\n${headWithKit}${pageCss ? `\n<link rel="stylesheet" href="${pageCss}">` : ""}\n</head>\n<body>\n${hasSkipLink(header) ? "" : '<a class="skip-link" href="#main">Skip to content</a>\n'}${header.replace("{{NAV}}", nav)}\n<main id="main">\n${w.html}\n</main>\n${footer}\n${vt.body ? vt.body + "\n" : ""}<script src="js/main.js"></script>\n</body>\n</html>\n`;
     files.push({ path: p.file, content: html });
   }
   { const pr = pruneKit(files); const kept = [...pr.files]; files.length = 0; files.push(...kept); if (pr.removed.length) notes.push(`Motion kit modules chosen but not used by any page were not shipped: ${pr.removed.join(", ")}.`); }
+  { const rs = repairSections(files); if (rs.fixed.length) { files.length = 0; files.push(...rs.files); notes.push(`Fixed by code, no AI: ${rs.fixed.length} small repairs (nav names, skip links, FAQ links).`); } }   // what code can fix with certainty never goes to the AI fixer
   { const sd = safeDataUris(files); const kept = [...sd.files]; files.length = 0; files.push(...kept); if (sd.fixed) notes.push(`${sd.fixed} inline picture address(es) had raw < or > characters that break page parsers; they were encoded.`); }
   const textFiles = files.filter((f) => !f.b64 && !/^(js|css)\/vendor\//.test(f.path)); const ok = checkFiles(textFiles.map((f) => ({ path: f.path, content: f.content })));
   if (!ok.ok) throw new Error(`The AI's site could not be used: ${ok.error}`);

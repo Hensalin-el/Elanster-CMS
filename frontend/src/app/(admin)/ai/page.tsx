@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Download, Sparkles, Wand2 } from "lucide-react";
 import { api, useToast } from "@/components/ui";
@@ -13,6 +13,8 @@ const GOALS = ["Get enquiries and calls", "Sell products online", "Book appointm
 const TONES = ["Professional", "Friendly", "Elegant", "Bold", "Playful", "Minimal"];
 const PAGES = ["Home", "About", "Services", "Pricing", "Gallery", "Blog", "Team", "Testimonials", "Events", "FAQ", "Contact"];
 const FEATURES = ["WhatsApp button", "Testimonials", "FAQ section", "Pricing table", "Photo gallery", "Newsletter signup", "Google Map link", "Blog preview", "Social links"];
+// a design kit = a public GitHub design skill the build is held to (the list comes from the backend: designkits.ts)
+type Kit = { id: string; name: string; by: string; group: string; about: string; licence: string; repo: string; chars: number; on: boolean };
 const STEPS = ["Your business", "Your visitors", "Look and feel", "Pages and content", "Contact details"];
 
 const dl = (name: string, text: string, type: string) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
@@ -29,13 +31,19 @@ export default function AiCreate() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [out, setOut] = useState<{ design: any; promptMd: string; aiReady: boolean } | null>(null); const [tab, setTab] = useState<"md" | "json">("md");
   const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  const [kits, setKits] = useState<Kit[]>([]); const [kitOn, setKitOn] = useState<string[]>([]); const [kitMax, setKitMax] = useState(6); const [kitExtra, setKitExtra] = useState("");
+  useEffect(() => { let live = true;
+    api("/api/v1/admin/ai/kits").then((r) => { if (!live) return; setKits(r.kits); setKitMax(r.max); setKitOn(r.kits.filter((k: Kit) => k.on).map((k: Kit) => k.id)); }).catch(() => { /* no kits listed: the build simply runs without them */ });
+    return () => { live = false; }; }, []);
+  // the size of what the chosen kits add to the build (one skill is cut at 20,000 characters; about 4 characters per token)
+  const kitTokens = Math.round(kits.filter((k) => kitOn.includes(k.id)).reduce((n, k) => n + Math.min(k.chars, 20000), 0) / 4);
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }));
   const valid = [b.name.trim().length >= 2 && b.kind.trim().length >= 2 && b.about.trim().length >= 10, true, true, b.pages.length > 0, true][step];
 
   const review = async () => { setErr(""); setBusy("Preparing your design brief…");
     try { setOut(await api("/api/v1/admin/ai/brief", { method: "POST", body: b })); setStage("review"); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
   const build = async () => { setErr(""); setBusy("The AI is designing your website. This takes 1 to 3 minutes…");
-    try { const g = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: b } });
+    try { const g = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: b, kits: kitOn, skills: kitExtra } });
       const d = await api("/api/v1/admin/drafts", { method: "POST", body: { kind: "ai", name: b.name, brief: b, files: g.files, notes: Array.isArray(g.notes) ? g.notes.filter((n: unknown) => typeof n === "string").slice(0, 20).map((n: string) => n.slice(0, 600)) : [] } });
       toast("Draft created"); router.push(`/drafts/${d.id}`); } catch (e) { setErr((e as Error).message); setBusy(""); } };
 
@@ -58,7 +66,14 @@ export default function AiCreate() {
         <div className="field"><label>Tone</label><Chips all={TONES} on={[b.tone]} set={(v) => set("tone", v[0])} multi={false} /></div>
         <div className="field"><label htmlFor="a-c">Main colour</label><input id="a-c" type="color" value={b.color} onChange={(e) => set("color", e.target.value)} style={{ width: 70, height: 40, padding: 2 }} /></div>
         <div className="field"><label>Light or dark?</label><Chips all={["Light", "Dark", "Auto"]} on={[b.mode]} set={(v) => set("mode", v[0])} multi={false} /></div>
-        <div className="field"><label htmlFor="a-i">Websites or styles you like <span className="mut">(optional)</span></label><input id="a-i" type="text" value={b.inspiration} onChange={(e) => set("inspiration", e.target.value)} placeholder="Clean like Stripe, warm like Airbnb…" /><small>Used only as a style hint. The AI never copies another website.</small></div></>}
+        <div className="field"><label htmlFor="a-i">Websites or styles you like <span className="mut">(optional)</span></label><input id="a-i" type="text" value={b.inspiration} onChange={(e) => set("inspiration", e.target.value)} placeholder="Clean like Stripe, warm like Airbnb…" /><small>Used only as a style hint. The AI never copies another website.</small></div>
+        {kits.length > 0 && <div className="field"><label>Design kits <span className="mut">(written rules from GitHub that keep the site from looking AI-made)</span></label>
+          <div style={{ display: "grid", gap: 8 }}>{kits.map((k) => { const sel = kitOn.includes(k.id); const full = !sel && kitOn.length >= kitMax;
+            return <label key={k.id} className="card" style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", margin: 0, cursor: full ? "not-allowed" : "pointer", opacity: full ? 0.55 : 1, border: sel ? "2px solid var(--accent, #4f46e5)" : undefined }}>
+              <input type="checkbox" checked={sel} disabled={full} onChange={() => setKitOn(sel ? kitOn.filter((x) => x !== k.id) : [...kitOn, k.id])} style={{ marginTop: 3 }} />
+              <span><b>{k.name}</b> <span className="mut">· {k.by} · {k.group} · {k.licence}</span><br /><small>{k.about}</small></span></label>; })}</div>
+          <small>{kitOn.length} of {kitMax} selected · adds about {kitTokens.toLocaleString()} tokens to the build. Each kit is fixed to one reviewed version on GitHub.</small>
+          <input id="a-kx" type="text" aria-label="Extra GitHub link" value={kitExtra} onChange={(e) => setKitExtra(e.target.value)} placeholder="Extra GitHub link to a SKILL.md or a skills folder (optional)" style={{ marginTop: 8 }} /></div>}</>}
       {step === 3 && <>
         <div className="field"><label>Pages *</label><Chips all={PAGES} on={b.pages} set={(v) => set("pages", v)} /></div>
         <div className="field"><label htmlFor="a-s">Services, products or ministries <span className="mut">(one per line)</span></label><textarea id="a-s" rows={4} value={b.services} onChange={(e) => set("services", e.target.value)} /></div>
@@ -89,6 +104,7 @@ export default function AiCreate() {
         <span style={{ flex: 1 }} /><button className="btn sm" onClick={() => tab === "md" ? dl("PROMPT.md", out.promptMd, "text/markdown") : dl("design.json", JSON.stringify(out.design, null, 2), "application/json")}><Download size={14} /> Download</button></div>
       <pre style={{ maxHeight: 360, overflow: "auto", background: "#0f172a", color: "#e2e8f0", padding: 16, borderRadius: 12, fontSize: 12.5, whiteSpace: "pre-wrap" }}>{tab === "md" ? out.promptMd : JSON.stringify(out.design, null, 2)}</pre>
       {!out.aiReady && <p className="err-text">The AI is not connected yet. Add ANTHROPIC_API_KEY to the backend settings, then come back. You can still download the files above.</p>}
+      {kitOn.length > 0 && <p className="mut">Design kits that will guide the AI: {kits.filter((k) => kitOn.includes(k.id)).map((k) => k.name).join(", ")}{kitExtra.trim() ? " + your extra link" : ""}. They are read from GitHub when you click Build.</p>}
       {err && <p className="err-text" role="alert">{err}</p>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}><button className="btn" onClick={() => setStage("ask")}><ArrowLeft size={15} /> Edit answers</button>
         <button className="btn dark" disabled={!!busy || !out.aiReady} onClick={build}><Wand2 size={15} /> Build my website with AI</button></div>

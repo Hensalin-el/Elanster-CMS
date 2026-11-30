@@ -81,7 +81,8 @@ export function contrastIssues(files: DraftFile[]): ContrastIssue[] {
 export function enforceBrand(files: DraftFile[], hex: string): { files: DraftFile[]; notes: string[] } {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return { files, notes: [] };
   const notes: string[] = []; let out = files;
-  const names = Object.keys(readThemeVars(out)).filter((n) => /primary|accent|brand/i.test(n) && !/(text|ink|bg|background|font|radius|shadow)/i.test(n));
+  // only the variables that hold the brand colour itself: not the text ON it (--on-accent), its hover or dark or light shades, or its tints
+  const names = Object.keys(readThemeVars(out)).filter((n) => /primary|accent|brand/i.test(n) && !/(text|ink|bg|background|font|radius|shadow|(^|-)on-|-on$|hover|active|focus|dark|light|soft|tint|contrast|muted|foreground|fg)/i.test(n));
   if (names.length) {
     const r = setThemeVars(out, Object.fromEntries(names.slice(0, 4).map((n) => [n, hex])));
     if (r.ok) out = r.files;

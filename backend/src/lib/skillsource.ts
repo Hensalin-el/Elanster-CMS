@@ -26,7 +26,7 @@ export function parseGitLink(link: string): { owner: string; repo: string; ref: 
   return null;
 }
 
-const nameOf = (path: string, text: string) => /^name:\s*(.+)$/m.exec(text.slice(0, 600))?.[1].trim().replace(/^["']|["']$/g, "") || path.split("/").slice(-2, -1)[0] || path;
+const nameOf = (path: string, text: string) => /^name:\s*(.+)$/m.exec(text.slice(0, 600))?.[1].trim().replace(/^["']|["']$/g, "") || (/skill\.md$/i.test(path) ? path.split("/").slice(-2, -1)[0] : path.split("/").pop()!.replace(/\.md$/i, "")) || path;
 
 async function getText(url: string): Promise<string> {
   const r = await safeFetch(url, { httpsOnly: true, maxBytes: 400_000, timeoutMs: 15_000, headers: UA });
@@ -35,9 +35,10 @@ async function getText(url: string): Promise<string> {
 }
 
 /** Reads the SKILL.md files behind one or more GitHub links (one per line). Never throws: what could not be read is said in notes. */
-export async function loadSkills(links: string): Promise<SkillLoad> {
+export async function loadSkills(links: string, o: { maxLinks?: number; maxSkills?: number; maxTotal?: number } = {}): Promise<SkillLoad> {
   const skills: Skill[] = []; const notes: string[] = []; let total = 0;
-  for (const link of links.split(/[\s,]+/).map((l) => l.trim()).filter(Boolean).slice(0, 4)) {
+  const maxSkills = o.maxSkills ?? MAX_SKILLS, maxTotal = o.maxTotal ?? MAX_TOTAL;   // the design-kit picker reads more skills than the old "link a repo" box did
+  for (const link of links.split(/[\s,]+/).map((l) => l.trim()).filter(Boolean).slice(0, o.maxLinks ?? 4)) {
     const g = parseGitLink(link);
     if (!g) { notes.push(`${link}: not a GitHub repository, folder or file link, so it was not read.`); continue; }
     try {
@@ -58,13 +59,13 @@ export async function loadSkills(links: string): Promise<SkillLoad> {
           if (!files.length) { notes.push(`${link}: none of its skills are about websites. Link the folder of the skill you want.`); continue; }
         }
       }
-      for (const path of files.slice(0, MAX_SKILLS - skills.length)) {
+      for (const path of files.slice(0, maxSkills - skills.length)) {
         const raw = await getText(`https://raw.githubusercontent.com/${g.owner}/${g.repo}/${g.ref}/${path.split("/").map(encodeURIComponent).join("/")}`);
         const text = raw.replace(/\r\n?/g, "\n").slice(0, MAX_CHARS);
-        if (total + text.length > MAX_TOTAL) { notes.push(`${path}: left out, the skills are already ${total} characters.`); break; }
+        if (total + text.length > maxTotal) { notes.push(`${path}: left out, the skills are already ${total} characters.`); break; }
         total += text.length; skills.push({ name: nameOf(path, text), path, source: `${g.owner}/${g.repo}`, text });
       }
-      if (files.length > MAX_SKILLS) notes.push(`${link}: ${files.length} skills found, the first ${MAX_SKILLS} are used.`);
+      if (files.length > maxSkills) notes.push(`${link}: ${files.length} skills found, the first ${maxSkills} are used.`);
     } catch (e) { notes.push(`${link}: could not be read (${(e as Error).message}).`); }
   }
   if (skills.length) notes.unshift(`Skills read for the final review: ${skills.map((s) => `${s.name} (${s.source})`).join(", ")}.`);

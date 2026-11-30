@@ -7,7 +7,8 @@
    is. Keep this list small and genuinely distinct rather than five near-identical card grids. */
 
 export type SectionVariant = { id: string; name: string; description: string; html: string };
-export type SectionType = { key: string; label: string; variants: SectionVariant[] };
+/** `place`: where it goes when the person does not pick a spot: "header" and "footer" replace the page's own (one step in History), "top" goes at the start of the main area. */
+export type SectionType = { key: string; label: string; variants: SectionVariant[]; place?: "top" | "header" | "footer"; cat?: string };
 
 const V = (name: string, fallback: string) => `var(--${name}, ${fallback})`;
 const bg = V("background", "#fff"), surface = V("surface", "#f6f6f6"), text = V("text", "#101828"), muted = V("muted", "#667085"),
@@ -200,14 +201,254 @@ const TEAM: SectionVariant[] = [
       <div>${h2("A word from [name]", "14px")}<p style="margin:0 0 14px;color:${muted};line-height:1.65">Three or four sentences, written the way this person talks. Say who you are and what you hope visitors find here.</p><div style="font-weight:700">[Name], [role]</div></div></div>`) },
 ];
 
-export const SECTION_LIBRARY: SectionType[] = [
-  { key: "cta", label: "Call to action", variants: CTA },
-  { key: "features", label: "Services", variants: FEATURES },
-  { key: "contact", label: "Contact", variants: CONTACT },
-  { key: "gallery", label: "Gallery", variants: GALLERY },
-  { key: "team", label: "Team", variants: TEAM },
-  { key: "testimonials", label: "Testimonials", variants: TESTIMONIALS },
-  { key: "pricing", label: "Pricing", variants: PRICING },
-  { key: "faq", label: "FAQ", variants: FAQ },
+/* ---- More layouts. Every section type offers at least four, so the person can put them side by side and see which one fits. They follow the section rules of
+   sectionrules.ts: a labelled nav with a skip link and a menu button, one h1 in a hero, a real <ol> for steps, a footer with link groups, and so on. ---- */
+const NAV_CSS = `<style>.sx-skip{position:absolute;left:-9999px;top:0;z-index:1000;padding:10px 14px;background:#111;color:#fff;font:600 14px/1.2 system-ui,sans-serif;text-decoration:none}.sx-skip:focus{left:8px;top:8px}
+.sx-nav a{color:inherit;text-decoration:none}.sx-nav a:hover{text-decoration:underline;text-underline-offset:4px}.sx-nav a:focus-visible,.sx-btn:focus-visible{outline:2px solid currentColor;outline-offset:3px}.sx-nav nav{flex:1 1 auto}
+.sx-btn{display:none;padding:10px 14px;border:1px solid ${border};border-radius:10px;background:transparent;color:inherit;font:600 14px/1 inherit;cursor:pointer;min-height:44px}
+@media(max-width:800px){.sx-btn{display:inline-block}.sx-nav nav{flex-basis:100%}.sx-links{display:none!important;flex-direction:column;align-items:flex-start!important;gap:4px!important;width:100%}.sx-links a{padding:10px 0;min-height:44px}.sx-links.is-open{display:flex!important}}</style>`;
+const NAV_JS = `<script>(function(){var b=document.querySelector('.sx-btn'),l=document.querySelector('.sx-links');if(!b||!l)return;function set(o){l.classList.toggle('is-open',o);b.setAttribute('aria-expanded',o?'true':'false')}b.addEventListener('click',function(){set(!l.classList.contains('is-open'))});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&l.classList.contains('is-open')){set(false);b.focus()}});l.addEventListener('click',function(e){if(e.target.closest('a'))set(false)})})()</script>`;
+const NAV_LINKS: [string, string][] = [["Home", "index.html"], ["About", "about.html"], ["Services", "services.html"], ["Contact", "contact.html"]];
+const mainNav = (justify: string) => `<nav aria-label="Main"><div id="sx-links" class="sx-links" style="display:flex;gap:24px;align-items:center;justify-content:${justify}">${NAV_LINKS.map(([l, h], i) => `<a href="${h}"${i === 0 ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div></nav>`;
+const menuBtn = `<button class="sx-btn" type="button" aria-expanded="false" aria-controls="sx-links">Menu</button>`;
+const brand = `<a href="index.html" style="font-weight:800;font-size:20px;letter-spacing:-.01em">[Name]</a>`;
+const act = `<a href="contact.html" style="padding:10px 18px;border-radius:10px;background:${primary};color:#fff;font-weight:600;text-decoration:none;white-space:nowrap">Plan your visit</a>`;
+const navRow = "max-width:1148px;margin:0 auto;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px";
+const navShell = (inner: string, top = "", outer = `position:sticky;top:0;z-index:50;background:${bg};color:${text};border-bottom:1px solid ${border}`) =>
+  `<header style="${outer}">${NAV_CSS}<a class="sx-skip" href="#main">Skip to content</a>${top}${inner}${NAV_JS}</header>`;
+
+const NAVBAR: SectionVariant[] = [
+  { id: "n1", name: "Name left, links right, one button", description: "A sticky header: the name on the left, the links and one main button on the right. The menu folds into a button on phones.", html: navShell(
+    `<div class="sx-nav" style="${navRow}">${brand}${menuBtn}${mainNav("flex-end")}${act}</div>`) },
+  { id: "n2", name: "Centred name, links below", description: "The name in the middle with the links under it. Calm and symmetrical, good for a small site.", html: navShell(
+    `<div class="sx-nav" style="max-width:1148px;margin:0 auto;padding:18px 24px;display:flex;flex-wrap:wrap;flex-direction:column;align-items:center;gap:12px">${brand}${menuBtn}${mainNav("center")}</div>`, "", `background:${bg};color:${text};border-bottom:1px solid ${border}`) },
+  { id: "n3", name: "Info bar above the header", description: "A thin bar for opening times and a phone number above a sticky header.", html: navShell(
+    `<div class="sx-nav" style="${navRow}">${brand}${menuBtn}${mainNav("flex-end")}${act}</div>`,
+    `<div style="background:${primary};color:#fff;font-size:13px;padding:7px 24px;text-align:center">[Opening times] · [phone number]</div>`) },
+  { id: "n4", name: "Floating rounded bar", description: "A rounded bar that floats at the top, with the links next to the name and the button at the far end.", html: navShell(
+    `<div class="sx-nav" style="padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px">${brand}${menuBtn}${mainNav("flex-start")}${act}</div>`, "",
+    `position:sticky;top:12px;z-index:50;margin:12px;background:${bg};color:${text};border:1px solid ${border};border-radius:18px;box-shadow:0 6px 20px rgba(16,24,40,.07)`) },
 ];
+
+const heroBtns = `<div style="display:flex;gap:12px;flex-wrap:wrap">${btn("Plan your visit")}${btn("See what we do", false)}</div>`;
+const heroH1 = (align = "left", max = "720px") => `<h1 style="margin:0 0 16px;font-size:clamp(34px,5vw,58px);line-height:1.04;letter-spacing:-.02em;text-align:${align};max-width:${max}${align === "center" ? ";margin-left:auto;margin-right:auto" : ""}">A clear promise in seven words</h1>`;
+const heroP = (align = "left") => `<p style="margin:0 0 26px;font-size:18px;line-height:1.55;color:${muted};max-width:540px;text-align:${align}${align === "center" ? ";margin-left:auto;margin-right:auto" : ""}">One sentence that says who it is for and what they get.</p>`;
+const HERO: SectionVariant[] = [
+  { id: "h1", name: "Headline left, picture right", description: "The classic split: promise and two actions on the left, a picture on the right. Use it as the page's only h1.", html: wrap(`
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:40px;align-items:center"><div>${heroH1()}${heroP()}${heroBtns}</div>${pic("Placeholder picture", "aspect-ratio:5/4;border-radius:20px")}</div>`, "88px 24px") },
+  { id: "h2", name: "Centred headline over a wide picture", description: "A centred promise, then one wide picture underneath.", html: wrap(`
+    <div style="text-align:center">${heroH1("center", "820px")}${heroP("center")}<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">${btn("Plan your visit")}${btn("See what we do", false)}</div></div>
+    ${pic("Placeholder picture", "aspect-ratio:16/7;border-radius:22px;margin-top:48px")}`, "88px 24px 56px") },
+  { id: "h3", name: "Big picture with a text panel", description: "A tall picture with the words on a solid panel overlapping its lower edge, so the text never sits on a busy photo.", html: wrap(`
+    ${pic("Placeholder picture", "min-height:min(60svh,480px);border-radius:22px")}
+    <div style="position:relative;margin:-72px 24px 0;max-width:560px;background:${bg};border:1px solid ${border};border-radius:18px;padding:30px">${heroH1()}${heroP()}${btn("Plan your visit")}</div>`, "56px 24px 72px") },
+  { id: "h4", name: "Headline with key facts", description: "A large headline with a ruled row of three practical facts underneath: when, where, who it is for.", html: wrap(`
+    ${heroH1("left", "880px")}${heroP()}<div style="margin-bottom:44px">${btn("Plan your visit")}</div>
+    <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;margin:0;border-top:1px solid ${text};padding-top:22px">${[["When", "[days and times]"], ["Where", "[street, city]"], ["Who", "[who it is for]"]].map(([k, v]) => `<div><dt style="font-weight:700;margin-bottom:4px">${k}</dt><dd style="margin:0;color:${muted};line-height:1.5">${v}</dd></div>`).join("")}</dl>`, "88px 24px 64px") },
+];
+
+const stepItems: [string, string][] = [["First step", "What the visitor does, in one sentence."], ["Second step", "What happens next, in one sentence."], ["Third step", "What they get at the end, in one sentence."]];
+const HOW: SectionVariant[] = [
+  { id: "w1", name: "Three steps in a row", description: "Three numbered steps side by side, each with a short title and one sentence.", html: wrap(`${h2("How it works")}
+    <ol style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px">${stepItems.map(([t, d], i) => `<li><div aria-hidden="true" style="width:40px;height:40px;border-radius:50%;background:${primary};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;margin-bottom:12px">${i + 1}</div><div style="font-weight:700;font-size:18px;margin-bottom:6px">${t}</div><div style="color:${muted};line-height:1.55">${d}</div></li>`).join("")}</ol>`) },
+  { id: "w2", name: "Vertical timeline", description: "Steps stacked down a thin line, good when each step needs a few words more.", html: wrap(`${h2("What happens, step by step")}
+    <ol style="list-style:none;margin:0;padding:0 0 0 26px;border-left:2px solid ${border}">${stepItems.map(([t, d], i) => `<li style="position:relative;padding:0 0 28px 22px"><span aria-hidden="true" style="position:absolute;left:-36px;top:2px;width:18px;height:18px;border-radius:50%;background:${primary}"></span><div style="font-weight:700;font-size:18px;margin-bottom:4px">${i + 1}. ${t}</div><div style="color:${muted};line-height:1.55;max-width:560px">${d}</div></li>`).join("")}</ol>`) },
+  { id: "w3", name: "Steps beside a picture", description: "The steps on the left and one picture on the right, so the section also shows the place or the product.", html: wrap(`
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center"><div>${h2("How it works", "18px")}
+      <ol style="margin:0;padding:0 0 0 20px;display:grid;gap:16px">${stepItems.map(([t, d]) => `<li style="padding-left:6px"><b>${t}.</b> <span style="color:${muted};line-height:1.55">${d}</span></li>`).join("")}</ol></div>${pic("Placeholder picture", "aspect-ratio:4/3;border-radius:18px")}</div>`) },
+  { id: "w4", name: "Large numerals in ruled rows", description: "Big numbers on the left and the step on the right, separated by thin rules. Quiet and easy to scan.", html: wrap(`${h2("Three steps")}
+    <ol style="list-style:none;margin:0;padding:0">${stepItems.map(([t, d], i) => `<li style="display:grid;grid-template-columns:90px 1fr;gap:20px;align-items:baseline;padding:22px 0;border-top:1px solid ${i ? border : text}"><span aria-hidden="true" style="font-size:44px;font-weight:300;line-height:1;color:${primary}">0${i + 1}</span><div><div style="font-weight:700;font-size:19px;margin-bottom:4px">${t}</div><div style="color:${muted};line-height:1.55">${d}</div></div></li>`).join("")}</ol>`) },
+];
+
+const fLinks = (ls: string[]) => ls.map((l) => `<a href="${l.toLowerCase().replace(/\s+/g, "-")}.html" style="display:block;padding:3px 0;color:${muted};text-decoration:none">${l}</a>`).join("");
+const fLegal = `<span><a href="privacy.html" style="color:inherit">Privacy</a> · <a href="terms.html" style="color:inherit">Terms</a></span>`;
+const fBar = `<div style="margin-top:36px;padding-top:18px;border-top:1px solid ${border};display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;color:${muted};font-size:14px"><span>© [year] [Name]</span>${fLegal}</div>`;
+const fShell = (inner: string, extra = "") => `<footer style="background:${surface};color:${text};border-top:1px solid ${border};padding:56px 24px 28px;${extra}"><div style="max-width:1100px;margin:0 auto">${inner}</div></footer>`;
+const FOOTER: SectionVariant[] = [
+  { id: "r1", name: "Name and three link columns", description: "The classic: the name and a line about you, then three groups of links, with the legal line at the bottom.", html: fShell(`
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:32px"><div><div style="font-weight:800;font-size:18px;margin-bottom:8px">[Name]</div><p style="margin:0;color:${muted};line-height:1.55">One line about what you do and where.</p></div>
+      <nav aria-label="Footer"><div style="font-weight:700;margin-bottom:8px">Explore</div>${fLinks(["Home", "About", "Services", "Contact"])}</nav>
+      <div><div style="font-weight:700;margin-bottom:8px">Visit</div><div style="color:${muted};line-height:1.55">[street, city]<br>[opening times]</div></div>
+      <div><div style="font-weight:700;margin-bottom:8px">Contact</div><div style="color:${muted};line-height:1.55">[phone number]<br>[email address]</div></div></div>${fBar}`) },
+  { id: "r2", name: "Centred and simple", description: "The name, one row of links, one contact line and the copyright. For small sites.", html: fShell(`
+    <div style="text-align:center"><div style="font-weight:800;font-size:20px;margin-bottom:14px">[Name]</div>
+      <nav aria-label="Footer" style="display:flex;gap:22px;justify-content:center;flex-wrap:wrap;margin-bottom:14px">${NAV_LINKS.map(([l, h]) => `<a href="${h}" style="color:${text};text-decoration:none">${l}</a>`).join("")}</nav>
+      <p style="margin:0 0 6px;color:${muted}">[phone number] · [email address]</p><p style="margin:0;color:${muted};font-size:14px">© [year] [Name] · <a href="privacy.html" style="color:inherit">Privacy</a></p></div>`, "padding-top:44px") },
+  { id: "r3", name: "Big contact block", description: "A large \"come and find us\" block with the address, phone and email first, and the links small underneath.", html: fShell(`
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:36px;align-items:start"><div>${h2("Come and find us", "14px")}<p style="margin:0;color:${muted};line-height:1.6;max-width:420px">A sentence on when you are open and who is welcome.</p></div>
+      <div style="display:grid;gap:14px;font-size:18px"><div><b>Address</b><br><span style="color:${muted}">[street, city]</span></div><div><b>Phone</b><br><a href="tel:" style="color:${primary}">[phone number]</a></div><div><b>Email</b><br><a href="mailto:" style="color:${primary}">[email address]</a></div></div></div>
+    <nav aria-label="Footer" style="margin-top:32px;display:flex;gap:20px;flex-wrap:wrap;font-size:14px">${NAV_LINKS.map(([l, h]) => `<a href="${h}" style="color:${muted}">${l}</a>`).join("")}<a href="privacy.html" style="color:${muted}">Privacy</a></nav>
+    <p style="margin:18px 0 0;color:${muted};font-size:14px">© [year] [Name]</p>`) },
+  { id: "r4", name: "Closing action, then slim links", description: "A last call to action in a coloured band, then a slim row of links and the copyright.", html: `<footer style="background:${bg};color:${text}">
+    <div style="background:${primary};color:#fff;padding:44px 24px"><div style="max-width:1100px;margin:0 auto;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap"><p style="margin:0;font-size:clamp(20px,2.6vw,28px);font-weight:600;line-height:1.25;max-width:620px">One sentence that earns the last click.</p><a href="contact.html" style="display:inline-block;padding:12px 22px;border-radius:10px;font-weight:700;text-decoration:none;background:#fff;color:${primary}">Plan your visit</a></div></div>
+    <div style="max-width:1148px;margin:0 auto;padding:22px 24px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;color:${muted};font-size:14px"><nav aria-label="Footer" style="display:flex;gap:18px;flex-wrap:wrap">${NAV_LINKS.map(([l, h]) => `<a href="${h}" style="color:${muted}">${l}</a>`).join("")}<a href="privacy.html" style="color:${muted}">Privacy</a></nav><span>© [year] [Name] · [phone number]</span></div></footer>` },
+];
+
+CTA.push({ id: "c4", name: "Action with reassurance", description: "One sentence, one button, and three short reassurances underneath that remove the worry.", html: wrap(`
+  <div style="text-align:center;max-width:680px;margin:0 auto">${h2("Say what you want people to do next", "12px")}<p style="margin:0 0 22px;color:${muted};line-height:1.55">One short line on what happens after they click.</p>${btn("Plan your visit")}
+    <ul style="list-style:none;margin:26px 0 0;padding:0;display:flex;gap:10px 26px;justify-content:center;flex-wrap:wrap;color:${muted};font-size:14px">${["Free to join", "No sign-up needed", "Everyone is welcome"].map((t) => `<li>✓ ${t}</li>`).join("")}</ul></div>`, "84px 24px") });
+FEATURES.push({ id: "s4", name: "Alternating picture and text", description: "Two rows, the picture on the left in the first and on the right in the second. Room to say more about each offer.", html: wrap(`${h2("What we offer")}
+  ${[0, 1].map((i) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:36px;align-items:center;margin-bottom:36px"><div style="order:${i ? 2 : 1}">${pic("Placeholder picture", "aspect-ratio:4/3;border-radius:18px")}</div><div style="order:${i ? 1 : 2}"><div style="font-weight:700;font-size:22px;margin-bottom:8px">${i ? "Second offer" : "First offer"}</div><div style="color:${muted};line-height:1.6;margin-bottom:14px">Three plain sentences about what it is, who it helps and what to expect.</div>${btn("Find out how", false)}</div></div>`).join("")}`) });
+CONTACT.push(
+  { id: "k3", name: "Details and a map link", description: "The details on the left and a card that opens the map on the right (a link, not an embedded map).", html: wrap(`
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px;align-items:stretch"><div>${h2("Find us", "14px")}<div style="display:grid;gap:12px"><div><b>Address</b><br><span style="color:${muted}">[street, city]</span></div><div><b>Opening times</b><br><span style="color:${muted}">[days and times]</span></div><div><b>Phone and email</b><br><span style="color:${muted}">[phone number] · [email address]</span></div></div></div>
+      <a href="#" style="display:flex;flex-direction:column;justify-content:flex-end;min-height:220px;padding:26px;border-radius:18px;background:${surface};border:1px solid ${border};color:${text};text-decoration:none"><span style="font-weight:700;font-size:20px">Open in maps</span><span style="color:${muted}">Directions and parking</span></a></div>`) },
+  { id: "k4", name: "Call or write call-out", description: "Two large, easy-to-tap cards: one to call, one to write. No form to fill in.", html: wrap(`${h2("Talk to us", "18px")}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px"><a href="tel:" style="display:block;padding:28px;border-radius:18px;background:${primary};color:#fff;text-decoration:none"><span style="display:block;font-size:14px;opacity:.85">Call</span><span style="font-size:24px;font-weight:700">[phone number]</span></a>
+      <a href="mailto:" style="display:block;padding:28px;border-radius:18px;background:${surface};border:1px solid ${border};color:${text};text-decoration:none"><span style="display:block;font-size:14px;color:${muted}">Write</span><span style="font-size:24px;font-weight:700">[email address]</span></a></div>
+    <p style="margin:18px 0 0;color:${muted}">[Opening times and how quickly you reply]</p>`) },
+);
+GALLERY.push(
+  { id: "g3", name: "Staggered columns", description: "Pictures of different heights in three columns, like a wall of photographs.", html: wrap(`${h2("Gallery")}
+    <div style="columns:3 220px;column-gap:14px">${["4/5", "1/1", "3/2", "1/1", "4/5", "3/2"].map((r) => `<div style="break-inside:avoid;margin-bottom:14px">${pic("Placeholder picture", `aspect-ratio:${r};border-radius:14px`)}</div>`).join("")}</div>`) },
+  { id: "g4", name: "Three with captions", description: "Three pictures in a row, each with a short caption underneath.", html: wrap(`${h2("Recently")}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px">${["First moment", "Second moment", "Third moment"].map((c) => `<figure style="margin:0">${pic("Placeholder picture", "aspect-ratio:4/3;border-radius:14px")}<figcaption style="margin-top:10px;color:${muted};line-height:1.45"><b style="color:${text}">${c}</b><br>One line about where and when.</figcaption></figure>`).join("")}</div>`) },
+);
+TEAM.push(
+  { id: "p3", name: "Cards with a line each", description: "A portrait on top of each card, then the name, role and one line about them.", html: wrap(`${h2("The people")}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px">${["First name", "Second name", "Third name"].map((n) => `<div style="border:1px solid ${border};border-radius:18px;overflow:hidden;background:${surface}">${pic("Placeholder portrait", "aspect-ratio:4/5;border:0;border-radius:0")}<div style="padding:16px"><div style="font-weight:700">${n}</div><div style="color:${muted};font-size:14px;margin-bottom:6px">[Role]</div><div style="line-height:1.5">One line in their own voice.</div></div></div>`).join("")}</div>`) },
+  { id: "p4", name: "Rows with small portraits", description: "A list: a small round portrait, the name and role, and a line about each person. Works well for four to eight people.", html: wrap(`${h2("Who we are")}
+    <div>${["First name", "Second name", "Third name", "Fourth name"].map((n, i) => `<div style="display:grid;grid-template-columns:72px 1fr;gap:18px;align-items:center;padding:16px 0;border-top:1px solid ${i ? border : text}">${pic("Placeholder portrait", "width:72px;height:72px;border-radius:50%")}<div><div style="font-weight:700">${n} <span style="font-weight:400;color:${muted}">· [Role]</span></div><div style="color:${muted};line-height:1.5">One line about what they do here.</div></div></div>`).join("")}</div>`) },
+);
+
+const BLANK: SectionVariant[] = [
+  { id: "b1", name: "Empty section", description: "Just a heading and a paragraph in the site's own colours, ready for your own words.", html: wrap(`<h2 style="margin:0 0 12px;font-size:clamp(24px,3vw,34px)">Section title</h2><p style="margin:0;max-width:60ch;line-height:1.6;color:${muted}">Write what this part of the page should say.</p>`) },
+  { id: "b2", name: "Two columns", description: "Text on the left, an empty picture frame on the right.", html: wrap(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center"><div><h2 style="margin:0 0 12px;font-size:clamp(24px,3vw,34px)">Section title</h2><p style="margin:0;line-height:1.6;color:${muted}">Write what this part of the page should say.</p></div><div style="aspect-ratio:4/3;border-radius:16px;background:${surface};border:1px solid ${border};display:grid;place-items:center;color:${muted};font-size:13px">Your picture</div></div>`) },
+  { id: "b3", name: "Centred statement", description: "One big sentence in the middle, on a tinted band.", html: `<section style="padding:88px 24px;background:${surface};color:${text}"><p style="max-width:780px;margin:0 auto;text-align:center;font-size:clamp(22px,3.4vw,36px);line-height:1.3;font-weight:600">One clear sentence that matters most.</p></section>` },
+  { id: "b4", name: "Three columns of text", description: "Three short blocks, each with a heading, no cards.", html: wrap(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:32px">${[1,2,3].map((i)=>`<div><h3 style="margin:0 0 8px">Heading ${i}</h3><p style="margin:0;line-height:1.6;color:${muted}">Two short lines about this point.</p></div>`).join("")}</div>`) },
+];
+
+const items = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+const ctaBtn = (label: string) => `<a href="#" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${primary};color:#fff;text-decoration:none;font-weight:600">${label}</a>`;
+const two = (a: string, b: string) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center">${a}${b}</div>`;
+const grid = (min: number, gap: number, inner: string) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(${min}px,1fr));gap:${gap}px">${inner}</div>`;
+const rows = (list: string[], cols = "96px 1fr") => `<div>${list.map((r, x) => `<div style="display:grid;grid-template-columns:${cols};gap:16px;align-items:center;padding:14px 0;border-top:1px solid ${x ? border : text}">${r}</div>`).join("")}</div>`;
+const band = (inner: string, bgc = surface, fg = text) => `<section style="padding:80px 24px;background:${bgc};color:${fg}"><div style="max-width:760px;margin:0 auto;text-align:center">${inner}</div></section>`;
+const card = (inner: string) => `<div style="border:1px solid ${border};border-radius:16px;background:${surface};padding:22px">${inner}</div>`;
+
+const WELCOME: SectionVariant[] = [
+  { id: "w1", name: "Picture left, welcome right", description: "A large picture on the left and a short welcome with one action on the right.", html: wrap(two(pic("Placeholder picture", "aspect-ratio:4/3;border-radius:18px"), `<div>${h2("Welcome", "12px")}<p style="margin:0 0 20px;line-height:1.65;color:${muted}">Two or three sentences that say who you are and what a first-time visitor can expect.</p>${ctaBtn("Plan a visit")}</div>`)) },
+  { id: "w2", name: "Welcome left, picture right", description: "The welcome text on the left and a tall picture on the right.", html: wrap(two(`<div>${h2("Who we are", "12px")}<p style="margin:0 0 20px;line-height:1.65;color:${muted}">A short, warm paragraph about your story and what you care about.</p><a href="#" style="color:${primary};font-weight:600">Read more</a></div>`, pic("Placeholder picture", "aspect-ratio:4/5;border-radius:18px"))) },
+  { id: "w3", name: "Centred welcome with three facts", description: "A centred welcome message, with three short facts underneath.", html: wrap(`<div style="text-align:center;max-width:720px;margin:0 auto 36px">${h2("Welcome", "12px")}<p style="margin:0;line-height:1.65;color:${muted}">One short paragraph that makes a newcomer feel expected.</p></div>${grid(200, 20, ["When", "Where", "Who"].map((t) => `<div style="border-top:2px solid ${primary};padding-top:14px;text-align:center"><b>${t}</b><div style="color:${muted};margin-top:4px">Add the real detail</div></div>`).join(""))}`) },
+  { id: "w4", name: "Welcome on a tinted band", description: "A full-width tinted band with the welcome text and a single button.", html: band(`${h2("You are welcome here", "12px")}<p style="margin:0 0 22px;line-height:1.65;color:${muted}">A few honest sentences about who you are.</p>${ctaBtn("Get in touch")}`) },
+];
+const EVENTS: SectionVariant[] = [
+  { id: "e1", name: "Dated cards", description: "Three cards, each with a date block, a title, the time and the place.", html: wrap(`${h2("What is on")}${grid(240, 20, items(3).map((i) => card(`<div style="display:inline-block;padding:6px 12px;border-radius:10px;background:${primary};color:#fff;font-weight:700;font-size:14px">Date ${i}</div><h3 style="margin:12px 0 4px">Event title</h3><div style="color:${muted};font-size:14px">Time · Place</div>`)).join(""))}`) },
+  { id: "e2", name: "Date list", description: "A plain list: the date on the left, then the title, time and place on each row.", html: wrap(`${h2("Coming up")}${rows(items(4).map((i) => `<b style="color:${primary}">Date ${i}</b><div><b>Event title</b><div style="color:${muted};font-size:14px">Time · Place</div></div>`))}`) },
+  { id: "e3", name: "Featured event with a list", description: "One large featured event beside a short list of the next ones.", html: wrap(two(pic("Placeholder picture", "aspect-ratio:4/3;border-radius:18px"), `<div>${h2("Next event", "10px")}<p style="margin:0 0 18px;color:${muted};line-height:1.6">Date, time and place, and one line about why to come.</p>${items(3).map((i) => `<div style="padding:10px 0;border-top:1px solid ${border}"><b>Later event ${i}</b> <span style="color:${muted}">· Date</span></div>`).join("")}</div>`)) },
+  { id: "e4", name: "Weekly rhythm", description: "A simple week: the day, the time and the name of each regular gathering.", html: wrap(`${h2("Every week")}${grid(180, 16, items(4).map((i) => `<div style="border-left:3px solid ${primary};padding:4px 0 4px 14px"><div style="color:${muted};font-size:13px">Day ${i}</div><b>Gathering name</b><div style="font-size:14px;color:${muted}">Time</div></div>`).join(""))}`) },
+];
+const PEOPLE: SectionVariant[] = [
+  { id: "m1", name: "Talk cards", description: "Cards for talks or sermons: a picture, the title, the speaker and the date.", html: wrap(`${h2("Recent talks")}${grid(240, 20, items(3).map((i) => `<div style="border:1px solid ${border};border-radius:16px;overflow:hidden;background:${surface}">${pic("Placeholder picture", "aspect-ratio:16/9;border:0;border-radius:0")}<div style="padding:16px"><b>Talk title ${i}</b><div style="color:${muted};font-size:14px;margin-top:4px">Speaker · Date</div></div></div>`).join(""))}`) },
+  { id: "m2", name: "Latest talk and a list", description: "The latest talk large on the left with older ones listed on the right.", html: wrap(two(pic("Placeholder picture", "aspect-ratio:16/9;border-radius:18px"), `<div>${h2("Latest", "10px")}<p style="margin:0 0 16px;color:${muted}">Title, speaker and date.</p>${items(3).map((i) => `<div style="padding:10px 0;border-top:1px solid ${border}">Earlier talk ${i}</div>`).join("")}</div>`)) },
+  { id: "m3", name: "Speaker rows", description: "Rows with a small round portrait, the speaker's name and the topic of their talk.", html: wrap(`${h2("Speakers")}${rows(items(4).map((i) => `${pic("Placeholder portrait", "width:64px;height:64px;border-radius:50%")}<div><b>Speaker ${i}</b><div style="color:${muted};font-size:14px">Topic of the talk</div></div>`), "64px 1fr")}`) },
+  { id: "m4", name: "Quote and speaker", description: "One strong line from a talk, with the speaker and a link to the full message.", html: band(`<blockquote style="margin:0"><p style="font-size:clamp(20px,3vw,30px);line-height:1.4;font-weight:600;margin:0 0 16px">&ldquo;One line from a talk that is worth remembering.&rdquo;</p><footer style="color:${muted}">Speaker · <a href="#" style="color:${primary}">Listen to the talk</a></footer></blockquote>`) },
+];
+const MINISTRIES: SectionVariant[] = [
+  { id: "n1", name: "Picture tiles", description: "Square picture tiles, each with a name and a link, for ministries or groups.", html: wrap(`${h2("Get involved")}${grid(200, 18, items(4).map((i) => `<a href="#" style="text-decoration:none;color:${text}">${pic("Placeholder picture", "aspect-ratio:1/1;border-radius:16px")}<div style="margin-top:8px;font-weight:700">Group ${i}</div></a>`).join(""))}`) },
+  { id: "n2", name: "Coloured tiles", description: "Solid coloured tiles with a name and one line, no pictures needed.", html: wrap(`${h2("Find your place")}${grid(220, 16, items(4).map((i) => `<div style="background:${i % 2 ? primary : surface};color:${i % 2 ? "#fff" : text};border:1px solid ${i % 2 ? "transparent" : border};border-radius:16px;padding:26px;min-height:140px"><b style="font-size:18px">Group ${i}</b><div style="margin-top:6px;opacity:.85">One line about who it is for.</div></div>`).join(""))}`) },
+  { id: "n3", name: "Ruled list with links", description: "A clean list of groups with a short line each and an arrow link.", html: wrap(`${h2("Ways to join in")}<div>${items(4).map((i, x) => `<a href="#" style="display:flex;justify-content:space-between;gap:12px;padding:18px 0;border-top:1px solid ${x ? border : text};text-decoration:none;color:${text}"><span><b>Group ${i}</b><span style="color:${muted}"> · who it is for</span></span><span aria-hidden="true">→</span></a>`).join("")}</div>`) },
+  { id: "n4", name: "Big first, small rest", description: "One large tile for the main group and smaller tiles for the rest.", html: wrap(grid(240, 16, `<div style="grid-row:span 2;background:${primary};color:#fff;border-radius:18px;padding:32px;min-height:220px"><b style="font-size:22px">Main group</b><p style="opacity:.9">A short line about it.</p></div>${items(2).map((i) => card(`<b>Group ${i}</b><div style="color:${muted};font-size:14px">One line.</div>`)).join("")}`)) },
+];
+const NEWS: SectionVariant[] = [
+  { id: "x1", name: "Three news cards", description: "Three cards with a picture, a date, a headline and one line.", html: wrap(`${h2("Latest news")}${grid(240, 20, items(3).map((i) => `<div>${pic("Placeholder picture", "aspect-ratio:3/2;border-radius:14px")}<div style="color:${muted};font-size:13px;margin-top:10px">Date</div><b>Headline ${i}</b><div style="color:${muted};font-size:14px">One line about the story.</div></div>`).join(""))}`) },
+  { id: "x2", name: "Headline list", description: "A text-only list of dated headlines, easy to scan.", html: wrap(`${h2("Updates")}${rows(items(4).map((i) => `<span style="color:${muted}">Date</span><b>Headline ${i}</b>`))}`) },
+  { id: "x3", name: "Highlights strip", description: "Four short highlight blocks in a row, each with a big word and a line.", html: wrap(grid(180, 20, items(4).map((i) => `<div style="border-top:2px solid ${primary};padding-top:12px"><b style="font-size:22px">Highlight ${i}</b><div style="color:${muted};font-size:14px">One line.</div></div>`).join(""))) },
+  { id: "x4", name: "Lead story with side list", description: "One large lead story with a short list of other headlines beside it.", html: wrap(two(`<div>${pic("Placeholder picture", "aspect-ratio:16/9;border-radius:16px")}<h3 style="margin:12px 0 4px">Lead headline</h3><p style="margin:0;color:${muted}">Two lines about the main story.</p></div>`, `<div>${items(4).map((i, x) => `<div style="padding:12px 0;border-top:${x ? `1px solid ${border}` : "none"}"><b>Headline ${i}</b><div style="color:${muted};font-size:13px">Date</div></div>`).join("")}</div>`)) },
+];
+const NEXT: SectionVariant[] = [
+  { id: "s1", name: "Three steps", description: "Three numbered next steps for a new visitor, each with a short line.", html: wrap(`${h2("Your next step")}<ol style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px">${items(3).map((i) => `<li style="border:1px solid ${border};border-radius:16px;padding:22px;background:${surface}"><b style="color:${primary}">Step ${i}</b><div style="font-weight:700;margin:6px 0 4px">Step title</div><div style="color:${muted};font-size:14px">One short line.</div></li>`).join("")}</ol>`) },
+  { id: "s2", name: "Invitation band", description: "A bold coloured band that invites the visitor to take one step.", html: band(`<h2 style="margin:0 0 12px;font-size:clamp(24px,3.4vw,36px)">Ready for your next step?</h2><p style="margin:0 0 22px;opacity:.9">One sentence about what happens next.</p><a href="#" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#fff;color:#111;text-decoration:none;font-weight:700">Take the step</a>`, primary, "#fff") },
+  { id: "s3", name: "Choose your path", description: "Three paths side by side, each with its own link.", html: wrap(`${h2("Where do you want to start?")}${grid(220, 18, ["Visit", "Connect", "Serve"].map((t) => card(`<b style="font-size:18px">${t}</b><p style="color:${muted};line-height:1.55">One line about this path.</p><a href="#" style="color:${primary};font-weight:600">Start here →</a>`)).join(""))}`) },
+  { id: "s4", name: "Question and answer card", description: "A single card that asks the visitor's question and answers it with a button.", html: wrap(`<div style="max-width:720px;margin:0 auto;border:1px solid ${border};border-radius:20px;padding:36px;background:${surface};text-align:center"><h2 style="margin:0 0 10px;font-size:clamp(22px,3vw,30px)">New here?</h2><p style="margin:0 0 20px;color:${muted};line-height:1.6">Tell us a little and we will help you find your way.</p>${ctaBtn("Say hello")}</div>`) },
+];
+
+/* SHOWCASE: photo-led designs in the manner of the big site builders' section pickers (very large headlines, full-bleed photographs with text
+   on a dark gradient, text cards overlapping a photo, collages and mosaics). Every picture is a frame the site's own photos are poured into
+   (sitephotos.ts); every colour comes from the site's variables; text over a photo always sits on a dark gradient so it stays readable. */
+const photo = (label: string, css: string) => `<div role="img" aria-label="Placeholder ${label}" style="background:${surface};${css}"></div>`;
+const big = (t: string, size = "clamp(40px,6.4vw,92px)", tag = "h2", extra = "") => `<${tag} style="margin:0;font-size:${size};line-height:.98;letter-spacing:-.025em;font-weight:800;${extra}">${t}</${tag}>`;
+const pill = (label: string, dark = false) => `<a href="#" style="display:inline-block;padding:14px 26px;border-radius:999px;background:${dark ? "#fff" : primary};color:${dark ? "#111" : "#fff"};text-decoration:none;font-weight:700">${label}</a>`;
+const shade = "position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 20%,rgba(0,0,0,.72))";
+const full = (inner: string, pad = "96px 24px") => `<section style="padding:${pad};background:${bg};color:${text}"><div style="max-width:1200px;margin:0 auto">${inner}</div></section>`;
+
+HERO.push(
+  { id: "hx1", name: "Giant headline, wide photo", description: "A very large headline with a short line beside it, then a wide photograph across the page.", html: full(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px;align-items:end;margin-bottom:36px">${big("Your big promise in a few words", "clamp(48px,7.6vw,112px)", "h1")}<div><p style="margin:0 0 20px;line-height:1.6;color:${muted}">One or two sentences that say who this is for and what they get.</p>${pill("Get in touch")}</div></div>${photo("picture", "aspect-ratio:21/9;border-radius:20px")}`, "72px 24px") },
+  { id: "hx2", name: "Full photo with headline on top", description: "A full-width photograph with a dark gradient and a large white headline and button at the bottom.", html: `<section style="position:relative;min-height:min(88svh,820px);display:flex;align-items:flex-end;color:#fff;overflow:hidden">${photo("picture", "position:absolute;inset:0")}<div style="${shade}"></div><div style="position:relative;max-width:1200px;width:100%;margin:0 auto;padding:64px 24px">${big("A welcome that fits in one line", "clamp(44px,7vw,104px)", "h1", "max-width:14ch;color:#fff")}<p style="margin:18px 0 26px;max-width:52ch;line-height:1.6;color:rgba(255,255,255,.86)">One sentence about what a visitor will find here.</p>${pill("Plan a visit", true)}</div></section>` },
+);
+WELCOME.push(
+  { id: "wx1", name: "Text card over a photo", description: "A large photograph with a white text card overlapping its lower corner, like a magazine page.", html: full(`<div style="position:relative;padding-bottom:64px">${photo("picture", "aspect-ratio:16/8;border-radius:22px")}<div style="position:absolute;left:clamp(12px,4vw,48px);bottom:0;max-width:440px;background:${bg};color:${text};border-radius:18px;padding:30px;box-shadow:0 24px 60px -30px rgba(0,0,0,.45)"><h2 style="margin:0 0 10px;font-size:clamp(26px,3vw,38px);line-height:1.1">Welcome, we are glad you are here</h2><p style="margin:0 0 18px;line-height:1.6;color:${muted}">A short paragraph about who you are.</p>${pill("Read more")}</div></div>`) },
+  { id: "wx2", name: "Photo collage with story", description: "A tall photo and two smaller ones beside your story, for a warm about section.", html: full(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:48px;align-items:center"><div style="display:grid;grid-template-columns:1.2fr 1fr;gap:14px">${photo("picture", "grid-row:span 2;aspect-ratio:3/4.4;border-radius:18px")}${photo("picture", "aspect-ratio:1/1;border-radius:18px")}${photo("picture", "aspect-ratio:1/1;border-radius:18px")}</div><div>${big("Our story", "clamp(36px,5vw,64px)")}<p style="margin:18px 0 22px;line-height:1.7;color:${muted}">Two or three sentences about where you started and what you care about.</p>${pill("Meet us")}</div></div>`) },
+);
+FEATURES.push(
+  { id: "sx1", name: "Photo cards with titles on top", description: "A large heading, then three tall photo cards with the service name written over each picture.", html: full(`<div style="display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap;margin-bottom:34px">${big("What we do", "clamp(38px,5.4vw,76px)")}<p style="margin:0;max-width:40ch;color:${muted};line-height:1.6">One line that sums up how you help.</p></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px">${["First service", "Second service", "Third service"].map((t) => `<a href="#" style="position:relative;display:block;aspect-ratio:3/4;border-radius:20px;overflow:hidden;color:#fff;text-decoration:none">${photo("picture", "position:absolute;inset:0")}<div style="${shade}"></div><div style="position:absolute;left:22px;right:22px;bottom:20px"><b style="display:block;font-size:24px">${t}</b><span style="opacity:.85">One line about it →</span></div></a>`).join("")}</div>`) },
+);
+GALLERY.push(
+  { id: "gx1", name: "Mosaic, one large and four small", description: "One big photograph beside four smaller ones in a tidy mosaic.", html: full(`${big("Moments", "clamp(36px,5vw,64px)", "h2", "margin-bottom:28px")}<div style="display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(120px,18vw);gap:12px">${photo("picture", "grid-column:span 2;grid-row:span 2;border-radius:18px")}${[1, 2, 3, 4].map(() => photo("picture", "border-radius:18px")).join("")}</div>`) },
+);
+CTA.push(
+  { id: "cx1", name: "Photo band with a big invitation", description: "A wide photograph with a dark overlay, a very large centred line and one button.", html: `<section style="position:relative;padding:120px 24px;color:#fff;text-align:center;overflow:hidden">${photo("picture", "position:absolute;inset:0")}<div style="position:absolute;inset:0;background:rgba(0,0,0,.55)"></div><div style="position:relative;max-width:900px;margin:0 auto">${big("Come as you are", "clamp(44px,7vw,100px)", "h2", "color:#fff")}<p style="margin:18px auto 28px;max-width:48ch;line-height:1.6;color:rgba(255,255,255,.88)">One sentence about what happens when they take the step.</p>${pill("Get in touch", true)}</div></section>` },
+);
+TESTIMONIALS.push(
+  { id: "tx1", name: "Big quote beside a photo", description: "A large photograph on one side and one strong, large quote with the person's name on the other.", html: full(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:48px;align-items:center">${photo("portrait", "aspect-ratio:4/5;border-radius:22px")}<blockquote style="margin:0"><p style="margin:0 0 22px;font-size:clamp(26px,3.4vw,44px);line-height:1.2;font-weight:700;letter-spacing:-.01em">&ldquo;One real sentence from someone you helped.&rdquo;</p><footer style="color:${muted}">[Name], [role]</footer></blockquote></div>`) },
+);
+EVENTS.push(
+  { id: "ex1", name: "Photo cards with date badges", description: "Event cards led by a photograph, with the date in a badge on the picture and the title below.", html: full(`${big("Coming up", "clamp(36px,5vw,64px)", "h2", "margin-bottom:28px")}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px">${[1, 2, 3].map((i) => `<a href="#" style="display:block;color:${text};text-decoration:none"><div style="position:relative">${photo("picture", "aspect-ratio:4/3;border-radius:18px")}<span style="position:absolute;top:14px;left:14px;background:${bg};color:${text};border-radius:12px;padding:8px 12px;font-weight:800;line-height:1.1;text-align:center">[day]<br><small style="font-weight:600">[month]</small></span></div><h3 style="margin:14px 0 4px;font-size:21px">Event title ${i}</h3><span style="color:${muted}">Time · Place</span></a>`).join("")}</div>`) },
+);
+CONTACT.push(
+  { id: "kx1", name: "Tall photo with contact details", description: "A tall photograph beside large contact details: address, phone and email, and one button.", html: full(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:48px;align-items:center">${photo("picture", "aspect-ratio:4/5;border-radius:22px")}<div>${big("Come and see us", "clamp(36px,5vw,68px)")}<dl style="margin:26px 0;display:grid;gap:16px"><div><dt style="color:${muted};font-size:14px">Address</dt><dd style="margin:2px 0 0;font-size:20px;font-weight:600">[street, city]</dd></div><div><dt style="color:${muted};font-size:14px">Phone</dt><dd style="margin:2px 0 0;font-size:20px;font-weight:600"><a href="tel:" style="color:inherit">[phone number]</a></dd></div><div><dt style="color:${muted};font-size:14px">Email</dt><dd style="margin:2px 0 0;font-size:20px;font-weight:600"><a href="mailto:" style="color:inherit">[email address]</a></dd></div></dl>${pill("Get directions")}</div></div>`) },
+);
+HOW.push(
+  { id: "fx1", name: "Big numbers beside a photo", description: "Three steps with very large numbers on one side and a photograph on the other.", html: full(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:48px;align-items:center"><div>${big("How it works", "clamp(36px,5vw,64px)", "h2", "margin-bottom:22px")}<ol style="list-style:none;margin:0;padding:0">${[1, 2, 3].map((i) => `<li style="display:grid;grid-template-columns:72px 1fr;gap:16px;padding:18px 0;border-top:1px solid ${border}"><span style="font-size:44px;font-weight:800;line-height:1;color:${primary}">0${i}</span><div><b style="font-size:19px">Step ${i}</b><div style="color:${muted};line-height:1.55">One line about what happens.</div></div></li>`).join("")}</ol></div>${photo("picture", "aspect-ratio:4/5;border-radius:22px")}</div>`) },
+);
+TEAM.push(
+  { id: "px1", name: "Portraits with names on the photo", description: "Tall portraits with each person's name and role written over the bottom of the picture.", html: full(`${big("The people", "clamp(36px,5vw,64px)", "h2", "margin-bottom:28px")}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px">${["First name", "Second name", "Third name", "Fourth name"].map((n) => `<div style="position:relative;aspect-ratio:3/4;border-radius:20px;overflow:hidden;color:#fff">${photo("portrait", "position:absolute;inset:0")}<div style="${shade}"></div><div style="position:absolute;left:18px;bottom:16px"><b style="display:block;font-size:20px">${n}</b><span style="opacity:.85">[Role]</span></div></div>`).join("")}</div>`) },
+);
+
+const BASE_LIBRARY: SectionType[] = [
+  { key: "blank", label: "Blank section", variants: BLANK, cat: "Blank" },
+  { key: "welcome", label: "Welcome / about", variants: WELCOME, cat: "Welcome" },
+  { key: "hero", label: "Hero", variants: HERO, place: "top", cat: "Welcome" },
+  { key: "team", label: "Team", variants: TEAM, cat: "About" },
+  { key: "gallery", label: "Gallery", variants: GALLERY, cat: "Portfolio" },
+  { key: "features", label: "Services", variants: FEATURES, cat: "Services" },
+  { key: "contact", label: "Contact", variants: CONTACT, cat: "Contact Info" },
+  { key: "events", label: "Events", variants: EVENTS, cat: "Events" },
+  { key: "talks", label: "Talks & people", variants: PEOPLE, cat: "About" },
+  { key: "ministries", label: "Groups & ministries", variants: MINISTRIES, cat: "Services" },
+  { key: "news", label: "News & highlights", variants: NEWS, cat: "Blog & Resources" },
+  { key: "next", label: "Next step", variants: NEXT, cat: "Call to Action" },
+  { key: "how", label: "How it works", variants: HOW, cat: "Features" },
+  { key: "cta", label: "Call to action", variants: CTA, cat: "Call to Action" },
+  { key: "testimonials", label: "Testimonials", variants: TESTIMONIALS, cat: "Reviews & Credibility" },
+  { key: "faq", label: "FAQ", variants: FAQ, cat: "Questions" },
+  { key: "pricing", label: "Pricing", variants: PRICING, cat: "Pricing" },
+  { key: "navbar", label: "Navbar", variants: NAVBAR, place: "header", cat: "Header & Footer" },
+  { key: "footer", label: "Footer", variants: FOOTER, place: "footer", cat: "Header & Footer" },
+];
+
+/* BRAND TONES: every section type also comes as a dark brand band and a soft tinted band, made from its own layouts, so the picker offers many
+   more designs that still belong to the site: the colours are mixed from the site's own --primary and --background (bound to the site's real
+   variables when a section is added), never a fixed palette. The colour overrides sit on the inner wrapper so the site's token binding on the
+   section itself cannot undo them; headings inherit the band's text colour even when the site's stylesheet gives them their own. */
+const DARK_BG = `color-mix(in srgb, ${primary} 24%, #0c1016)`, TINT_BG = `color-mix(in srgb, ${primary} 9%, ${bg})`;
+const DARK_VARS = "--text:#fff;--muted:rgba(255,255,255,.76);--surface:rgba(255,255,255,.07);--border:rgba(255,255,255,.18);--background:transparent";
+const TINT_VARS = `--surface:${bg};--border:color-mix(in srgb, ${primary} 18%, transparent)`;
+const DARK_CSS = "<style>.sx-dark :is(h1,h2,h3,h4,p,li,b,strong,blockquote,figcaption,dt,dd,summary){color:inherit}</style>";
+function toned(v: SectionVariant, mode: "dark" | "tint"): SectionVariant | null {
+  const m = /^<section style="([^"]*)">(\s*)<div style="/.exec(v.html); if (!m) return null;
+  const root = m[1].split(";").filter((d) => !/^\s*(background|color)\s*:/i.test(d)).join(";");
+  const dark = mode === "dark";
+  const head = `<section${dark ? ' class="sx-dark"' : ""} style="${root};background:${dark ? DARK_BG : TINT_BG};color:${dark ? "#fff" : text}">${m[2]}${dark ? DARK_CSS : ""}<div style="${dark ? DARK_VARS : TINT_VARS};`;
+  return { id: `${v.id}${dark ? "d" : "t"}`, name: `${v.name} (${dark ? "dark brand band" : "soft tint"})`, description: `${v.description.replace(/\.$/, "")}, on a ${dark ? "dark band in the site's brand colour" : "soft band tinted with the site's brand colour"}.`, html: head + v.html.slice(m[0].length) };
+}
+const withTones = (t: SectionType): SectionType => t.place === "header" || t.place === "footer" ? t
+  : (() => {
+    // the photo-led showcase designs come first (ids with an x, see SHOWCASE), then the plain layouts, then their brand-tone versions
+    const show = t.variants.filter((v) => /^[a-z]x[0-9]/.test(v.id)), base = t.variants.filter((v) => !/^[a-z]x[0-9]/.test(v.id));
+    const tones = [toned(base[0], "dark"), base[1] ? toned(base[1], "tint") : null, base[2] ? toned(base[2], "dark") : null, base[3] ? toned(base[3], "tint") : null].filter((x): x is SectionVariant => !!x);
+    return { ...t, variants: [...show, ...base, ...tones] };
+  })();
+export const SECTION_LIBRARY: SectionType[] = BASE_LIBRARY.map(withTones);
+
 export const findVariant = (type: string, id: string) => SECTION_LIBRARY.find((t) => t.key === type)?.variants.find((v) => v.id === id) ?? null;

@@ -12,6 +12,27 @@ export function insertAt(html: string, sectionHtml: string, at: number): string 
   return html.slice(0, at) + "\n" + sectionHtml + "\n" + html.slice(at);
 }
 
+/** Where a section belongs on a page when the person does not choose a place: "header" replaces the page's header (or goes right after <body>), "footer" replaces its footer
+    (or goes right before </body>), "top" goes at the start of the main area. A replaced header or footer is one step in History, so it can be undone. */
+export function placeSection(html: string, sectionHtml: string, place: "top" | "header" | "footer"): { html: string; inserted: boolean; replaced: boolean } {
+  const doc = parseDocument(html, { withStartIndices: true, withEndIndices: true });
+  const found: Record<string, Element[]> = { header: [], footer: [], main: [], body: [] };
+  const walk = (n: AnyNode) => { if (!isEl(n)) return; if (n.name in found) found[n.name].push(n); n.children.forEach(walk); };
+  doc.children.forEach(walk);
+  const span = (e: Element) => ({ start: (e as unknown as { startIndex: number }).startIndex, end: (e as unknown as { endIndex: number }).endIndex + 1 });
+  const afterOpen = (e: Element) => { const s = (e as unknown as { startIndex: number | null }).startIndex; const gt = s != null ? html.indexOf(">", s) : -1; return gt < 0 ? null : gt + 1; };
+  const hasNav = (e: Element): boolean => e.children.some((c) => isEl(c) && (c.name === "nav" || hasNav(c)));
+  if (place === "header" || place === "footer") {
+    const old = place === "header" ? (found.header.find(hasNav) ?? found.header[0]) : found.footer[0];
+    if (old) { const { start, end } = span(old); if (Number.isFinite(start) && Number.isFinite(end)) return { html: html.slice(0, start) + sectionHtml + html.slice(end), inserted: true, replaced: true }; }
+    if (place === "footer") { const at = html.toLowerCase().lastIndexOf("</body>"); if (at >= 0) return { html: html.slice(0, at) + "\n" + sectionHtml + "\n" + html.slice(at), inserted: true, replaced: false }; }
+  }
+  const anchor = place === "top" ? (found.main[0] ?? found.body[0]) : found.body[0];
+  const at = anchor ? afterOpen(anchor) : null;
+  if (at == null) return { html, inserted: false, replaced: false };
+  return { html: html.slice(0, at) + "\n" + sectionHtml + "\n" + html.slice(at), inserted: true, replaced: false };
+}
+
 export function insertSection(html: string, sectionHtml: string): { html: string; inserted: boolean } {
   const doc = parseDocument(html, { withStartIndices: true, withEndIndices: true });
   let target: Element | null = null;

@@ -3,6 +3,7 @@ import type { buildDesign } from "./aibrief";
 import type { Ref } from "./framerrefs";
 import { ANALYSIS_LABELS, type Analysis } from "./inspiration";
 import { SKILLS_SYSTEM } from "./skills";
+import { sectionRulesText } from "./sectionrules";
 
 /* The master prompt for AI website generation: ONE AI call. It has two parts.
    - The system prompt (MASTER_SYSTEM = skills.ts): every skill area, in order: design, reference clone, anti-AI-slop, craft and Vercel
@@ -78,6 +79,7 @@ export function buildMasterPrompt(m: MasterInput): string {
   out += `\nSETTINGS\nLanguage: ${b.language}. Voice: ${b.tone}. Mode: ${b.mode}.\n`;
   out += `Brand colour: ${b.color}${m.colors?.length ? `; extra: ${m.colors.join(", ")}` : ""}. ${m.refFacts && fidelity !== "inspired" ? "Fonts and the palette come from the detected reference facts." : "Choose a distinctive Google Fonts pairing that fits this brand and voice, and build the palette around the brand colour."}\n`;
   out += `Pages: ${pages}. Choose each page's sections from the reference's structure and the fact sheet. Do not add a trust strip, stat strip, testimonials, ratings or partner logos unless the fact sheet supplies real ones.\n`;
+  out += `${sectionRulesText(d.pages.flatMap((p) => p.sections))}\n`;   // the rule cards of the sections these pages have (navbar and footer always)
   if (m.assetNotes?.length) out += `Assets (exact paths):\n${m.assetNotes.join("\n")}\n`;
   out += `Images: ${imageRule}\n`;
   if (m.lookFacts) out += `
