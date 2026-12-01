@@ -1,0 +1,39 @@
+# Handoff: where the work stands (2026-12-01)
+
+Work branch: `feature/sections-kits-brain` (D:\git-hub\Elanster-CMS). Not pushed to GitHub; `main` still has the old code.
+Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). An old copy also exists at
+`C:\Users\hemal\Downloads\Elanster-cms` (old code) and a working copy at `C:\Users\hemal\Downloads\git-hub\Elanster-CMS` (same code as D:).
+
+## Done
+- Wix-style draft editor: left icon rail (Edit, Pages, Design, History, Add), page in a browser-like frame, right side = GitHub publish only.
+  Top bar follows the choice: text (words box, colour, size, bold, align), picture (alt, Replace), block (background, corners),
+  section (Background colour/photo, up, down, duplicate, hide, delete). Section frame + name tag + tool rail + "+ Add Section" on the page.
+- Add section: Wix groups (Welcome, About, Portfolio, Services, Contact Info, Products, Features, Promote & Engage, Call to Action,
+  Reviews & Credibility, Events, Restaurant, Blog & Resources, Pricing, Resume, Questions, Header & Footer, Blank), 324 designs
+  (`backend/src/lib/sections.ts`), previews with the site's own photos, colours and contact details; Generate with AI; eye preview.
+- New sections are filled from the site: photos (`sitephotos.ts`), name/phone/email/address/page links (`sitecontent.ts`).
+- Build flows: home page at least 10 sections (plan rules + `section-home-length` check); /ai flow gets free online photos;
+  photo filters for churches, clinics and restaurants (`stockphotos.ts`); design kits (`designkits.ts`), section rules and checks.
+- Speed: draft reads cached (`draftcache.ts`): editor opens in about 1 s (about 4 s the first time).
+- Check tool: `npx tsx --env-file=.env.local scripts/check-draft.ts <draftId> <folder>` (site check + real-browser check).
+- Test drafts: "Website 1: Northline Physio (from a text brief)" 5ebffa47f45a3a844cbc10de and
+  "Website 2: Trattoria Lucia (from a reference)" 4420bf5db7a512909552b7fe: both pass all 49 checks.
+
+## Still open (most important first)
+1. Saving a change takes 10-18 s: every save uploads the whole draft with its photos (3-4 MB) to the remote database.
+   Fix: keep pictures out of `site_drafts.files` (the history already stores them once in `site_draft_blobs`).
+2. No working AI key: all tests ran in queue mode (`AI_PROVIDER=queue`, answers via `node scripts/ai-queue.cjs`).
+   With a real key, re-run one build of each flow and read the build notes.
+3. Online photos show places and food, rarely people; there is no people-photo search yet.
+4. Clients must still give menu prices, team names, social links: sites ask for them in "missing" questions instead of inventing them.
+   There is no screen yet where the client answers those questions and the site is updated.
+5. Two old failing tests in the motion kit ("kit modules the pages do not use are not shipped", "wow kit in a real browser").
+6. The build's refine step and fix pass were only tested with my answers; the AI-generated quality depends on the real model.
+7. `render_screenshot` uses the browser without Google Fonts, so screenshots show fallback fonts (not a site problem).
+8. Pushing: the branch is only local. Push it and open a pull request when ready (`git push -u origin feature/sections-kits-brain`).
+
+## Watch out
+- Shell edits to files that contain `\b`, `\d` or `\n` inside strings have broken files before (backslashes lost). Use the editor
+  tools or a script file, then run `npx tsc --noEmit` and `npm test` in `backend`.
+- `renderCheck` writes screenshots into `reports/render/`; restore them with `git checkout -- reports/render/` before committing.
+- Tests: `cd backend && npm test` (308 pass, the 2 old motion-kit tests fail). Type-check: `npx tsc --noEmit` in backend and frontend.
