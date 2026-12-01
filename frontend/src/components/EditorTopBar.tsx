@@ -30,7 +30,7 @@ type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete";
 export type TopBarProps = {
   draftId: string; files: DFile[]; page: string; sel: Selection | null; secs: PageSection[] | null; published: boolean;
   onApplied: (files: DFile[], textFields: DraftFields) => void; toast: (m: string, err?: boolean) => void;
-  onAdd: (what: "sections" | "elements") => void; onPages: () => void; onMore: () => void; onAskAi: () => void; onPublish: () => void;
+  onAdd: (what: "sections" | "elements") => void; onPages: () => void; onMore: () => void; onAskAi: () => void; onPublish: () => void; onPreview: () => void;
   onEditText: () => void; onSelectSection: () => void; onClear: () => void; secAct: (index: number, action: SecAct) => void;
   chooseImage: (src: string) => void; editVector: (index: number) => void;
 };
@@ -149,6 +149,7 @@ export function EditorTopBar(p: TopBarProps) {
       <button type="button" className="etb-ic" title="Undo" aria-label="Undo" disabled={!hist?.canUndo} onClick={() => move("undo")}><Undo2 size={16} /></button>
       <button type="button" className="etb-ic" title="Redo" aria-label="Redo" disabled={!hist?.canRedo} onClick={() => move("redo")}><Redo2 size={16} /></button>
       {sel && <button type="button" className="btn sm" onClick={p.onClear} style={{ marginLeft: 4 }}>Done</button>}
+      <button type="button" className="etb-t" onClick={p.onPreview} title="See the site as visitors do" style={{ marginLeft: 6 }}><Eye size={15} /> Preview</button>
       <button type="button" className="btn sm dark" onClick={p.onPublish} style={{ marginLeft: 6 }}>{p.published ? "Published" : "Publish"}</button>
     </span>
   </div>);

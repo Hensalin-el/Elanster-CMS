@@ -23,7 +23,9 @@ export function sitePhotos(files: DraftFile[], page: string, absoluteOnly = fals
       out.push(up + normalise(fdir + src));
     }
   }
-  return [...new Set(out)].slice(0, 24);
+  // Photographs first: a PNG is often a graphic, a screenshot or an infographic with words in it, which looks wrong as a section's photo.
+  const uniq = [...new Set(out)]; const png = (s: string) => /\.png(\?|#|$)/i.test(s);
+  return [...uniq.filter((s) => !png(s)), ...uniq.filter(png)].slice(0, 24);
 }
 
 function normalise(p: string): string { const o: string[] = []; for (const s of p.split("/")) { if (s === "." || !s) continue; if (s === "..") o.pop(); else o.push(s); } return o.join("/"); }

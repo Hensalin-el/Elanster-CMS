@@ -42,6 +42,8 @@ const SHADOW = (v: string) => v === "none" || v.length <= 160 && (
   /^(?:inset\s+)?(?:-?\d{1,3}px\s+){2,3}(?:-?\d{1,3}px\s+)?(?:rgba?\([\d\s.,%/]+\)|#[0-9a-f]{3,8}|transparent)$/i.test(v)
   || /^(?:rgba?\([\d\s.,%/]+\)|#[0-9a-f]{3,8}|transparent)\s+(?:-?\d{1,3}px\s+){2,3}(?:-?\d{1,3}px\s+)?(?:inset)?$/i.test(v)
 );
+/** Two percentages from 0 to 100, like "30% 65%". */
+const POS = (v: string) => { const m = /^(\d{1,3}(?:\.\d)?)% (\d{1,3}(?:\.\d)?)%$/.exec(v); return !!m && +m[1] <= 100 && +m[2] <= 100; };
 /** Only properties the editor can write: each value is checked here before it reaches an HTML attribute. */
 export const STYLE_PROPS: Record<string, { css: string; ok: (v: string) => boolean }> = {
   color: { css: "color", ok: (v) => COLOR.test(v) },
@@ -64,6 +66,10 @@ export const STYLE_PROPS: Record<string, { css: string; ok: (v: string) => boole
   fontStyle: { css: "font-style", ok: (v) => ["normal", "italic", "oblique"].includes(v) },
   textDecoration: { css: "text-decoration-line", ok: (v) => ["none", "underline", "line-through"].includes(v) },
   display: { css: "display", ok: (v) => ["block", "inline", "inline-block", "flex", "inline-flex", "grid", "none"].includes(v) },
+  // a picture adjusted by pressing and dragging it in the editor: which part of the photo shows in its frame
+  objectPosition: { css: "object-position", ok: POS },
+  backgroundPosition: { css: "background-position", ok: POS },
+  objectFit: { css: "object-fit", ok: (v) => ["cover", "contain", "fill"].includes(v) },
 };
 
 const STYLE_ATTR = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i;

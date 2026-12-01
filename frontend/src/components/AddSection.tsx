@@ -36,7 +36,9 @@ function usePreviewPhotos(files: DFile[], page: string): Record<string, string> 
   const [map, setMap] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true; const up = "../".repeat(page.split("/").length - 1);
-    const pics = files.filter((f) => f.b64 && /\.(jpe?g|png|webp|avif)$/i.test(f.path) && !/logo|icon|favicon/i.test(f.path)).slice(0, 6);
+    // photographs before PNGs (a PNG is often a graphic or a picture with words in it)
+    const all = files.filter((f) => f.b64 && /\.(jpe?g|png|webp|avif)$/i.test(f.path) && !/logo|icon|favicon/i.test(f.path));
+    const pics = [...all.filter((f) => !/\.png$/i.test(f.path)), ...all.filter((f) => /\.png$/i.test(f.path))].slice(0, 6);
     (async () => {
       const out: Record<string, string> = {};
       for (const f of pics) {

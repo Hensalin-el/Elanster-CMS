@@ -11,6 +11,7 @@ import { DraftTextEditor, type DraftFields } from "@/components/DraftTextEditor"
 import { AddSection } from "@/components/AddSection";
 import { EditorTopBar } from "@/components/EditorTopBar";
 import { AiPanel, type AiPanelHandle } from "@/components/AiPanel";
+import { FlyPanel, PagesPanel, SitePreview } from "@/components/EditorPanels";
 import { useClickEdit } from "@/components/DraftClickEdit";
 import { DraftHistory } from "@/components/DraftHistory";
 import { DraftImages } from "@/components/DraftImages";
@@ -41,7 +42,7 @@ export default function DraftPage() {
   const click = useClickEdit({ draftId: id, files: d?.files ?? [], textFields: d?.textFields, page, onSaved: onClickSaved, toast });
   const secs = useSections(id, page, d?.files);
   const [addAfter, setAddAfter] = useState<number | null>(null); const [addGen, setAddGen] = useState(false); const [addStart, setAddStart] = useState<"sections" | "elements">("sections");
-  const [pubOpen, setPubOpen] = useState(false); const aiRef = useRef<AiPanelHandle>(null);
+  const [pubOpen, setPubOpen] = useState(false); const [previewOpen, setPreviewOpen] = useState(false); const aiRef = useRef<AiPanelHandle>(null);
   const clickEdit = click.onEdit;
   const [sel, setSel] = useState<Selection | null>(null);
   const [tab, setTab] = useState<"" | "edit" | "pages" | "page" | "history">("");
@@ -59,11 +60,17 @@ export default function DraftPage() {
   const onPreviewEdit = useCallback((m: EditMsg) => {
     if (m.type === "addAfter") setAddAfter(m.index);
     else if (m.type === "float") { if (m.action === "ai") aiRef.current?.focus(); else setTab("edit"); }
+    else if (m.type === "imgpos") {
+      // a picture moved inside its frame by pressing and dragging it on the page
+      api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "style", page, path: m.path, tags: m.tags, props: { [m.prop]: m.value, ...(m.fit ? { objectFit: m.fit } : {}) } } })
+        .then((r) => { onClickSaved(r.files, r.textFields); toast("Picture adjusted"); }).catch((e) => toast((e as Error).message));
+    }
     else if (m.type === "secAction") secAct(m.index, m.action);
     else if (m.type === "select") setSel(m);
     else if (m.type === "deselect") setSel(null);
     else clickEdit(m);
-  }, [clickEdit, secAct]);
+  }, [clickEdit, secAct, id, page, onClickSaved, toast]);
+  const closeTab = useCallback(() => setTab(""), []);
   const clearSel = useCallback(() => { setSel(null); prev.current?.post({ elClear: true }); }, []);
   const goPage = (p: string) => { setSel(null); setPage(p); };
   // A page that no longer exists (deleted, renamed, or removed by Undo) must not stay open in the preview.
@@ -102,13 +109,17 @@ export default function DraftPage() {
     {d.kind === "ai" && <BlankPicturesBanner draftId={id} files={d.files} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />}
     <RepairBanner draftId={id} files={d.files} isClone={!!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
-    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 330px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr) 330px}.ed3.rail-only>.ed-tools{grid-template-columns:64px!important}.ed3.rail-only>.ed-tools>*:not(.ed-rail){display:none}@media(max-width:1280px){.ed3{grid-template-columns:340px minmax(0,1fr)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr)}.ed3>.ed-pub{order:3;grid-column:1/-1;position:static!important}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-tools{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
+    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 330px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr) 330px}.ed3.rail-only>.ed-tools{grid-template-columns:64px!important}.ed3.rail-only>.ed-tools>*:not(.ed-rail):not(.ed-sticky){display:none}.ed3.rail-only>.ed-tools{display:block!important}.ed-sticky{position:sticky;top:8px;z-index:15}
+.ed-fly{position:absolute;left:76px;top:0;width:min(360px,78vw);max-height:calc(100vh - 24px);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.18);overflow:hidden}
+.ed-fly-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}.ed-fly-h b{font-size:15px}.ed-fly-h button{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--panel,#f2f2f2);cursor:pointer;color:var(--ink)}
+.ed-fly-b{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}.ed-fly-b>.card{box-shadow:none;border:1px solid var(--line);margin:0}.ed-fly-f{padding:12px;border-top:1px solid var(--line)}@media(max-width:1280px){.ed3{grid-template-columns:340px minmax(0,1fr)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr)}.ed3>.ed-pub{order:3;grid-column:1/-1;position:static!important}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-tools{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
     {d.kind === "ai" && <EditorTopBar draftId={id} files={d.files} page={page} sel={sel} secs={secs} published={!!d.websiteId} onApplied={onClickSaved} toast={toast}
       onAdd={(what) => { setAddGen(false); setAddStart(what); setAddAfter(sel?.sec ? sel.sec.index : -1); }} onPages={() => setTab("pages")} onMore={() => setTab("edit")}
       onAskAi={() => aiRef.current?.focus()} onPublish={() => (d.websiteId ? router.push("/websites") : setPubOpen(true))}
       onEditText={() => prev.current?.post({ elStartEdit: true })} onSelectSection={() => prev.current?.post({ elSelect: "section" })} onClear={clearSel}
-      secAct={secAct} chooseImage={click.chooseImage} editVector={click.editVector} />}
-    <div className={d.kind === "ai" ? "ed3" + (tab ? "" : " rail-only") : "ed2"}>
+      secAct={secAct} chooseImage={click.chooseImage} editVector={click.editVector} onPreview={() => setPreviewOpen(true)} />}
+    {previewOpen && <SitePreview files={d.files} start={page} onClose={() => setPreviewOpen(false)} />}
+    <div className={d.kind === "ai" ? "ed3 rail-only" : "ed2"}>
       <div className="ed-page">
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />
       </div>
@@ -122,26 +133,29 @@ export default function DraftPage() {
             {q.type === "list" && <small>One item per line.</small>}</div>))}
           {!qs.length && <p className="mut">This design has no questions. Change the text after publishing, in the page editor.</p>}</div>
         : <>
-          {stylesRun && <DraftStyles key={stylesRun.nonce} draftId={id} files={d.files} page={page} secs={secs} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} autoRun={stylesRun.index} />}
+          <div className="ed-sticky">
           <div role="tablist" aria-label="Editor tools" aria-orientation="vertical" className="ed-rail">
-            {([["edit", "Edit", PencilLine], ["pages", "Pages", Files], ["page", "Design", Palette], ["history", "History", History]] as const).map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} title={l} onClick={() => setTab((t) => (t === k ? "" : k))} className={"ed-rail-btn" + (tab === k ? " on" : "")}><I size={18} aria-hidden="true" /><span>{l}</span>{k === "edit" && sel ? <i aria-hidden="true" /> : null}</button>)}
+            {([["edit", "Settings", PencilLine], ["pages", "Pages", Files], ["page", "Design", Palette], ["history", "History", History]] as const).map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} title={l} onClick={() => setTab((t) => (t === k ? "" : k))} className={"ed-rail-btn" + (tab === k ? " on" : "")}><I size={18} aria-hidden="true" /><span>{l}</span>{k === "edit" && sel ? <i aria-hidden="true" /> : null}</button>)}
             <button type="button" title="Add a section" onClick={() => { setAddGen(false); setAddAfter(sel?.sec ? sel.sec.index : -1); }} className="ed-rail-btn"><Plus size={18} aria-hidden="true" /><span>Add</span></button>
           </div>
-          {tab === "edit" && <DraftInspector key={sel ? `${page}:${sel.kind}:${sel.path.join(".")}` : "none"} draftId={id} files={d.files} page={page} pages={d.files.filter((f) => /\.html?$/i.test(f.path)).map((f) => f.path)} sel={sel} secs={secs}
-            reference={(d.source as { reference?: { name: string; creator?: string | null; url: string } }).reference ?? null} onApplied={(f, t) => { onApplied(f, t); }}
-            onNear={(mode) => prev.current?.post({ elSelect: mode })} actions={{ saveText: click.saveText, chooseImage: click.chooseImage, editVector: click.editVector }}
-            onStyles={(index) => setStylesRun({ index, nonce: Date.now() })} onAdd={(index) => setAddAfter(index)} onClear={clearSel} />}
-          {tab === "edit" && <AnimationPanel draftId={id} files={d.files} page={page} sel={sel} onApplied={onApplied} onPreview={(m) => prev.current?.post(m)} />}
-          {tab === "pages" && <DraftPages draftId={id} page={page} files={d.files} published={!!d.websiteId} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} onOpen={(p) => { goPage(p); }} onRenamed={(from, to) => { if (page === from) goPage(to); }} />}
-          {tab === "page" && <>
+          {/* The panels float over the page like Wix's (the page keeps its full width); Escape or ✕ closes them. */}
+          {tab === "edit" && <FlyPanel title={sel ? { text: "Text", image: "Picture", svg: "Icon", video: "Video", block: "Block" }[sel.kind] + " settings" : "Settings"} onClose={closeTab}>
+            <DraftInspector key={sel ? `${page}:${sel.kind}:${sel.path.join(".")}` : "none"} draftId={id} files={d.files} page={page} pages={d.files.filter((f) => /\.html?$/i.test(f.path)).map((f) => f.path)} sel={sel} secs={secs}
+              reference={(d.source as { reference?: { name: string; creator?: string | null; url: string } }).reference ?? null} onApplied={(f, t) => { onApplied(f, t); }}
+              onNear={(mode) => prev.current?.post({ elSelect: mode })} actions={{ saveText: click.saveText, chooseImage: click.chooseImage, editVector: click.editVector }}
+              onStyles={(index) => setStylesRun({ index, nonce: Date.now() })} onAdd={(index) => setAddAfter(index)} onClear={clearSel} />
+            <AnimationPanel draftId={id} files={d.files} page={page} sel={sel} onApplied={onApplied} onPreview={(m) => prev.current?.post(m)} /></FlyPanel>}
+          {tab === "pages" && <PagesPanel files={d.files} page={page} onOpen={(p) => goPage(p)} onClose={closeTab}
+            manage={<DraftPages draftId={id} page={page} files={d.files} published={!!d.websiteId} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} onOpen={(p) => { goPage(p); }} onRenamed={(from, to) => { if (page === from) goPage(to); }} />} />}
+          {tab === "page" && <FlyPanel title="Design" onClose={closeTab} footer={<button className="btn danger sm" onClick={async () => { if (!confirm(`Delete the draft “${d.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${id}`, { method: "DELETE" }); router.push("/drafts"); } catch (e) { setErr((e as Error).message); } }}><Trash2 size={14} /> Delete draft</button>}>
             <DraftCheck draftId={id} files={d.files} canRebuild={!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} onPolishPrompt={() => aiRef.current?.prefill(FULL_POLISH)} />
             <DraftStyles draftId={id} files={d.files} page={page} secs={secs} onApplied={onClickSaved} />
             <DraftBrandStyles draftId={id} files={d.files} onApplied={onClickSaved} />
-            <AddSection draftId={id} activePath={page} files={d.files} sections={secs} onAdded={onClickSaved} />
             <DraftImages draftId={id} files={d.files} onDone={onClickSaved} />
-            {d.textFields && <DraftTextEditor draftId={id} textFields={d.textFields} activePath={page} onSaved={(files, textFields) => setD((x) => (x ? { ...x, files, textFields } : x))} />}</>}
-          {tab === "history" && <DraftHistory draftId={id} files={d.files} onMoved={(f, t) => { onClickSaved(f, t); clearSel(); }} />}</>}
-        <button className="btn danger" onClick={async () => { if (!confirm(`Delete the draft “${d.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${id}`, { method: "DELETE" }); router.push("/drafts"); } catch (e) { setErr((e as Error).message); } }}><Trash2 size={14} /> Delete draft</button>
+            {d.textFields && <DraftTextEditor draftId={id} textFields={d.textFields} activePath={page} onSaved={(files, textFields) => setD((x) => (x ? { ...x, files, textFields } : x))} />}</FlyPanel>}
+          {tab === "history" && <FlyPanel title="History" onClose={closeTab}><DraftHistory draftId={id} files={d.files} onMoved={(f, t) => { onClickSaved(f, t); clearSel(); }} /></FlyPanel>}
+          </div>
+          {stylesRun && <DraftStyles key={stylesRun.nonce} draftId={id} files={d.files} page={page} secs={secs} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} autoRun={stylesRun.index} />}</>}
       </div>
       {d.kind === "ai" ? <div className="ed-pub" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {err && !pubProblems.length && !pubOpen && <p className="err-text" role="alert" style={{ margin: 0 }}>{err}</p>}
