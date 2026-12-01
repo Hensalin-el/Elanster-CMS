@@ -1,3 +1,4 @@
+// Run: npx tsx --env-file=.env.local scripts/check-draft.ts <draft id> <folder>   (exports the draft and runs the site check and the real-browser check)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";

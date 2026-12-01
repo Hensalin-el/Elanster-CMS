@@ -87,8 +87,9 @@ const rootVars = (css: string) => { const m = css.match(/:root\s*\{[^}]*\}/); re
 /** The CSS custom properties and base font rules the AI should design against (from the page's first stylesheet). */
 export function styleContext(files: DraftFile[], page: string): string {
   const html = files.find((f) => f.path === page)?.content ?? "";
-  const href = html.match(/<link[^>]+rel=["']?stylesheet[^>]*>/i)?.[0].match(/href=["']([^"']+)["']/i)?.[1];
-  const css = href && !/^([a-z]+:|\/\/)/i.test(href) ? files.find((f) => f.path === resolveFrom(page, href))?.content ?? "" : "";
+  // every local stylesheet the page links to (the first link is often Google Fonts or the motion kit, which hold none of the site's colours)
+  const css = [...html.matchAll(/<link[^>]+rel=["']?stylesheet[^>]*>/gi)].map((m) => m[0].match(/href=["']([^"']+)["']/i)?.[1] ?? "")
+    .filter((h) => h && !/^([a-z]+:|\/\/)/i.test(h)).map((h) => files.find((f) => f.path === resolveFrom(page, h))?.content ?? "").reverse().join("\n");
   return rootVars(css) || (css.match(/body\s*\{[^}]*\}/)?.[0].replace(/\s+/g, " ").slice(0, 600) ?? "");
 }
 const resolveFrom = (page: string, rel: string) => { const out: string[] = []; for (const s of ((page.includes("/") ? page.slice(0, page.lastIndexOf("/") + 1) : "") + rel.split(/[?#]/)[0]).split("/")) { if (s === "." || s === "") continue; if (s === "..") out.pop(); else out.push(s); } return out.join("/"); };

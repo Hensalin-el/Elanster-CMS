@@ -30,15 +30,23 @@ export function siteVocabulary(files: DraftFile[]): { classes: string[]; vars: s
   return { classes, vars };
 }
 
-export async function generateSection(files: DraftFile[], page: string, want: string): Promise<{ html: string } | { error: string }> {
+type Facts = { name?: string; phone?: string; email?: string; address?: string; notes?: string; services?: string; about?: string };
+/** The client's own facts for the section: the only facts it may state. */
+export function factLines(b?: Facts): string {
+  if (!b) return "";
+  const rows = [["Name", b.name], ["What it is", b.about], ["Phone", b.phone], ["Email", b.email], ["Address", b.address], ["Offer", b.services?.replace(/\s*\n\s*/g, "; ")], ["Other facts (times, notes)", b.notes]].filter(([, v]) => v && String(v).trim());
+  return rows.length ? `CLIENT FACTS (use exactly; these are the only facts you may state):\n${rows.map(([k, v]) => `- ${k}: ${String(v).trim().slice(0, 400)}`).join("\n")}\n` : "";
+}
+
+export async function generateSection(files: DraftFile[], page: string, want: string, brief?: Facts): Promise<{ html: string } | { error: string }> {
   const { classes, vars } = siteVocabulary(files);
   const system = `You write ONE new section for an existing website. Answer with a single <section>…</section> element and nothing else.
 Rules: use the site's own class names and colour variables (listed below) before inline styles; plain semantic HTML; one h2 (never an h1); no script, no iframe, no event attributes; every picture needs alt text and width/height; links go to "#" unless the request names a real address; never invent phone numbers, emails, prices, statistics or testimonials: use clear placeholder words in [square brackets] instead ([Name], [phone number], [email address], [street, city] are filled in from the site afterwards). For a picture with no real photo, write <div role="img" aria-label="Placeholder picture" style="aspect-ratio:4/3"></div>: the site's own photos are put there afterwards. The section must work on a 390px phone and stay readable without JavaScript.
 SITE CLASSES: ${classes.join(" ") || "(none found: use inline styles with var(--primary, #2563eb) style fallbacks)"}
 SITE COLOUR VARIABLES: ${vars.join(" ") || "(none found)"}
-${sectionRulesText([want]).replace(/^SECTION RULES[^\n]*\n/, "SECTION RULES\n")}`;
+${factLines(brief)}${sectionRulesText([want]).replace(/^SECTION RULES[^\n]*\n/, "SECTION RULES\n")}`;
   const r = await askAI({ system, messages: [{ role: "user", content: `The section to add: ${want.slice(0, 600)}` }], maxTokens: 3000, tier: "main" });
   const html = cleanSection(r.text);
   if (!html) return { error: "The AI did not return a section. Try describing it differently." };
-  return { html: fillContent(fillPhotos(bindTokens(html, siteTokens(files, page)), sitePhotos(files, page)), siteFacts(files, page)) };
+  return { html: fillContent(fillPhotos(bindTokens(html, siteTokens(files, page)), sitePhotos(files, page)), siteFacts(files, page, brief)) };
 }

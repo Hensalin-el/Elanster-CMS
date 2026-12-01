@@ -16,3 +16,10 @@ test("the site's own class names and colour variables are found for the AI", () 
   assert.ok(v.classes.includes("card") && v.classes.includes("hero-title"));
   assert.ok(v.vars.includes("--brand"));
 });
+
+test("the client's facts are given to the section writer, and only those", async () => {
+  const { factLines } = await import("../src/lib/sectiongen");
+  const t = factLines({ name: "Trattoria Lucia", phone: "0117 496 0456", address: "8 Princess Victoria Street", notes: "Open Tuesday to Sunday, 12:00 to 22:00.", services: "Fresh pasta\nTakeaway" });
+  assert.match(t, /^CLIENT FACTS/); assert.match(t, /Phone: 0117 496 0456/); assert.match(t, /Other facts \(times, notes\): Open Tuesday/); assert.match(t, /Offer: Fresh pasta; Takeaway/);
+  assert.equal(factLines(undefined), "");
+});
