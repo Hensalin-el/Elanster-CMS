@@ -1,6 +1,6 @@
 # Handoff: where the work stands (2026-12-01)
 
-Work branch: `feature/sections-kits-brain` (D:\git-hub\Elanster-CMS). Not pushed to GitHub; `main` still has the old code.
+Work is on `main` (D:\git-hub\Elanster-CMS) and pushed to GitHub; `feature/sections-kits-brain` points at the same commit.
 Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). An old copy also exists at
 `C:\Users\hemal\Downloads\Elanster-cms` (old code) and a working copy at `C:\Users\hemal\Downloads\git-hub\Elanster-CMS` (same code as D:).
 
@@ -15,13 +15,18 @@ Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). 
 - Build flows: home page at least 10 sections (plan rules + `section-home-length` check); /ai flow gets free online photos;
   photo filters for churches, clinics and restaurants (`stockphotos.ts`); design kits (`designkits.ts`), section rules and checks.
 - Speed: draft reads cached (`draftcache.ts`): editor opens in about 1 s (about 4 s the first time).
+- Saves no longer upload the photos: `site_drafts.files` keeps pictures as `{hash}` references (content once in `site_draft_blobs`),
+  put back on read by `hydrateFiles()` (`drafthistory.ts`, with an in-memory picture cache). The row sent per save went from 1.7 MB
+  to 16 KB on Northline Physio. Older rows with pictures inline still read fine and convert on their next save.
+  Anything that reads a draft row must use `loadDraft()` (or `hydrateFiles()` in scripts), never `db.select().from(siteDrafts)` alone.
+  Timing: `npx tsx --env-file=.env.local scripts/bench-save.ts <draftId>` (works on a temporary copy, checks undo/redo too).
 - Check tool: `npx tsx --env-file=.env.local scripts/check-draft.ts <draftId> <folder>` (site check + real-browser check).
 - Test drafts: "Website 1: Northline Physio (from a text brief)" 5ebffa47f45a3a844cbc10de and
   "Website 2: Trattoria Lucia (from a reference)" 4420bf5db7a512909552b7fe: both pass all 49 checks.
 
 ## Still open (most important first)
-1. Saving a change takes 10-18 s: every save uploads the whole draft with its photos (3-4 MB) to the remote database.
-   Fix: keep pictures out of `site_drafts.files` (the history already stores them once in `site_draft_blobs`).
+1. Saves still make about 10 small database round trips (0.5-1.4 s on this network). Not yet checked by hand in the editor
+   after the photo fix; the editor response still sends all files (with photos) back to the browser, which is local and fast.
 2. No working AI key: all tests ran in queue mode (`AI_PROVIDER=queue`, answers via `node scripts/ai-queue.cjs`).
    With a real key, re-run one build of each flow and read the build notes.
 3. Online photos show places and food, rarely people; there is no people-photo search yet.
@@ -30,7 +35,6 @@ Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). 
 5. Two old failing tests in the motion kit ("kit modules the pages do not use are not shipped", "wow kit in a real browser").
 6. The build's refine step and fix pass were only tested with my answers; the AI-generated quality depends on the real model.
 7. `render_screenshot` uses the browser without Google Fonts, so screenshots show fallback fonts (not a site problem).
-8. Pushing: the branch is only local. Push it and open a pull request when ready (`git push -u origin feature/sections-kits-brain`).
 
 ## Watch out
 - Shell edits to files that contain `\b`, `\d` or `\n` inside strings have broken files before (backslashes lost). Use the editor

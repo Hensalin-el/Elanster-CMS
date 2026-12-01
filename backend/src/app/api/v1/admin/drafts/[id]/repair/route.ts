@@ -1,10 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { findRef } from "@/lib/framerrefs";
 import { repairFiles } from "@/lib/clonerepair";
 import { commitDraft } from "@/lib/drafthistory";
+import { loadDraft } from "@/lib/draftcache";
 import { draftFields } from "@/lib/draftfields";
 import { probeSite } from "@/lib/sitecheck";
 
@@ -13,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** Repairs a copied site that lost files: see lib/clonerepair.ts. One step in History. */
 export const POST = admin<Ctx>(async (_r, c) => {
-  const [cur] = await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, (await c.params).id), isNull(schema.siteDrafts.deletedAt)));
+  const cur = await loadDraft((await c.params).id);   // with its pictures (the row keeps them as references)
   if (!cur) return fail("Not found", 404);
   const src = cur.source as { reference?: { slug?: string }; clone?: unknown };
   if (!src.clone || !src.reference?.slug) return fail("Only a copied website can be repaired.", 422);

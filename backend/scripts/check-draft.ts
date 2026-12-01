@@ -5,13 +5,14 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { probeSite } from "../src/lib/sitecheck";
 import { renderCheck } from "../src/lib/rendercheck";
-import type { DraftFile } from "../src/db/schema";
+import type { VersionFile } from "../src/db/schema";
+import { hydrateFiles } from "../src/lib/drafthistory";
 
 // Exports a draft to a folder and runs the CMS's own checks on it: the site check (files, links, content, brand, sections) and the real-browser check.
 const [id, out] = process.argv.slice(2);
 (async () => {
   const [d] = await db.select().from(schema.siteDrafts).where(eq(schema.siteDrafts.id, id));
-  const files = d.files as DraftFile[]; const brief = (d.source as { brief?: object }).brief as Parameters<typeof probeSite>[1];
+  const files = await hydrateFiles(d.id, d.files as VersionFile[]); const brief = (d.source as { brief?: object }).brief as Parameters<typeof probeSite>[1];
   for (const f of files) { const p = join(out, f.path); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, f.b64 ? Buffer.from(f.content, "base64") : f.content); }
   const site = probeSite(files, brief);
   const bad = site.filter((c) => c.status !== "ok");

@@ -1,6 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { hasAiKey } from "@/lib/aisite";
@@ -10,6 +8,7 @@ import { insertAt, insertSection } from "@/lib/sectioninsert";
 import { listSections } from "@/lib/sectionstyles";
 import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
+import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 60;
 type Ctx = { params: Promise<{ id: string }> };
@@ -19,7 +18,7 @@ const body = z.object({ file: z.string().min(1).max(200), want: z.string().trim(
 export const POST = admin<Ctx>(async (req, c, user) => {
   if (!hasAiKey()) return fail("The AI is not connected yet.", 422);
   if (await hit(`secgen:${user.id}`, 30, 3_600_000)) return fail("Limit reached: 30 generated sections per hour.", 429);
-  const [cur] = await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, (await c.params).id), isNull(schema.siteDrafts.deletedAt)));
+  const cur = await loadDraft((await c.params).id);   // with its pictures (the row keeps them as references)
   if (!cur) return fail("Not found", 404);
   const d = body.parse(await req.json()); const files = cur.files as DraftFile[];
   const file = files.find((f) => f.path === d.file); if (!file || file.b64) return fail("That page was not found", 404);

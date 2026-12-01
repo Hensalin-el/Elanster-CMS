@@ -5,6 +5,8 @@
    Concurrent reads of the same version share one database read. The cache lives in this server process and holds a few drafts. */
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import type { VersionFile } from "@/db/schema";
+import { hydrateFiles } from "@/lib/drafthistory";
 
 type Row = typeof schema.siteDrafts.$inferSelect;
 const D = schema.siteDrafts;
@@ -22,8 +24,10 @@ export async function loadDraft(id: string): Promise<Row | undefined> {
   if (hit && hit.key === key) { cache.delete(id); cache.set(id, hit); return hit.row; }   // most recently used goes last
   const k = `${id}|${key}`; let p = inflight.get(k);
   if (!p) {
-    p = db.select().from(D).where(and(eq(D.id, id), isNull(D.deletedAt))).then((r) => {
-      const row = r[0]; if (row) { cache.set(id, { key, row }); while (cache.size > MAX) cache.delete(cache.keys().next().value as string); }
+    p = db.select().from(D).where(and(eq(D.id, id), isNull(D.deletedAt))).then(async (r) => {
+      const row = r[0];
+      if (row) row.files = await hydrateFiles(row.id, row.files as VersionFile[]);   // the row keeps pictures as references (lib/drafthistory.ts)
+      if (row) { cache.set(id, { key, row }); while (cache.size > MAX) cache.delete(cache.keys().next().value as string); }
       return row;
     }).finally(() => inflight.delete(k));
     inflight.set(k, p);

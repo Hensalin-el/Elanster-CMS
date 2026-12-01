@@ -8,13 +8,14 @@ import { toBuffer } from "@/lib/drafts";
 import { forPublish } from "@/lib/pagemanager";
 import { forcedNote, publishProblems } from "@/lib/publishcheck";
 import { withSeoFiles } from "@/lib/sitemapgen";
+import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 60;
 const body = z.object({ slug: z.string().max(60).optional(), domain: z.string().max(200).default(""), gitRepo: z.string().trim().max(201), gitBranch: z.string().trim().max(100).default("main"), force: z.boolean().default(false) });
 
 /** The last step: connect the draft to an empty GitHub repository. The files are written as one commit and the website joins the CMS. */
 export const POST = admin<{ params: Promise<{ id: string }> }>(async (req, c, user) => {
-  const [draft] = await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, (await c.params).id), isNull(schema.siteDrafts.deletedAt)));
+  const draft = await loadDraft((await c.params).id);   // with its pictures (the row keeps them as references)
   if (!draft) return fail("Not found", 404); if (draft.websiteId) return fail("This draft was already published", 409);
   const d = body.parse(await req.json());
   const repo = d.gitRepo.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/\/$/, ""); const branch = d.gitBranch || "main";

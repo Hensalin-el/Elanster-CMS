@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { DraftFile } from "@/db/schema";
@@ -7,6 +7,7 @@ import { blobSha, commitFiles, getHead, hasToken, listTree } from "@/lib/github"
 import { syncFromGit } from "@/lib/gitsync";
 import { toBuffer } from "@/lib/drafts";
 import { forPublish } from "@/lib/pagemanager";
+import { loadDraft } from "@/lib/draftcache";
 import { forcedNote, publishProblems } from "@/lib/publishcheck";
 
 export const maxDuration = 60;
@@ -18,7 +19,7 @@ const body = z.object({ force: z.boolean().default(false), dry: z.boolean().defa
     pages and files the draft removed are deleted (only files this draft itself published earlier, never anything else in the repository),
     and pages kept as drafts stay off. If someone changed one of those files in the repository since the last publish, nothing is written unless `force`. */
 export const POST = admin<Ctx>(async (req, c, user) => {
-  const [draft] = await db.select().from(schema.siteDrafts).where(and(eq(schema.siteDrafts.id, (await c.params).id), isNull(schema.siteDrafts.deletedAt)));
+  const draft = await loadDraft((await c.params).id);   // with its pictures (the row keeps them as references)
   if (!draft) return fail("Not found", 404);
   if (!draft.websiteId) return fail("This draft is not a website yet. Use “Connect GitHub and publish” first.", 409);
   const d = body.parse(await req.json().catch(() => ({})));
