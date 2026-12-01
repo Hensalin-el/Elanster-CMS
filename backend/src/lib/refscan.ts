@@ -51,6 +51,26 @@ const HOVER_MARK = `(function(){var out=[],els=[].slice.call(document.querySelec
 els.forEach(function(e,i){e.setAttribute('data-scan-hover',String(i));var s=getComputedStyle(e),b=e.getBoundingClientRect();out.push({i:i,x:b.left+b.width/2,y:b.top+b.height/2,bg:s.backgroundColor,color:s.color,tf:s.transform,sh:s.boxShadow,op:s.opacity,bd:s.borderColor});});return out;})()`;
 const HOVER_READ = (i: number) => `(function(){var e=document.querySelector('[data-scan-hover="${i}"]');if(!e)return null;var s=getComputedStyle(e);return {bg:s.backgroundColor,color:s.color,tf:s.transform,sh:s.boxShadow,op:s.opacity,bd:s.borderColor};})()`;
 
+/* A preloader is gone before a page has finished loading, so the scan (which looks after load) never saw one. This probe starts before the page's
+   own code, looks every 80 ms for four seconds for a layer that covers the whole screen and sits on top of it, and records when it came and went.
+   A layer that never goes away is a fixed background, not a preloader. Only its shape is kept: whether it shows text, a number or a bar, its colour
+   and how long it stayed; never its words. */
+export const PRELOAD_PROBE = `(function(){var t0=Date.now(),seen=null;function bgc(s){var c=s.backgroundColor;return c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'?c:'';}
+function check(){var now=Date.now()-t0,found=null,W=innerWidth,H=innerHeight;if(document.body){var els=document.body.querySelectorAll('*');
+for(var i=0;i<els.length&&i<2500;i++){var e=els[i],s=getComputedStyle(e);if(s.position!=='fixed'&&s.position!=='absolute')continue;var r=e.getBoundingClientRect();if(r.width<W*.9||r.height<H*.9||r.top>4||r.left>4)continue;
+if(+s.opacity<.5||s.visibility==='hidden'||s.display==='none'||!bgc(s))continue;if(!(parseInt(s.zIndex,10)>=1))continue;var tx=(e.innerText||'').trim();
+found={bg:bgc(s),text:tx.length>0,number:/\\d\\s*%|^\\s*\\d{1,3}\\s*$/m.test(tx),bar:!!e.querySelector('progress,[class*=bar],[class*=progress],[class*=line]')};break;}}
+if(found){if(!seen)seen={from:now,shows:found};seen.to=now;}else if(seen&&seen.gone==null){seen.gone=now;}window.__cmsPreload=seen;
+if(now<4000&&!(seen&&seen.gone!=null))setTimeout(check,80);}check();})();`;
+type Preload = { from: number; to: number; gone?: number; shows: { bg: string; text: boolean; number: boolean; bar: boolean } } | null;
+
+/** The preloader as a fact for the planner, or "" when none was seen (a covering layer that never left is not one). */
+export function preloadFact(p: Preload): string {
+  if (!p || p.gone == null || p.gone - p.from < 150) return "";
+  const shows = [p.shows.text ? "a name or a word" : "", p.shows.number ? "a number counting" : "", p.shows.bar ? "a line or bar" : ""].filter(Boolean);
+  return `PRELOADER observed: when the page opens, a full-screen layer (${hexOf(p.shows.bg)}${shows.length ? `, showing ${shows.join(" and ")}` : ""}) covers it for about ${((p.gone - p.from) / 1000).toFixed(1)} s, then goes away. Recreate it with the motion kit's preloader module (motion id "preloader")${p.shows.number ? ", the count style" : ""}.`;
+}
+
 const hexOf = (c: string) => { const m = c.match(/[0-9.]+/g); if (!m || m.length < 3) return c; const h = (n: string) => Math.round(+n).toString(16).padStart(2, "0"); return `#${h(m[0])}${h(m[1])}${h(m[2])}`; };
 
 export function scanFacts(s: Scan, hovers: string[], motion: string[]): string {
@@ -86,7 +106,11 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
       await cdp.send("Page.navigate", { url }, sessionId); await loaded; await wait(2500);
     };
     const shot = async (label: string, force = false) => { if (shots.length >= cap && !force) return; const s = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 70, fromSurface: true, captureBeyondViewport: false }, sessionId) as { data?: string }; if (s.data) shots.push({ type: "image/jpeg", b64: s.data, label }); };
+    // the preloader probe runs before the page's own code, from the first moment the page exists (it is gone by the time the page has loaded)
+    const probe = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELOAD_PROBE }, sessionId).catch(() => null) as { identifier?: string } | null;
     await open(1440, 900);
+    const preload = preloadFact((await evalv<Preload>("window.__cmsPreload || null")) ?? null);
+    if (probe?.identifier) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: probe.identifier }, sessionId).catch(() => undefined);
     const scan = await evalv<Scan>(SCAN);
     await evalv(motionScript("load")).catch(() => undefined);   // what is moving right after load (entrances): kept in the page for the final read
     // hover: what a button or link does under the pointer
@@ -117,7 +141,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     const captured = await evalv<CapturedMotion | null>(motionScript("final")).catch(() => null);
     if (captured) captured.hovers = hovers;
     await open(390, 844); await shot("phone, top of the page", true);
-    return { available: true, shots, facts: scan ? scanFacts(scan, hovers, motion) : "", scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
+    return { available: true, shots, facts: scan ? [scanFacts(scan, hovers, motion), preload].filter(Boolean).join("\n") : "", scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
   } catch (e) { return { available: true, shots, facts: "", error: (e as Error).message }; }
   finally { await b.close(); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }

@@ -222,12 +222,28 @@ export const KIT: KitModule[] = [
     js: String.raw`function scrollcolor(){var secs=[].slice.call(d.querySelectorAll('[data-ground]'));if(!secs.length||!('IntersectionObserver' in window))return;var root=d.documentElement,cs=getComputedStyle(root),bg0=cs.getPropertyValue('--bg').trim(),ink0=cs.getPropertyValue('--ink').trim(),cx=d.createElement('canvas').getContext('2d');if(!bg0||!ink0||!cx)return;function lum(c){cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);var p=cx.getImageData(0,0,1,1).data;return (.2126*p[0]+.7152*p[1]+.0722*p[2])/255;}var dark=lum(bg0)<lum(ink0)?bg0:ink0,light=dark===bg0?ink0:bg0,mix=!!(window.CSS&&CSS.supports&&CSS.supports('color','color-mix(in srgb,red,blue)')),cur=null,last=null,timer=0;function apply(g){if(g===last)return;last=g;if(g){var bg=bg0,ink=ink0;if(g==='dark'){bg=dark;ink=light;}else if(g==='light'){bg=light;ink=dark;}else if(window.CSS&&CSS.supports&&CSS.supports('color',g)){bg=g;ink=lum(g)>.5?dark:light;}root.style.setProperty('--bg',bg);root.style.setProperty('--ink',ink);if(mix){root.style.setProperty('--muted','color-mix(in srgb,'+ink+' 62%,'+bg+')');root.style.setProperty('--line','color-mix(in srgb,'+ink+' 16%,'+bg+')');}}else['--bg','--ink','--muted','--line'].forEach(function(k){root.style.removeProperty(k);});root.setAttribute('data-ground-now',g||'');if(!rm){root.classList.add('is-grounding');clearTimeout(timer);timer=setTimeout(function(){root.classList.remove('is-grounding');},900);}}var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)cur=e.target;else if(cur===e.target)cur=null;});apply(cur?cur.getAttribute('data-ground'):null);},{rootMargin:'-50% 0px -50% 0px'});secs.forEach(function(s){o.observe(s);});}`,
     css: String.raw`html.is-grounding *,html.is-grounding *::before,html.is-grounding *::after{transition:background-color .7s ease,color .7s ease,border-color .7s ease,fill .7s ease,stroke .7s ease!important}
 @media (prefers-reduced-motion:reduce){html.is-grounding *,html.is-grounding *::before,html.is-grounding *::after{transition:none!important}}` },
-  { id: "progress", use: "a thin reading-progress bar fixed to the top of the page",
+  { id: "progress", use: "a thin reading-progress bar fixed to the top of the page (only when the reference shows one or the client asks for it; never by default)",
     doc: `<div data-progress aria-hidden="true"></div> anywhere in the body (best right after <body>): a 3px bar in --accent fixed to the top fills as the page is read. Optional data-progress="#article" (a CSS selector) measures that element instead of the whole page. Hidden without JavaScript.`,
     js: String.raw`function progress(){each('[data-progress]',function(bar){bar.setAttribute('aria-hidden','true');var sel=bar.getAttribute('data-progress'),tgt=null,busy=false;try{tgt=sel&&sel!=='page'?d.querySelector(sel):null;}catch(e){tgt=null;}function upd(){busy=false;var p=0;if(tgt){var r=tgt.getBoundingClientRect(),span=r.height-innerHeight;p=span>0?-r.top/span:(r.bottom<=innerHeight?1:0);}else{var h=d.documentElement.scrollHeight-innerHeight;p=h>0?scrollY/h:0;}bar.style.setProperty('--p',Math.max(0,Math.min(1,p)).toFixed(4));}function queue(){if(!busy){busy=true;requestAnimationFrame(upd);}}addEventListener('scroll',queue,{passive:true});addEventListener('resize',queue);upd();});}`,
     css: String.raw`[data-progress]{display:none}
 .js [data-progress]{display:block;position:fixed;top:0;left:0;right:0;height:3px;z-index:90;pointer-events:none;background:var(--accent,#2563eb);transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform .12s linear}
 @media (prefers-reduced-motion:reduce){.js [data-progress]{transition:none}}` },
+  // The preloader is plain CSS first: it covers the first screen at the first paint (css/kit.css loads in the head) and lifts by itself after about
+  // two seconds even without JavaScript; the script lifts it as soon as the page has loaded (never sooner than 0.7 s, so it does not flash).
+  { id: "preloader", use: "a short loading screen when the page opens (the name or logo, a line or a 0-100 count), then it lifts away (only when the reference has a preloader; never by default)",
+    doc: `<div class="ui-preloader" data-preloader="fade|curtain|count" aria-hidden="true"><span class="ui-preloader-mark">the client's name or logo</span><span class="ui-preloader-bar"></span></div> as the FIRST element in <body>, on every page: it covers the screen while the page loads, then lifts away (fade: it fades; curtain: it slides up; count: a number runs to 100% inside <span class="ui-preloader-count">0%</span>). It never stays longer than about two seconds, even without JavaScript, and is never shown for reduced motion or in print. Colours come from --bg, --ink, --accent and --line. Only when the reference has a preloader.`,
+    js: String.raw`function preloader(){var p=d.querySelector('[data-preloader]');if(!p)return;var c=p.querySelector('.ui-preloader-count');if(c&&!rm){var n=0,iv=setInterval(function(){n=Math.min(100,n+Math.max(1,Math.ceil((100-n)/6)));c.textContent=n+'%';if(n>=100)clearInterval(iv);},60);}function done(){setTimeout(function(){p.classList.add('is-done');setTimeout(function(){if(p.parentNode)p.parentNode.removeChild(p);},800);},Math.max(0,700-(window.performance?performance.now():0)));}if(d.readyState==='complete')done();else addEventListener('load',done);}`,
+    css: String.raw`[data-preloader]{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;align-content:center;gap:18px;background:var(--bg,#fff);color:var(--ink,#111);pointer-events:none;animation:kpl-fade .5s cubic-bezier(.7,0,.2,1) 2s forwards}
+[data-preloader].is-done{animation:kpl-fade2 .5s cubic-bezier(.7,0,.2,1) forwards}
+[data-preloader=curtain]{animation-name:kpl-up}[data-preloader=curtain].is-done{animation-name:kpl-up2}
+.ui-preloader-mark{font-size:clamp(22px,3vw,34px);font-weight:600;letter-spacing:-.03em}
+.ui-preloader-bar{position:relative;display:block;width:min(220px,50vw);height:2px;overflow:hidden;background:var(--line,#e5e5e5)}
+.ui-preloader-bar::after{content:"";position:absolute;inset:0;background:var(--accent,#2563eb);transform-origin:0 50%;animation:kpl-bar 1.6s cubic-bezier(.4,0,.2,1) forwards}
+.ui-preloader-count{font:600 14px var(--mono,ui-monospace,monospace);color:var(--muted,#666)}
+@keyframes kpl-fade{to{opacity:0;visibility:hidden}}@keyframes kpl-fade2{to{opacity:0;visibility:hidden}}
+@keyframes kpl-up{to{transform:translateY(-100%);visibility:hidden}}@keyframes kpl-up2{to{transform:translateY(-100%);visibility:hidden}}
+@keyframes kpl-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){[data-preloader]{display:none}}@media print{[data-preloader]{display:none}}` },
 ];
 
 /** The UI building blocks for product mockups: always written when any module is used, because the modules animate these. Plain CSS, the site's own variables. */
@@ -282,7 +298,7 @@ export function buildKit(mods: KitModule[]): { files: DraftFile[]; head: string;
 }
 
 /** The modules a site built from a text brief gets (one AI call writes the whole site, so it is handed a broad set and the unused ones are pruned). */
-export const BRIEF_KIT = ["reveal", "stagger", "header", "counters", "parallax", "marquee", "words", "maskreveal", "tilt", "magnetic", "progress", "spotlight"];
+export const BRIEF_KIT = ["reveal", "stagger", "header", "counters", "parallax", "marquee", "words", "maskreveal", "tilt", "magnetic", "spotlight", "mesh"];
 
 /** Adds the kit to a finished site: writes js/kit.js and css/kit.css (the draft's own copies win if it has them), links them on every page that does
     not link them yet (the stylesheet before the site's own, the script before </body>, paths fitted to the page's folder), then ships only the
@@ -312,7 +328,8 @@ export function siteMotionNote(files: DraftFile[]): string {
   const shipped = KIT.filter((k) => js.includes("function " + k.id + "("));
   const editor = files.some((f) => f.path === "js/cms-motion.js");
   if (!shipped.length && !editor) return "";
-  return `MOTION THIS SITE ALREADY HAS (use it; do not write your own animation script or @keyframes):\n${shipped.map((k) => `- ${k.doc}`).join("\n")}${editor ? `\n- Elements with data-cms-anim and data-cms-opts are animated by the editor's runtime: keep those attributes exactly.` : ""}\nGive new content the same kind of motion as the content around it (an entrance on new sections, items in turn in new lists and grids).`;
+  const lines = [...shipped.map((k) => `- ${k.doc}`), ...(editor ? ["- Elements with data-cms-anim and data-cms-anim-opts are animated by the editor's runtime: keep those attributes exactly, and give new items the same two attributes as their neighbours."] : [])];
+  return `MOTION THIS SITE ALREADY HAS (use it; do not write your own animation script or @keyframes):\n${lines.join("\n")}\nGive new content the same kind of motion as the content around it (an entrance on new sections, items in turn in new lists and grids).`;
 }
 
 /** Puts the kit's and the libraries' stylesheet links BEFORE the site's own stylesheet link, so the site's rules win over the kit's defaults. */
@@ -324,7 +341,7 @@ export function placeKitHead(head: string, kitHead: string): string {
   return start < 0 ? kitHead + "\n" + head : head.slice(0, start) + kitHead + "\n" + head.slice(start);
 }
 
-const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress" };
+const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader" };
 
 /** After the pages are assembled: ship only the kit modules the pages actually use (a module chosen in the plan but never used is dead JavaScript). */
 export function pruneKit(files: DraftFile[]): { files: DraftFile[]; removed: string[] } {

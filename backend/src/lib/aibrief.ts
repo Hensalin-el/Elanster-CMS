@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { siteTypeOf } from "./prompts";
 
 /* AI Create, step 1: the client's answers become (a) design.json, a structured design brief with a palette, fonts and the page/section plan,
    and (b) PROMPT.md, the full instruction the AI builds the website from. Nothing here calls an AI, so it is free and predictable. */
@@ -64,6 +65,11 @@ const PAGE_PLAN: Record<string, string[]> = {
   Contact: ["page-header", "contact-details", "contact-form-mailto", "map-link"], FAQ: ["page-header", "faq", "cta"],
   Team: ["page-header", "team-grid", "cta"], Testimonials: ["page-header", "testimonials", "cta"], Events: ["page-header", "events-list", "cta"],
 };
+/* The home plan above is written for a place people visit (a gallery, a "visit us" block, a map). A software company has no place to visit and,
+   from a text brief, no photos: its home page follows how such sites are read (what it does, who uses it, the problem, how it works, proof). */
+const HOME_BY_TYPE: Record<string, string[]> = {
+  saas: ["hero", "customer-logos", "problem", "how-it-works", "product-features", "what-makes-it-different", "who-it-is-for", "testimonials", "security-and-integrations", "questions", "closing-cta"],
+};
 const slug = (t: string) => (t.toLowerCase() === "home" ? "index" : t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page");
 
 export function buildDesign(b: Brief) {
@@ -75,8 +81,11 @@ export function buildDesign(b: Brief) {
   };
   const font = FONTS[b.tone] ?? FONTS.Professional; const st = STYLE[b.tone] ?? STYLE.Professional;
   const wants = (f: string) => b.features.some((x) => x.toLowerCase().includes(f));
+  const type = siteTypeOf(b.kind).id;
   const pages = b.pages.map((p) => {
-    let sections = [...(PAGE_PLAN[p] ?? ["page-header", "content", "cta"])];
+    let sections = [...((p === "Home" && HOME_BY_TYPE[type]) || PAGE_PLAN[p] || ["page-header", "content", "cta"])];
+    // no address: nothing to visit and no map to link to, so the contact block stays and the map goes
+    if (!b.address.trim()) sections = sections.map((x) => (x === "visit-and-contact" ? "contact-teaser" : x)).filter((x) => x !== "map-link");
     if (!wants("testimonial")) sections = sections.filter((x) => x !== "testimonials" || p === "Testimonials");
     if (!wants("faq")) sections = sections.filter((x) => x !== "faq" || p === "FAQ");
     if (!wants("newsletter")) sections = sections.filter((x) => x !== "newsletter");

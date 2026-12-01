@@ -87,10 +87,18 @@ ${tools.map((t) => `- ${t.name}: ${t.description} Arguments: ${JSON.stringify(t.
 export function parseQueueAnswer(text: string): { calls: { name: string; args: Record<string, unknown> }[]; rest: string } {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   let rest = text;
+  // A call line may come before or after the files: a line that is only {"calls":...} after a file belongs to the answer, not to the file.
+  // An "=== END FILE ===" line (the format every other step uses) closes a file and is never written into it.
+  const isCall = (l: string) => { const t = l.trim(); return t.startsWith("{") && t.includes('"calls"') && t.endsWith("}"); };
   const parts = text.split(/^=== FILE: (.+?) ===[ \t]*\r?\n/m);
   if (parts.length > 1) {
     rest = parts[0];
-    for (let i = 1; i < parts.length; i += 2) calls.push({ name: "write_file", args: { path: parts[i].trim(), content: (parts[i + 1] ?? "").replace(/\r?\n$/, "") } });
+    for (let i = 1; i < parts.length; i += 2) {
+      const body = (parts[i + 1] ?? "").split(/\r?\n/); const tail: string[] = [];
+      while (body.length && (isCall(body[body.length - 1]) || !body[body.length - 1].trim() || /^=== END FILE ===\s*$/.test(body[body.length - 1]))) { const l = body.pop()!; if (isCall(l)) tail.unshift(l); }
+      calls.push({ name: "write_file", args: { path: parts[i].trim(), content: body.join("\n") } });
+      if (tail.length) rest += "\n" + tail.join("\n");
+    }
   }
   const lines = rest.split(/\r?\n/); const keep: string[] = []; const asked: typeof calls = [];
   for (const l of lines) {

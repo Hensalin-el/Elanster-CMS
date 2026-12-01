@@ -334,7 +334,7 @@ export function deleteSection(files: DraftFile[], page: string, index: number): 
 
 export const INSTRUCT_SYSTEM = `You change ONE section of a finished website exactly as the client asks, and nothing else.
 ${DESIGN_RULES}
-Section rules: change only what was asked; keep every other word, link, image path and form field. Keep every animation attribute (data-cms-anim, data-cms-opts, data-reveal, data-stagger, data-mask, data-parallax, data-tilt, data-words, data-count and any other data-* attribute) on the elements you keep, and give a new element that replaces an animated one the same attributes; the site's own scripts read them, so animation stays working. Output ONE root element with the same tag as the current section. No <script>, <style>, <link>, inline event handlers or external URLs. Use the site's CSS variables (var(--name)) for colour, font and radius. In the CSS, every selector starts with the given class.
+Section rules: change only what was asked; keep every other word, link, image path and form field. Keep every animation attribute (data-cms-anim, data-cms-anim-opts, data-reveal, data-stagger, data-mask, data-parallax, data-tilt, data-words, data-count and any other data-* attribute) on the elements you keep, and give a new element that replaces an animated one the same attributes; the site's own scripts read them, so animation stays working. Output ONE root element with the same tag as the current section. No <script>, <style>, <link>, inline event handlers or external URLs. Use the site's CSS variables (var(--name)) for colour, font and radius. In the CSS, every selector starts with the given class.
 Reply in exactly this format and nothing else:
 === B ===
 <html>

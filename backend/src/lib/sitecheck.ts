@@ -64,7 +64,8 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
   const css = files.filter((f) => !f.b64 && /\.css$/i.test(f.path)).map((f) => f.content).join("\n") + docs.map(({ f }) => (f.content.match(/<style[^>]*>[\s\S]*?<\/style>/gi) ?? []).join("\n")).join("\n");
   const mq = (css.match(/@media[^{]*(max|min)-width/gi) ?? []).length; const hasCqOrClamp = /clamp\(|@container|auto-fit|auto-fill/.test(css);
   add("mq", "Phones", mq || hasCqOrClamp ? "ok" : "warn", "Phone-size layout rules", mq ? `${mq} breakpoint rule(s) found.` : hasCqOrClamp ? "The layout adapts with fluid sizes." : "No rules for small screens were found. The page may look cramped on a phone.");
-  const wide = docs.filter(({ f }) => /style=["'][^"']*\b(?:min-)?width\s*:\s*(?:[5-9]\d\d|\d{4,})px/i.test(f.content)).map(({ f }) => f.path);
+  // a fixed width or min-width (never a max-width, which can only make a box narrower and never pushes the page sideways)
+  const wide = docs.filter(({ f }) => /style=["'][^"']*(?<![\w-])(?:min-)?width\s*:\s*(?:[5-9]\d\d|\d{4,})px/i.test(f.content)).map(({ f }) => f.path);
   add("fixed", "Phones", wide.length ? "warn" : "ok", "No fixed wide boxes", wide.length ? `${list(wide)} set a fixed width over 500px, which can push the page sideways on a phone.` : "No fixed wide boxes found.");
 
   // Animation

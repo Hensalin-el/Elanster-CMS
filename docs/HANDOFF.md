@@ -46,6 +46,15 @@ Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). 
 7. Kits in every path are wired but not yet run with a real AI key (cost and quality of a 15-kit build not measured).
 8. The build's refine step and fix pass were only tested with my answers; the AI-generated quality depends on the real model.
 9. `render_screenshot` uses the browser without Google Fonts, so screenshots show fallback fonts (not a site problem).
+10. The text-brief build (/ai) has no fix pass: its check warnings (glow, gradients, labels, contrast) ship as they are. The reference
+    build has one (fixLoop) and the refine agent.
+11. Changing a section's background in the editor does not adapt its text colour (a dark band switched to light keeps white text).
+12. The anti-AI-look check flags gradients the reference itself uses ("keep the reference's look" and the check can disagree).
+
+## Test builds (queue mode, Claude answering as the AI, 2026-12-01)
+- "Test A: DataviCloud (text brief, all kits)" eeac1f9a4d5e765ea9f6f6c5: 4 pages, all 15 kits, motion kit; 5 check warnings (from the answer).
+- "Test B: DataviCloud (Talvoriq reference, all kits)" 0707678def20170d88cbe26f: 5 pages, research, plan, fix pass, refine agent; 49/49 checks.
+- Prompts and answers are in backend/.ai-queue. Bugs they exposed were fixed (tests/flowfixes.test.ts).
 
 ## Watch out
 - Shell edits to files that contain `\b`, `\d` or `\n` inside strings have broken files before (backslashes lost). Use the editor

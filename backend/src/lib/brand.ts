@@ -104,6 +104,9 @@ export function brandCheck(files: DraftFile[], hex: string): { status: "ok" | "w
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return { status: "ok", detail: "No brand colour was given." };
   const used = files.some((f) => !f.b64 && /\.(css|html?)$/i.test(f.path) && f.content.toLowerCase().includes(hex.toLowerCase()));
   if (!used) return { status: "fail", detail: `Your brand colour ${hex} is not used anywhere in the styles. The AI ignored it; use “Full check and polish” or click an element to colour it.` };
+  // a site that names the colour as its brand, accent or primary variable uses it as the accent, however often a pale text tint is written out
+  const css = files.filter((f) => !f.b64 && /\.css$/i.test(f.path) && !/^css\/kit\.css$|(^|\/)vendor\//i.test(f.path)).map((f) => f.content).join("\n");
+  if (new RegExp(`--[\\w-]*(?:accent|brand|primary)[\\w-]*\\s*:\\s*${hex}\\b`, "i").test(css)) return { status: "ok", detail: `Your colour ${hex} is the site's accent.` };
   const accent = mainAccent(files);
   if (accent && accent.toLowerCase() !== hex.toLowerCase()) return { status: "warn", detail: `Your colour ${hex} appears, but the site's main accent is ${accent}. Check the header, buttons and links.` };
   return { status: "ok", detail: `Your brand colour ${hex} is the site's main accent.` };

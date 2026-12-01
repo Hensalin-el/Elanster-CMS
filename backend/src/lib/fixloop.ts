@@ -14,10 +14,13 @@ type Brief = NonNullable<Parameters<typeof probeSite>[1]> & { name?: string };
 const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|alt|h1|desc|slop|contrast|brand|brackets|compare-.+)$/;
 const MAX_CHARS = 140_000;
 const score = (cs: Check[]) => cs.reduce((n, c) => n + (c.status === "fail" ? 3 : c.status === "warn" ? 1 : 0), 0);
-const isVendor = (p: string) => /^(js|css)\/vendor\//.test(p);
+// libraries are never sent to the AI or changed by it: downloaded vendor files, the motion kit and the editor's animation runtime
+const isVendor = (p: string) => /^(js|css)\/vendor\/|^(js\/kit\.js|css\/kit\.css|css\/cms-motion\.css|js\/cms-motion\.js)$/.test(p);
 
-export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: number; system?: string; extra?: Check[]; onStep?: (s: string) => void } = {}): Promise<{ files: DraftFile[]; notes: string[] }> {
-  const notes: string[] = []; let cur = files; let checks = probeSite(cur, brief);
+export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: number; system?: string; extra?: Check[]; onStep?: (s: string) => void; keep?: RegExp } = {}): Promise<{ files: DraftFile[]; notes: string[] }> {
+  // `keep`: checks that must not be "fixed" here, because the design asked for what they flag (the reference's own gradient and glow are not AI slop)
+  const probe = (f: DraftFile[]) => probeSite(f, brief).map((c) => (o.keep?.test(c.id) ? { ...c, status: "ok" as const } : c));
+  const notes: string[] = []; let cur = files; let checks = probe(cur);
   for (let round = 1; round <= (o.rounds ?? 2); round++) {
     const bad = [...checks.filter((c) => c.status !== "ok" && FIXABLE.test(c.id)), ...(round === 1 ? o.extra ?? [] : [])];   // measured differences from the reference join the checks' problems in the first round
     const gapRound = round === 1 && (o.extra?.length ?? 0) > 0;
@@ -35,7 +38,7 @@ export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: nu
     if (!changed.length) break;
     const next = cur.map((f) => changed.find((g) => g.path === f.path) ? { ...f, content: changed.find((g) => g.path === f.path)!.content } : f);
     const ok = checkFiles(next.filter((f) => !f.b64 && !isVendor(f.path)).map((f) => ({ path: f.path, content: f.content })));
-    const nextChecks = ok.ok ? probeSite(next, brief) : null;
+    const nextChecks = ok.ok ? probe(next) : null;
     if (!nextChecks || (gapRound ? score(nextChecks) > score(checks) : score(nextChecks) >= score(checks))) { notes.push(`Fix pass ${round} did not improve the checks, so it was not used.`); break; }
     const lost = preserved(cur, next, brief);
     if (lost.length) { notes.push(`Fix pass ${round} was not used because it ${lost.join(", ")}.`); break; }

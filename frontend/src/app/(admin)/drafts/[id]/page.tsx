@@ -2,7 +2,7 @@
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Files, History, Palette, PencilLine, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Files, History, Palette, PencilLine, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api, useToast } from "@/components/ui";
 import { Preview, type DFile, type EditMsg, type PreviewHandle, type Selection } from "@/components/DraftPreview";
 import { DraftInspector } from "@/components/DraftInspector";
@@ -125,6 +125,17 @@ export default function DraftPage() {
       onEditText={() => prev.current?.post({ elStartEdit: true })} onSelectSection={() => prev.current?.post({ elSelect: "section" })} onClear={clearSel}
       secAct={secAct} chooseImage={click.chooseImage} editVector={click.editVector} onPreview={() => setPreviewOpen(true)} />}
     {previewOpen && <SitePreview files={d.files} start={page} onClose={() => setPreviewOpen(false)} />}
+    {/* With the Ask AI panel closed, a round AI button floats in the corner (our own take on Wix's Aria bubble): it shows what is selected and opens the panel. */}
+    {d.kind === "ai" && !aiOpen && <button type="button" className="ai-fab" onClick={() => openAi()} aria-label={sel ? "Ask AI about the selected part" : "Ask AI"}>
+      <style>{`.ai-fab{position:fixed;right:28px;bottom:28px;z-index:40;display:flex;align-items:center;gap:0;height:58px;min-width:58px;padding:0 17px;border:0;border-radius:999px;cursor:pointer;color:#fff;
+background:conic-gradient(from 210deg,#f26f2c,#ff9a5a,#e8501a,#f26f2c);box-shadow:0 10px 30px -6px rgba(242,111,44,.55),inset 0 0 0 1px rgba(255,255,255,.25);transition:gap .2s,padding .2s,transform .15s}
+.ai-fab::before{content:"";position:absolute;inset:-6px;border-radius:inherit;border:2px solid rgba(242,111,44,.35);animation:aifab 2.4s ease-out infinite}
+.ai-fab span{max-width:0;overflow:hidden;white-space:nowrap;font:650 14px system-ui,sans-serif;transition:max-width .25s}
+.ai-fab:hover,.ai-fab:focus-visible{gap:8px;transform:translateY(-2px)}.ai-fab:hover span,.ai-fab:focus-visible span{max-width:220px}
+.ai-fab i{position:absolute;top:-4px;right:-4px;padding:2px 7px;border-radius:999px;background:var(--dark);color:#fff;font:700 10.5px system-ui,sans-serif;font-style:normal}
+@keyframes aifab{0%{transform:scale(.92);opacity:.9}100%{transform:scale(1.25);opacity:0}}@media(prefers-reduced-motion:reduce){.ai-fab::before{animation:none}}`}</style>
+      <Sparkles size={24} aria-hidden="true" /><span>{sel ? "Ask AI about this" : "Ask AI"}</span>{sel && <i aria-hidden="true">{{ text: "Text", image: "Picture", svg: "Icon", video: "Video", block: "Block" }[sel.kind]}</i>}
+    </button>}
     <div className={d.kind === "ai" ? "ed3 rail-only" + (aiOpen ? "" : " no-ai") : "ed2"}>
       <div className="ed-page">
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />

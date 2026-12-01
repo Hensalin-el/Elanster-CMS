@@ -44,7 +44,13 @@ export default function AiCreate() {
     try { setOut(await api("/api/v1/admin/ai/brief", { method: "POST", body: b })); setStage("review"); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
   const build = async () => { setErr(""); setBusy("The AI is designing your website. This takes 1 to 3 minutes…");
     try { const g = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: b, kits: kitOn, skills: kitExtra } });
-      const d = await api("/api/v1/admin/drafts", { method: "POST", body: { kind: "ai", name: b.name, brief: b, files: g.files, notes: Array.isArray(g.notes) ? g.notes.filter((n: unknown) => typeof n === "string").slice(0, 20).map((n: string) => n.slice(0, 600)) : [] } });
+      // the fix pass, as its own step: the checks find what is off and the AI fixes it; a failed pass keeps the site as it was built
+      let files: { path: string; content: string; b64?: boolean }[] = g.files; const notes: string[] = Array.isArray(g.notes) ? g.notes.filter((n: unknown) => typeof n === "string") : [];
+      setBusy("Checking the site and fixing what is off. This takes about a minute…");
+      try { const fx = await api("/api/v1/admin/ai/fix", { method: "POST", body: { brief: b, kits: kitOn, files: files.filter((f) => !f.b64) } });
+        files = files.map((f) => fx.files.find((x: { path: string }) => x.path === f.path) ?? f); notes.push(...(fx.notes ?? []));
+      } catch (e) { notes.push(`The fix pass could not run (${(e as Error).message}); the site is saved as it was built.`); }
+      const d = await api("/api/v1/admin/drafts", { method: "POST", body: { kind: "ai", name: b.name, brief: b, files, notes: notes.slice(0, 20).map((n: string) => n.slice(0, 600)) } });
       toast("Draft created"); router.push(`/drafts/${d.id}`); } catch (e) { setErr((e as Error).message); setBusy(""); } };
 
   const head = <div className="head"><div><h1><Sparkles size={22} style={{ verticalAlign: "-3px" }} /> Create with AI</h1><p>Answer a few questions. The CMS writes a design brief and the AI builds a draft you can change. GitHub comes only at the end.</p></div></div>;

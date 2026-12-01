@@ -78,6 +78,11 @@ const PAGE_BASE = `Write ONE page of the website. Output ONLY one file in the fi
 
 export const PLAN_FULL = [PLAN_SYSTEM, REFERENCE_ANALYSIS, CONTENT_RESEARCH, DESIGN_SKILLS, CONTENT_MAPPING, MISSING_RULE, OUTPUT_TYPE, PAGE_COUNT, SOURCES, EXISTING_PROJECT, MOTION_PLAN].join("\n\n");
 const FOUNDATION_TASK = [FOUNDATION_BASE, FUNCTIONAL, ARCHITECTURE, SEO_PERFORMANCE, ANTI_SLOP].join("\n\n");
+
+/** The checks the fix pass must leave alone because the reference itself does what they flag: a reference with a drawn or animated background
+    (a canvas, a gradient, a glow, a mesh, a grain) keeps it in the client's site; "fixing" it away was why rebuilt sites lost the reference's
+    background animation. */
+export const refKeeps = (facts: string | undefined): RegExp | undefined => (/CANVASES|gradient|glow|mesh|grain|noise|blur/i.test(facts ?? "") ? /^slop-(gradients|glow)$/ : undefined);
 const PAGE_TASK = [PAGE_BASE, FUNCTIONAL, IMAGES, SEO_PERFORMANCE].join("\n\n");
 
 /* The plan is the model's reply, so nothing in it is trusted: every field is checked, a list keeps only its strings, and a page
@@ -245,7 +250,7 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
   };
   let gapsBefore: Gap[] = [];
   if (intel.scan) { o.onStep?.("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
-  { o.onStep?.("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore) }); out = fx.files; notes.push(...fx.notes); }
+  { o.onStep?.("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts) }); out = fx.files; notes.push(...fx.notes); }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
   if (agentEnabled()) { o.onStep?.("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: [...refShots.slice(0, 2), ...screenPics], onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
   // the client's colour is the accent, even when the AI chose a different main colour

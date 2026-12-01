@@ -91,13 +91,43 @@ export function contentFrom(brief: Partial<Pick<Brief, "about" | "services" | "f
       const rows = splitItems(v); if (!rows.length) continue;
       if (/announce|news|notice/i.test(k)) c.announcements.push(...rows);
       else if (/event|what'?s on|calendar/i.test(k)) c.events.push(...rows);
-      else if (/sermon|message|talk|podcast|video|series|media/i.test(k)) c.talks.push(...rows);
+      // whole words only: "Growth stage - Series A-C" is an audience, not a sermon series, and a "message" can be anything
+      else if (/\b(sermons?|talks?|podcasts?|videos?|media)\b|\bsermon series\b/i.test(k)) c.talks.push(...rows);
       else if (/giv|donat/i.test(k)) c.giving = true;
     }
     if (ix.contact?.address || ix.contact?.phone || ix.contact?.email) c.contact = true;
   }
-  c.offers = uniq(c.offers); c.weekly = uniq(c.weekly);
+  // Quotes and questions written in the client's own words (the notes on the form, or the text of their current site) count too: before, only an
+  // index file's own FAQ and proof sections did, so a site whose quotes and answers were pasted in was told it had none.
+  const own = [brief.notes ?? "", existing].join("\n");
+  c.proof.push(...quotesIn(own)); c.faq.push(...questionsIn(own));
+  c.offers = uniq(c.offers); c.weekly = uniq(c.weekly); c.proof = uniq(c.proof); c.faq = uniq(c.faq);
   return c;
+}
+
+/** Quoted sentences of at least five words ("…", “…” or '…'): what customers said, as the client wrote it down. */
+export function quotesIn(text: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  // a quote opens after a space, colon or bracket with a capital letter and closes before a space or punctuation, so the apostrophes of
+  // "don't" and "team's" are never read as quote marks
+  for (const m of text.matchAll(/(?:^|[\s:(])["“']([A-Z][^"“”\n]{18,320}?)["”'](?=[\s,.;:)]|$)/gm)) {
+    const q = m[1].trim(); const key = q.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (q.split(/\s+/).length >= 5 && /[a-z]/.test(q) && !seen.has(key)) { seen.add(key); out.push(q.slice(0, 120)); }
+  }
+  return out.slice(0, 12);
+}
+
+/** Questions that come with an answer: a line (or a sentence) ending in "?" followed by an answer on the same line or the next one. */
+export function questionsIn(text: string): string[] {
+  const out: string[] = []; const ls = lines(text);
+  ls.forEach((l, i) => {
+    const m = /^(?:[#\-*\d.)\s]*)(.{8,160}?\?)\s*(.*)$/.exec(l); if (!m) return;
+    const words = m[1].split(/\s+/).length; if (words < 3 || words > 25 || /["“”]/.test(m[1])) return;   // a quoted question inside a heading is not an FAQ
+    const answer = m[2].trim() || (ls[i + 1] && !/\?\s*$/.test(ls[i + 1]) ? ls[i + 1] : "");
+    if (answer.split(/\s+/).length >= 3) out.push(m[1].trim());
+  });
+  return out.slice(0, 12);
 }
 
 /** Every section of the reference as a slot, in the reference's order, with what the client's own content can do with it. */
