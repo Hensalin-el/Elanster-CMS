@@ -51,9 +51,9 @@ test("there are animation kits and they are off by default", () => {
   assert.ok(motion.filter((k) => k.on).length === 0, "motion kits are opt-in (the studio standards already carry the motion rules)");
 });
 
-test("the default kits are few and small enough to be cheap", () => {
+test("every AI path uses every design kit: the defaults are all the build kits, never a choice in a form", () => {
   const on = defaultKitIds();
-  assert.ok(on.length >= 1 && on.length <= 5, `${on.length} defaults`);
-  const chars = KITS.filter((k) => on.includes(k.id)).reduce((n, k) => n + Math.min(k.chars, 20_000), 0);
-  assert.ok(chars <= 32_000, `defaults add ${chars} characters`);
+  assert.deepEqual([...on].sort(), BUILD_KITS.map((k) => k.id).sort());
+  assert.ok(on.length <= MAX_KITS, `${on.length} kits, room for ${MAX_KITS}`);
+  assert.ok(!KITS.filter((k) => k.stage === "research").some((k) => on.includes(k.id)), "research kits are read by the research step, not the builders");
 });

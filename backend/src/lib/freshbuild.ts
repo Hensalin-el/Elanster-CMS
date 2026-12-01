@@ -27,8 +27,10 @@ import { safeDataUris } from "./htmlfix";
 import { pickReferenceShots, scanReference } from "./refscan";
 import { behaviourChecks } from "./sitebehaviour";
 import { buildContract, contractText, type Contract } from "./contract";
-import { ANTI_SLOP, ARCHITECTURE, CONTENT_MAPPING, CONTENT_RESEARCH, DESIGN_SKILLS, FUNCTIONAL, IMAGES, EXISTING_PROJECT, MISSING_RULE, OUTPUT_TYPE, PAGE_COUNT, REFERENCE_ANALYSIS, SECTION_HINT, SEO_PERFORMANCE, MOTION_PLAN, SOURCES, photoQueries, siteTypeOf } from "./prompts";
+import { serviceQueries, ANTI_SLOP, ARCHITECTURE, CONTENT_MAPPING, CONTENT_RESEARCH, DESIGN_SKILLS, FUNCTIONAL, IMAGES, EXISTING_PROJECT, MISSING_RULE, OUTPUT_TYPE, PAGE_COUNT, REFERENCE_ANALYSIS, SECTION_HINT, SEO_PERFORMANCE, MOTION_PLAN, SOURCES, photoQueries, siteTypeOf } from "./prompts";
 import type { Ref } from "./framerrefs";
+import { ICON_TEXT } from "./iconset";
+import { uniquePictures } from "./uniquepictures";
 
 /* A fresh website in a reference's design, written from the client's own content: the way it works when a person looks at a site and builds a new one.
    1. Study: the reference's real design facts and its cover picture (the model SEES it).
@@ -117,7 +119,8 @@ export async function freshBuild(ref: Ref, brief: Brief, o: { existing?: string;
   const ask: typeof askAI = async (opts) => { const r = await askRetry(opts); usage.calls++; usage.input += r.usage?.input ?? 0; usage.output += r.usage?.output ?? 0; usage.cached += r.usage?.cached ?? 0; return r; };
   // the connected steps (before, these sat apart from the build): the design kits, and the comparison of the reference's sections and pages with the client's real content
   step("Comparing the reference with your content…");
-  { const k = await kitRubric(o.kits); if (k.text) { SYS = `${SYS}\n\n${k.text}`; notes.push(k.note); } }
+  SYS = `${SYS}\n\n${ICON_TEXT}`;   // one matching icon set, never freehand drawings
+  { const k = await kitRubric(); if (k.text) { SYS = `${SYS}\n\n${k.text}`; notes.push(k.note); } }   // all kits, always (the form no longer asks)
   const refRead = ref.preview ? await readReference(ref.preview) : null;
   const clientContent = contentFrom(brief, o.existing ?? "");
   const slots = refRead ? slotCheck(refRead.bp, clientContent) : [];
@@ -133,11 +136,17 @@ Brand colour (use exactly as the accent): ${brief.color}${o.colors?.length ? `\n
   step("Collecting pictures…");
   if (o.logo) { const p = `images/logo.${EXT[o.logo.type]}`; files.push({ path: p, content: o.logo.b64, b64: true }); assets.push({ path: p, about: "the church's logo (header, footer and favicon)" }); }
   (o.images ?? []).forEach((im, i) => { const p = `images/photo-${i + 1}.${EXT[im.type]}`; files.push({ path: p, content: im.b64, b64: true }); assets.push({ path: p, about: `the client's own photo ("${im.name.replace(/[^\w .-]/g, "").slice(0, 40)}")` }); });
-  const wantStock = Math.max(0, 8 - (o.images?.length ?? 0)); const credits: string[] = [];
+  const wantStock = Math.max(0, 26 - (o.images?.length ?? 0)); const credits: string[] = [];   // enough for every picture place on a six-page site, so no photo is ever shown twice
   if (wantStock) {
-    for (const q of photoQueries(brief.kind, [brief.name, brief.notes, o.existing].filter(Boolean).join(" "))) {   // searches that fit this kind of client; none for sites carried by product screens
+    // first a real photo for each dish, product or service the client lists (a menu card needs a photo of that dish, not a drawing), then
+    // the general searches that fit this kind of client; none for sites carried by product screens
+    const general = photoQueries(brief.kind, [brief.name, brief.notes, o.existing].filter(Boolean).join(" "));
+    const items = general.length ? serviceQueries(brief.services ?? "") : [];
+    const searches: { q: string; n: number; about?: string; shorter?: string }[] = [...items.map((s) => ({ q: s.query, n: 2, about: s.name, shorter: s.shorter })), ...general.map((q) => ({ q, n: 4 }))];
+    for (const s of searches) {
       if (credits.length >= wantStock) break;
-      try { for (const p of await findStockPhotos(q, 3)) { if (credits.length >= wantStock || files.some((f) => f.content === p.content)) continue; const path = `images/online-${credits.length + 1}.${/\.png$/i.test(p.path) ? "png" : /\.webp$/i.test(p.path) ? "webp" : "jpg"}`; files.push({ path, content: p.content, b64: true }); credits.push(p.credit); assets.push({ path, about: `a free online photo, ${p.credit.split(" by ")[0].replace(/^"|"$/g, "").slice(0, 70)}` }); } } catch { /* the search is a nice-to-have */ }
+      try { let found = await findStockPhotos(s.q, s.n); if (!found.length && s.shorter) found = await findStockPhotos(s.shorter, s.n);
+        for (const p of found) { if (credits.length >= wantStock || files.some((f) => f.content === p.content)) continue; const path = `images/online-${credits.length + 1}.${/\.png$/i.test(p.path) ? "png" : /\.webp$/i.test(p.path) ? "webp" : "jpg"}`; files.push({ path, content: p.content, b64: true }); credits.push(p.credit); assets.push({ path, about: `a free online photo${s.about ? ` for "${s.about}"` : ""}, ${p.credit.split(" by ")[0].replace(/^"|"$/g, "").slice(0, 70)}` }); } } catch { /* the search is a nice-to-have */ }
     }
     if (credits.length) { files.push({ path: "images/CREDITS.txt", content: Buffer.from(`Free online photos used on this site (CC0 / public domain, no attribution required):\nChosen with the church-safe photo filter (v2).\n\n${credits.join("\n")}\n`).toString("base64"), b64: true }); notes.push("Some pictures are free online photos that fit your kind of site. They are not photos of your own place or people, so replace them when you have your own."); }
   }
@@ -243,6 +252,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
     const html = `<!doctype html>\n<html lang="${esc((brief.language || "en").slice(0, 2).toLowerCase())}">\n<head>\n<meta charset="utf-8">\n<title>${esc(p.title)}</title>\n<meta name="description" content="${esc(p.description)}">\n${headWithKit}${pageCss ? `\n<link rel="stylesheet" href="${pageCss}">` : ""}\n</head>\n<body>\n${hasSkipLink(header) ? "" : '<a class="skip-link" href="#main">Skip to content</a>\n'}${header.replace("{{NAV}}", nav)}\n<main id="main">\n${w.html}\n</main>\n${footer}\n${vt.body ? vt.body + "\n" : ""}<script src="js/main.js"></script>\n</body>\n</html>\n`;
     files.push({ path: p.file, content: html });
   }
+  { const u = uniquePictures(files, pages.map((p) => p.file)); if (u.swapped || u.repeatsLeft) { files.length = 0; files.push(...u.files); notes.push(`Pictures: ${u.swapped} repeated photo(s) swapped for unused ones${u.repeatsLeft ? `; ${u.repeatsLeft} still repeat because no unused photo was left` : ""}.`); } }   // one picture, one place
   { const pr = pruneKit(files); const kept = [...pr.files]; files.length = 0; files.push(...kept); if (pr.removed.length) notes.push(`Motion kit modules chosen but not used by any page were not shipped: ${pr.removed.join(", ")}.`); }
   { const rs = repairSections(files); if (rs.fixed.length) { files.length = 0; files.push(...rs.files); notes.push(`Fixed by code, no AI: ${rs.fixed.length} small repairs (nav names, skip links, FAQ links).`); } }   // what code can fix with certainty never goes to the AI fixer
   { const sd = safeDataUris(files); const kept = [...sd.files]; files.length = 0; files.push(...kept); if (sd.fixed) notes.push(`${sd.fixed} inline picture address(es) had raw < or > characters that break page parsers; they were encoded.`); }

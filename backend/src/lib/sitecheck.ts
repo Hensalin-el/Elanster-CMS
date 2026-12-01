@@ -3,6 +3,7 @@ import type { AnyNode, Element } from "domhandler";
 import type { z } from "zod";
 import type { DraftFile } from "@/db/schema";
 import type { briefSchema } from "./aibrief";
+import { pictureUses } from "./uniquepictures";
 import { htmlPages, resolveLink } from "./pagemanager";
 import { imageSlots } from "./draftassets";
 import { missingFiles } from "./clonerepair";
@@ -99,6 +100,9 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
   add("template", "Content", template.length ? "fail" : "ok", "Nothing left from a template", template.length ? `Template wording found on ${list(template)}.` : "No template wording found.");
   const slop = body.filter((b) => /(welcome to\b|elevate your|unlock the|seamless|journey of|in today's fast)/i.test(b.text)).map((b) => b.f.path);
   add("slop", "Content", slop.length ? "warn" : "ok", "Plain wording", slop.length ? `Stock phrases on ${list(slop)}. “Full check and polish” rewrites them.` : "No stock phrases found.");
+  // one picture, one place: a photo shown twice on one website looks like filler
+  const repeats = [...pictureUses(files)].filter(([, at]) => at.length > 1);
+  add("repeat-img", "Content", repeats.length ? "warn" : "ok", "Every photo used once", repeats.length ? `${repeats.length} photo(s) appear more than once (${repeats.slice(0, 3).map(([p, at]) => `${p.split("/").pop()} on ${[...new Set(at)].join(", ")}`).join("; ")}). Give each place its own picture.` : "No photo is used twice.");
 
   // Design and contact: the client's colour is actually used, obvious contrast mistakes, and no reference phone/email/social left behind.
   if (brief?.color) { const b = brandCheck(files, brief.color); add("brand", "Design", b.status, "Brand colour", b.detail); }

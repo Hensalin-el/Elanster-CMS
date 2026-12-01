@@ -6,11 +6,36 @@ import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Loader2, Message
 import { api, useToast } from "@/components/ui";
 import type { Ref } from "@/lib/gallery";
 import { PromoArt } from "@/components/Illustrations";
-import { KitPicker } from "@/components/KitPicker";
 import "../../../templates/market.css";
 
 type Asset = { name: string; type: string; b64: string };
-const PAGES = ["Home", "About", "Services", "Pricing", "Gallery", "Blog", "Team", "Testimonials", "Events", "FAQ", "Contact"];
+// in the order a site's menu reads: whatever order they are clicked in, the pages keep this order (Home first, Contact last)
+const PAGES = ["Home", "About", "Menu", "Services", "Pricing", "Gallery", "Events", "Blog", "Team", "Testimonials", "FAQ", "Contact"];
+const inOrder = (chosen: string[]) => [...PAGES.filter((p) => chosen.includes(p)), ...chosen.filter((p) => !PAGES.includes(p))];
+
+/* The form's examples follow the kind of business typed in step 1: a café saw "Sunday services" and "not true of other churches". */
+type Examples = { services: string; wants: string; pains: string; different: string; limits: string; site: string; others: string; audience: string };
+function examplesFor(purpose: string): Examples {
+  const p = purpose.toLowerCase();
+  if (/caf[eé]|coffee|bakery|bake|restaurant|bistro|bar\b|pub|food|kitchen|pizza|grill|tea/.test(p)) return { others: "other cafés and restaurants nearby",
+    services: "Signature latte - honey and cardamom - from ₹260\nAll-day brunch\nFresh bakes from 7 a.m.", wants: "A warm, appetising site. A big photo of our food at the top with the opening hours right under it.\nMake booking a table easy to find.",
+    pains: "Can I book a table? Yes, we confirm within a day.\nDo you have vegetarian or vegan dishes? Yes, every day.", different: "Never more than 20 seats; everything baked here each morning", limits: "No delivery; no outdoor seating", site: "https://www.yourcafe.com", audience: "e.g. neighbours, people working nearby, families at the weekend" };
+  if (/church|ministry|parish|mosque|temple|faith|worship/.test(p)) return { others: "other churches",
+    services: "Sunday services\nYouth ministry\nCommunity outreach", wants: "A calm, light site. A big photo of our building at the top with the Sunday times right under it.\nMake the prayer request form easy to find.",
+    pains: "Will I understand the service? Both Tamil and English are used.\nWhat about my children? There is a Sunday room for ages 3 to 10.", different: "Services in Tamil and English side by side", limits: "No parking lot; street parking only", site: "https://www.yourchurch.org", audience: "e.g. young families in the neighbourhood, new members" };
+  if (/saas|software|app\b|platform|startup|tool|ai\b|tech|it company|digital/.test(p)) return { others: "other tools like yours",
+    services: "Automated reports\nTeam workspaces\nIntegrations with your tools", wants: "A clean, confident site. Show the product screen at the top and a clear 'Start free' button.",
+    pains: "Is my data safe? Encrypted and stored in the EU.\nCan I try it first? 14 days free, no card.", different: "Set up in five minutes, no engineer needed", limits: "No on-premise version", site: "https://www.yourproduct.com", audience: "e.g. small teams, operations managers, founders" };
+  if (/salon|spa|beauty|barber|hair|nail|yoga|gym|fitness|studio/.test(p)) return { others: "other studios nearby",
+    services: "Haircut and styling - 45 min - from ₹600\nColour\nTreatments", wants: "A bright, relaxing site with our best work up front and booking one tap away.",
+    pains: "Do I need to book? Walk-ins welcome when a chair is free.\nWhich products do you use? Vegan, cruelty-free.", different: "Every appointment starts with a free consultation", limits: "No home visits", site: "https://www.yoursalon.com", audience: "e.g. busy professionals, brides, regulars nearby" };
+  if (/clinic|dental|doctor|health|hospital|therapy|physio|care/.test(p)) return { others: "other clinics",
+    services: "General check-ups\nDental cleaning\nEmergency appointments", wants: "A calm, trustworthy site with our timings and a booking button at the top.",
+    pains: "Do you take insurance? Most major insurers.\nCan I see a doctor today? Same-day slots each morning.", different: "Evening appointments until 9 p.m.", limits: "No house calls", site: "https://www.yourclinic.com", audience: "e.g. families, older patients, people nearby" };
+  return { others: "others in your field",
+    services: "Your main service\nA second service\nA third service", wants: "Describe the site like you would to a designer: the feeling, what goes at the top, what must be easy to find.",
+    pains: "A question people ask before choosing you, with your answer.\nAnother one.", different: "Something true about you that is not true of others", limits: "Something you do not do", site: "https://www.yourbusiness.com", audience: "e.g. who comes to you most often" };
+}
 const FUNC = ["WhatsApp button", "Testimonials", "FAQ section", "Pricing table", "Photo gallery", "Newsletter signup", "Google Map link", "Blog preview", "Social links"];
 // Each tone maps to a real font pairing and shape language in aibrief.ts — this is what actually tailors the design to the business's taste.
 const TONES: { key: string; help: string }[] = [
@@ -99,7 +124,6 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const [qs, setQs] = useState<Question[] | null>(null); const [qa, setQa] = useState<Record<string, string>>({}); const [qBusy, setQBusy] = useState(false); const [qErr, setQErr] = useState("");
   const [step, setStep] = useState(0); const [furthest, setFurthest] = useState(0); const [how, setHow] = useState<"fresh" | "clone" | "claude">("fresh"); const [demoUrl, setDemoUrl] = useState(""); const [stepText, setStepText] = useState(""); const [oldSite, setOldSite] = useState(""); const [reading, setReading] = useState(false); const [readSummary, setReadSummary] = useState("");
   const [restored, setRestored] = useState(false);
-  const [kitOn, setKitOn] = useState<string[] | null>(null);   // design kits for the build (the defaults until the person changes them)
   // "Build like Claude": the big prompt made from this form (readable and editable before the build), and the draft that fills in while the AI works
   const [promptText, setPromptText] = useState(""); const [promptBusy, setPromptBusy] = useState(false); const [liveDraft, setLiveDraft] = useState("");
   // the prompt as it was made, and from which answers: a changed form makes it out of date, an edit by the person is kept
@@ -144,7 +168,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
     const qaNotes = (qs ?? []).map((q) => qa[q.key]?.trim()).map((a, i) => a && `${(qs as Question[])[i].question} ${a}`).filter(Boolean).join("\n");
     return { name: f.name, kind: f.purpose, about: f.about, audience: f.audience, services: f.services, tone: f.tone, mode: f.mode, goals: f.goals,
       // the person's own words come first, so the AI's follow-up answers are what gets cut when the notes are too long (Build like Claude gets the words separately, in full)
-      color: f.color, pages: f.pages, features: f.features, notes: [how === "claude" ? "" : f.wants.trim(), f.extra, qaNotes].filter(Boolean).join("\n").slice(0, 1200), pains: (f.pains ?? "").slice(0, 1200), different: (f.different ?? "").slice(0, 600), limits: (f.limits ?? "").slice(0, 400), phone: f.phone, email: f.email, whatsapp: f.whatsapp, address: f.address,
+      color: f.color, pages: inOrder(f.pages), features: f.features, notes: [how === "claude" ? "" : f.wants.trim(), f.extra, qaNotes].filter(Boolean).join("\n").slice(0, 1200), pains: (f.pains ?? "").slice(0, 1200), different: (f.different ?? "").slice(0, 600), limits: (f.limits ?? "").slice(0, 400), phone: f.phone, email: f.email, whatsapp: f.whatsapp, address: f.address,
       social: f.social, language: f.language, inspiration: `Reference: ${ref?.name}`, fidelity: f.fidelity || "close", imageStyle: f.imageStyle || "reference" };
   };
   const route = how === "clone" ? "clone" : how === "claude" ? "claude" : "fresh";
@@ -154,7 +178,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const promptStale = !!promptText && promptKey !== promptKeyNow();
   const promptEdited = !!promptText && promptText !== promptBase;
   const showPrompt = async () => { setPromptBusy(true); setErr("");
-    try { const r = await api(`/api/v1/admin/inspiration/${slug}/claude`, { method: "POST", body: { name: f.name.trim(), brief: briefBody(), existing: f.existing, clientSite: oldSite.trim(), skills: f.skills, kits: kitOn ?? [], wants: f.wants, logo: logo ?? undefined, images: imgs, screens, promptOnly: true } });
+    try { const r = await api(`/api/v1/admin/inspiration/${slug}/claude`, { method: "POST", body: { name: f.name.trim(), brief: briefBody(), existing: f.existing, clientSite: oldSite.trim(), skills: f.skills, wants: f.wants, logo: logo ?? undefined, images: imgs, screens, promptOnly: true } });
       setEstimate(r.estimate ?? null); setPromptText(r.prompt); setPromptBase(r.prompt); setPromptKey(promptKeyNow()); setResearchAtBuild(!!r.researchAtBuild); }
     catch (x) { setErr((x as Error).message); } finally { setPromptBusy(false); } };
   /** Asks how a background build is going until it ends; also used to pick a build up again after this page was closed. */
@@ -185,7 +209,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
     let s: SavedJob | null = null; try { s = JSON.parse(localStorage.getItem(jobKey(slug)) ?? "null"); } catch { /* nothing saved */ }
     if (!s?.job) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    const saved = s; setBusy(true); setHow(saved.route === "claude" ? "claude" : saved.route === "clone" ? "clone" : "fresh"); if (saved.draftId) setLiveDraft(saved.draftId);
+    const saved = s; setBusy(true); setHow(saved.route === "claude" ? "claude" : "fresh"); if (saved.draftId) setLiveDraft(saved.draftId);
     follow(saved.job, saved.route, saved.draftId).then((id) => { saveJob(null); if (id) { toast("Draft created"); router.push(`/drafts/${id}`); } })
       .catch((x) => { saveJob(null); setErr((x as Error).message); setBusy(false); });
   }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -195,7 +219,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
       const prompt = !promptText || (promptStale && !promptEdited) ? "" : promptText;
       const d = await api(`/api/v1/admin/inspiration/${slug}/${route}`, { method: "POST", body: { name: f.name.trim(), recolor: true, ...(how === "clone" && demoUrl.trim() ? { demoUrl: demoUrl.trim() } : {}),
         brief: briefBody(), existing: f.existing, colors: f.color2 ? [f.color2] : [], logo: logo ?? undefined, images: imgs, ...(how !== "clone" ? { screens } : {}),
-        ...(how !== "clone" ? { kits: kitOn ?? [] } : {}), ...(how === "claude" ? { clientSite: oldSite.trim(), prompt, skills: f.skills, wants: f.wants } : {}) } });
+        ...(how === "claude" ? { clientSite: oldSite.trim(), prompt, skills: f.skills, wants: f.wants } : {}) } });
       let id: string = d.id;
       if (d.job) { saveJob({ job: d.job, route }); id = await follow(d.job, route); saveJob(null); }   // the work runs in the background; ask how it is going until it is done
       clearSaved(slug); toast("Draft created"); router.push(`/drafts/${id}`);
@@ -239,10 +263,10 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
           <div className="field"><label htmlFor="r-p">Website purpose *</label><input id="r-p" value={f.purpose} onChange={(e) => set("purpose", e.target.value)} onBlur={() => touch("purpose")} placeholder="Church website, IT company, restaurant…" /><FieldCheck touched={!!touched.purpose} state={check("purpose", f.purpose, 2, 80)} /></div>
           <div className="field"><label htmlFor="r-n">Business name *</label><input id="r-n" value={f.name} onChange={(e) => set("name", e.target.value)} onBlur={() => touch("name")} /><FieldCheck touched={!!touched.name} state={check("name", f.name, 2, 80)} /></div>
           <div className="field"><label htmlFor="r-a">What you do, in 2 or 3 sentences *</label><textarea id="r-a" rows={3} value={f.about} onChange={(e) => set("about", e.target.value)} onBlur={() => touch("about")} /><FieldCheck touched={!!touched.about} state={check("about", f.about, 10, 1200)} /></div>
-          <div className="field"><label htmlFor="r-aud">Who is this website for? <span className="mut">(your typical visitor)</span></label><input id="r-aud" value={f.audience} onChange={(e) => set("audience", e.target.value)} placeholder="e.g. young families in the neighbourhood, small business owners, new members" /></div>
-          <div className="field"><label htmlFor="r-sv">Services or offerings <span className="mut">(optional, one per line)</span></label><textarea id="r-sv" rows={3} value={f.services} onChange={(e) => set("services", e.target.value)} placeholder={"Sunday services\nYouth ministry\nCommunity outreach"} /></div>
+          <div className="field"><label htmlFor="r-aud">Who is this website for? <span className="mut">(your typical visitor)</span></label><input id="r-aud" value={f.audience} onChange={(e) => set("audience", e.target.value)} placeholder={examplesFor(f.purpose).audience} /></div>
+          <div className="field"><label htmlFor="r-sv">Services or offerings <span className="mut">(optional, one per line)</span></label><textarea id="r-sv" rows={3} value={f.services} onChange={(e) => set("services", e.target.value)} placeholder={examplesFor(f.purpose).services} /></div>
           <div className="field"><label htmlFor="r-w">What you want, in your own words <span className="mut">(optional: describe the website like you would to a designer)</span></label>
-            <textarea id="r-w" rows={4} maxLength={6000} value={f.wants} onChange={(e) => set("wants", e.target.value)} placeholder={"A calm, light site. A big photo of our building at the top with the Sunday times right under it.\nMake the prayer request form easy to find. No dark colours. Keep the reference's menu and footer."} />
+            <textarea id="r-w" rows={4} maxLength={6000} value={f.wants} onChange={(e) => set("wants", e.target.value)} placeholder={examplesFor(f.purpose).wants} />
             <small className="mut">This comes first: where it disagrees with any choice below or with the reference, your words win. With Build like Claude, the finished site is checked against each point and you see which were met.</small></div>
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14, marginTop: 4 }}>
             <button type="button" className="btn sm" disabled={!basicsReady || qBusy} onClick={askQuestions}><MessageCircleQuestion size={14} /> {qBusy ? <><Loader2 size={13} className="spin" /> Thinking of questions…</> : qs ? "Ask again" : "Ask AI for questions about this business"}</button>
@@ -274,14 +298,14 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
 
         {step === 2 && <>
           <div className="field"><label htmlFor="r-pn">What worries someone before their first visit? <span className="mut">(one per line, with your answer if you have one)</span></label>
-            <textarea id="r-pn" rows={4} value={f.pains ?? ""} onChange={(e) => set("pains", e.target.value)} maxLength={1200} placeholder={"Will I understand the service? Both Tamil and English are used.\nWhat about my children? There is a Sunday room for ages 3 to 10."} />
+            <textarea id="r-pn" rows={4} value={f.pains ?? ""} onChange={(e) => set("pains", e.target.value)} maxLength={1200} placeholder={examplesFor(f.purpose).pains} />
             <small className="mut">The writing is built from real facts like these. The more you give, the less the website reads like AI.</small></div>
-          <div className="field"><label htmlFor="r-df">What is true about you that is not true of other churches? <span className="mut">(optional)</span></label>
-            <textarea id="r-df" rows={2} value={f.different ?? ""} onChange={(e) => set("different", e.target.value)} maxLength={600} placeholder="Services in Tamil and English side by side" /></div>
+          <div className="field"><label htmlFor="r-df">What is true about you that is not true of {examplesFor(f.purpose).others}? <span className="mut">(optional)</span></label>
+            <textarea id="r-df" rows={2} value={f.different ?? ""} onChange={(e) => set("different", e.target.value)} maxLength={600} placeholder={examplesFor(f.purpose).different} /></div>
           <div className="field"><label htmlFor="r-lm">What are you not, or what do you not do? <span className="mut">(optional)</span></label>
-            <textarea id="r-lm" rows={2} value={f.limits ?? ""} onChange={(e) => set("limits", e.target.value)} maxLength={400} placeholder="No parking lot; street parking only" /></div>
+            <textarea id="r-lm" rows={2} value={f.limits ?? ""} onChange={(e) => set("limits", e.target.value)} maxLength={400} placeholder={examplesFor(f.purpose).limits} /></div>
           <div className="field"><label htmlFor="r-old">Your current website <span className="mut">(optional: if you have one live, the CMS reads it and fills this form from it)</span></label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><input id="r-old" type="url" inputMode="url" placeholder="https://www.yourchurch.org" value={oldSite} onChange={(e) => setOldSite(e.target.value)} autoComplete="off" spellCheck={false} style={{ flex: "1 1 260px" }} />
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><input id="r-old" type="url" inputMode="url" placeholder={examplesFor(f.purpose).site} value={oldSite} onChange={(e) => setOldSite(e.target.value)} autoComplete="off" spellCheck={false} style={{ flex: "1 1 260px" }} />
               <button type="button" className="btn dark sm" disabled={reading || oldSite.trim().length < 4} onClick={async () => {
                 setReading(true); setReadSummary("");
                 try {
@@ -310,7 +334,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
         </>}
 
         {step === 3 && <>
-          <div className="field"><label>Required pages *</label><div className="mk-chips" style={{ marginTop: 0 }}>{PAGES.map((p) => <button type="button" key={p} className={"mk-chip" + (f.pages.includes(p) ? " on" : "")} aria-pressed={f.pages.includes(p)} onClick={() => tog("pages", p)}>{p}</button>)}</div>
+          <div className="field"><label>Required pages *</label><div className="mk-chips" style={{ marginTop: 0 }}>{PAGES.map((p) => <button type="button" key={p} className={"mk-chip" + (f.pages.includes(p) ? " on" : "")} aria-pressed={f.pages.includes(p)} onClick={() => set("pages", f.pages.includes(p) ? f.pages.filter((x) => x !== p) : inOrder([...f.pages, p]))}>{p}</button>)}</div>
             {!f.pages.length && <small className="err-text" style={{ display: "block", marginTop: 6 }}>Pick at least one page.</small>}</div>
           <div className="field"><label>Special functionality</label><div className="mk-chips" style={{ marginTop: 0 }}>{FUNC.map((p) => <button type="button" key={p} className={"mk-chip" + (f.features.includes(p) ? " on" : "")} aria-pressed={f.features.includes(p)} onClick={() => tog("features", p)}>{p}</button>)}</div>
             <textarea rows={2} style={{ marginTop: 8 }} value={f.extra} onChange={(e) => set("extra", e.target.value)} placeholder="Anything else (booking form, member area, donation link…)" /></div>
@@ -332,15 +356,15 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
             <span><b>Build like Claude</b> <span className="mk-badge" style={{ marginLeft: 6 }}>Best quality</span><small className="mut" style={{ display: "block" }}>One long AI worker gets a full prompt made from this form. It opens {ref?.name ?? "the reference"} in a real browser and scrolls through it, reads your current website, builds every page in your colours and fonts with matching animations (and your product screen in code), then looks at its own result and fixes it, again and again. About 20 to 40 minutes. Needs the Claude AI key.</small></span></label>
           <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0", cursor: "pointer" }}><input type="radio" name="how" checked={how === "fresh"} onChange={() => setHow("fresh")} style={{ marginTop: 4 }} />
             <span><b>A fresh website in this design, written from my content</b> <span className="mk-badge" style={{ marginLeft: 6 }}>Recommended</span><small className="mut" style={{ display: "block" }}>The AI studies {ref?.name ?? "the reference"} (its look, layout feel and animation) and builds a brand-new site with your pages, your words, your colour and your logo. Works for every reference. About 3 to 8 minutes.</small></span></label>
-          {!!ref?.preview && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0", cursor: "pointer" }}><input type="radio" name="how" checked={how === "clone"} onChange={() => setHow("clone")} style={{ marginTop: 4 }} />
-            <span><b>An exact copy of the reference, with my content put in</b><small className="mut" style={{ display: "block" }}>Copies the reference&apos;s own code and pictures, then replaces the words. Only works well on simple sites, and the template&apos;s licence must allow it.</small></span></label>}
+          {/* The "exact copy of the reference" choice was taken out: a copy keeps the reference's own pictures, colours and errors, and only the
+              words change. Every site is now rebuilt from the reference's screenshots with the client's content, photos and the motion kit. */}
         </fieldset>}
           {how === "clone" && last && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && <div className="field"><label htmlFor="r-demo">Live demo address of this template <span className="mut">(needed once)</span></label>
             <input id="r-demo" type="url" inputMode="url" placeholder="https://…" value={demoUrl} onChange={(e) => setDemoUrl(e.target.value)} autoComplete="off" spellCheck={false} />
             <small className="mut" style={{ display: "block", marginTop: 6 }}>ThemeForest hides the real website behind a security check that only a person in a browser can pass, so the CMS cannot read it for you. Three steps, once per template: <b>1.</b> press the button below, <b>2.</b> on that page press the small <b>×</b> (&ldquo;Remove frame&rdquo;) at the top right, <b>3.</b> copy the address of the website that is shown and paste it above. It is remembered for this template.</small>
             {ref?.preview && <a className="btn sm" href={ref.preview} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8 }}>Open the live preview in a new tab</a>}</div>}
         {last && how === "clone" && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && !/^https:\/\/\S+\.\S+/.test(demoUrl.trim()) && <p role="status" style={{ margin: "10px 0 0", fontSize: 13, color: "#b45309" }}>The button is waiting for the template&apos;s live demo address (the box above). Paste it and the button turns on.</p>}
-        {last && how !== "clone" && <div style={{ marginTop: 14 }}><KitPicker value={kitOn} onChange={setKitOn} /></div>}
+        {/* No kit picker: every build follows all design kits, always (backend/src/lib/designkits.ts defaultKitIds). */}
         {last && how === "claude" && <details className="field" style={{ marginTop: 14 }}><summary style={{ cursor: "pointer" }}>Advanced: extra design skills</summary>
           <p className="mut" style={{ fontSize: 13, margin: "8px 0" }}>Good web-design skills are already applied to every website, so the client never has to ask for them. Add more here only if you want them: links to a GitHub repository, a skill folder or a SKILL.md, one per line. Your own links get their own review of the finished site, which is then fixed.</p>
           <label htmlFor="r-sk" className="sr-only">Extra design skills from GitHub</label>

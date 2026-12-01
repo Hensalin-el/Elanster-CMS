@@ -176,6 +176,10 @@ async function launch(bin: string, profile: string, allowNet = false): Promise<{
 const label = (q: Qa) => `${q.url.replace(/^\//, "") || "home"} at ${q.width}px`;
 const list = (a: string[], n = 3) => a.slice(0, n).join("; ") + (a.length > n ? ` (+${a.length - n} more)` : "");
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Waits for the page's web fonts (at most 4 s): a screenshot or a measure taken before them shows the fallback font, so a headline was judged too wide or in the wrong face. */
+export async function fontsReady(send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown>, sessionId?: string): Promise<void> {
+  await send("Runtime.evaluate", { expression: "Promise.race([document.fonts ? document.fonts.ready.then(function(){return true}) : true, new Promise(function(r){setTimeout(function(){r(false)},4000)})])", awaitPromise: true, returnByValue: true }, sessionId).catch(() => undefined);
+}
 
 /** Open the draft in a real browser. `deep` also checks up to four other pages; `shots` returns phone/tablet/desktop screenshots as data URLs. */
 export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: boolean; shots?: boolean; timeoutMs?: number } = {}): Promise<RenderResult> {
@@ -242,7 +246,7 @@ export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: b
       });
       const nav = await cdp.send("Page.navigate", { url: `${base}/${job.page.replace(/^\/+/, "")}` }, sessionId) as { errorText?: string };
       if (nav?.errorText) firstError = firstError || nav.errorText;
-      await loaded;
+      await loaded; await fontsReady((m, p, s) => cdp!.send(m, p, s), sessionId);
       await wait(1100);
       const res = await cdp.send("Runtime.evaluate", { expression: QA_EXPR, returnByValue: true, awaitPromise: true }, sessionId) as { result?: { value?: Qa }; exceptionDetails?: { text?: string; exception?: { description?: string; value?: unknown } } };
       const q = res.result?.value;
@@ -351,7 +355,7 @@ export async function evalInSite(files: DraftFile[], expression: string, o: { wi
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: o.width ?? 1280, height: o.height ?? 800, deviceScaleFactor: 1, mobile: false }, sessionId);
     const loaded = new Promise<void>((r) => { const off = cdp!.on("Page.loadEventFired", () => { off(); r(); }); setTimeout(() => { off(); r(); }, 15_000); });
     await cdp.send("Page.navigate", { url: `http://127.0.0.1:${s.port}/${home.replace(/^\/+/, "")}` }, sessionId);
-    await loaded; await wait(400);
+    await loaded; await fontsReady((m, p, x) => cdp!.send(m, p, x), sessionId); await wait(400);
     const res = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, timeout: o.timeoutMs ?? 30_000 }, sessionId) as { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
     if (res.exceptionDetails) return { available: true, error: res.exceptionDetails.exception?.description || res.exceptionDetails.text || "The script failed." };
     return { available: true, value: res.result?.value };
@@ -384,7 +388,7 @@ export async function shootUrl(url: string, o: { allowLocal?: boolean; slices?: 
     const open = async (width: number, height: number) => {
       await cdp!.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 }, sessionId);
       const loaded = new Promise<void>((r) => { const off = cdp!.on("Page.loadEventFired", () => { off(); r(); }); setTimeout(() => { off(); r(); }, o.timeoutMs ?? 20_000); });
-      await cdp!.send("Page.navigate", { url }, sessionId); await loaded; await wait(2500);
+      await cdp!.send("Page.navigate", { url }, sessionId); await loaded; await fontsReady((m, p, s) => cdp!.send(m, p, s), sessionId); await wait(2500);
     };
     const shot = async () => { const s = await cdp!.send("Page.captureScreenshot", { format: "jpeg", quality: 70, fromSurface: true, captureBeyondViewport: false }, sessionId) as { data?: string }; if (s.data) shots.push({ type: "image/jpeg", b64: s.data }); };
     const measure = async () => { const r = await cdp!.send("Runtime.evaluate", { expression: MOTION_FACTS, returnByValue: true }, sessionId) as { result?: { value?: Record<string, number> } }; return r.result?.value; };

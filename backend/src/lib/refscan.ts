@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertPublicUrl } from "./netguard";
-import { openBrowser } from "./rendercheck";
+import { fontsReady, openBrowser } from "./rendercheck";
 import { motionScript, type CapturedMotion } from "./refmotion";
 
 /* Reads a LIVE reference the way a designer does: in a real browser that runs the page, not from its raw HTML (which for a builder site such as Framer looks nearly empty: a
@@ -103,7 +103,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     const open = async (w: number, h: number) => {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 700 }, sessionId);
       const loaded = new Promise<void>((r) => { const off = cdp.on("Page.loadEventFired", () => { off(); r(); }); setTimeout(() => { off(); r(); }, 20_000); });
-      await cdp.send("Page.navigate", { url }, sessionId); await loaded; await wait(2500);
+      await cdp.send("Page.navigate", { url }, sessionId); await loaded; await fontsReady((m, p, s) => cdp.send(m, p, s), sessionId); await wait(2500);
     };
     const shot = async (label: string, force = false) => { if (shots.length >= cap && !force) return; const s = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 70, fromSurface: true, captureBeyondViewport: false }, sessionId) as { data?: string }; if (s.data) shots.push({ type: "image/jpeg", b64: s.data, label }); };
     // the preloader probe runs before the page's own code, from the first moment the page exists (it is gone by the time the page has loaded)

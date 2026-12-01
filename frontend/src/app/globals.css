@@ -475,7 +475,7 @@ body { background: var(--bg); }
 
 /* Curved band holding the icons */
 .rail { position: absolute; left: 0; top: 150px; bottom: auto; height: max(560px, calc(100vh - 340px)); width: 104px; border-radius: 0 64px 64px 0 / 0 160px 160px 0;
-  padding: 26px 0; background: linear-gradient(180deg, #f5874c 0%, #f26f2c 50%, #e2581c 100%); box-shadow: none; z-index: 2; }
+  padding: 26px 0; background: linear-gradient(180deg, #f5874c 0%, #f26f2c 50%, #e2581c 100%); box-shadow: none; z-index: 38; }   /* above the editor's own panels (so the rail labels show on top), below every dialog (40+) */
 .rail::after { display: none; }
 .rail-logo { position: absolute; top: -122px; left: 30px; width: 46px; height: 46px; background: #f26f2c; color: #fff; border-radius: 14px; margin: 0; }
 .rail-nav a, .rail-me { width: 48px; height: 48px; border-radius: 15px; color: rgba(255,255,255,.85); }
@@ -647,7 +647,9 @@ body { background: var(--bg); }
 .promo-btn { color: #141414; }
 .qa-ic.b, .k-review .note-ic { background: #fff1e8; color: #f26f2c; }
 .badge.SCHEDULED { background: #f1efed; color: #141414; }
-.rail-nav a::after, .rail-me::after { background: #141414; }
+/* the rail's own label, in the CMS colours (white with the orange edge, like the section tag in the editor); the only tooltip, the links carry no title */
+.rail-nav a::after, .rail-me::after { background: #fff; color: #c2410c; border: 1px solid #f26f2c; box-shadow: 0 6px 18px -6px rgba(242,111,44,.45); }
+[data-theme="dark"] .rail-nav a::after, [data-theme="dark"] .rail-me::after { background: #1f1a17; color: #ffb38a; border-color: #f26f2c; }
 .ring-k.o { color: #f26f2c !important; }
 .wd.today b { background: #f26f2c; }
 .k-approve .note-ic { background: #141414; color: #fff; }

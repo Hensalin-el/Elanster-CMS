@@ -35,17 +35,17 @@ export const POST = admin(async (req, _c, user) => {
     const BASE = forKind(MASTER_SYSTEM, d.brief.kind); let system = BASE; const kitNotes: string[] = [];
     if (!previous) {
       // every chosen kit is read, each with a fair share of the budget (kituse.ts readKits); the person's own extra links are read after them
-      const kitRead = await readKits(d.kits);
+      const kitRead = await readKits(defaultKitIds());
       const extra = d.skills.split(/[\s,]+/).filter(Boolean).join("\n");
       const read = extra ? await loadSkills(extra, { maxLinks: 4, maxSkills: 4, maxTotal: 30_000 }).catch(() => ({ skills: [], notes: [] as string[] })) : { skills: [], notes: [] as string[] };
-      const all = [...kitSkills(d.kits), ...kitRead.skills, ...read.skills];   // the built-in standards first, then what was read from GitHub
+      const all = [...kitSkills(defaultKitIds()), ...kitRead.skills, ...read.skills];   // the built-in standards first, then what was read from GitHub
       if (all.length) { system = `${BASE}\n\n${skillsRubric(all)}`; kitNotes.push(`Design kits used: ${all.map((k) => k.name).join(", ")}.`); }
       // the shortened kits in one line, as the other builds say it (kituse.ts kitRubric)
       const cut = kitRead.notes.filter((n) => /shortened to its first/.test(n)).map((n) => n.split(":")[0]);
       kitNotes.push(...[...kitRead.notes, ...read.notes].filter((n) => !/^Skills read for the final review|shortened to its first/.test(n)), ...(cut.length ? [`${cut.length} kit(s) were shortened a little so every chosen kit fits: ${cut.join(", ")}.`] : []));
     } else {
       // a change keeps the look of the first build: the built-in standards (no GitHub read, so it stays quick) and the site's own motion
-      const std = kitSkills(d.kits.length ? d.kits : defaultKitIds());
+      const std = kitSkills(defaultKitIds());
       if (std.length) system = `${BASE}\n\n${skillsRubric(std)}`;
     }
     // the motion kit: a new site is given a broad set of ready animations to use (what it does not use is removed afterwards); a change is told

@@ -5,6 +5,7 @@ import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
 import { recolorSvg, setElementAttr, setElementAttrs, setElementStyle } from "@/lib/elementstyle";
 import { repointImage } from "@/lib/draftassets";
+import { swapColour } from "@/lib/recolor";
 import { duplicateElement, moveElement, moveElementInto, removeElement } from "@/lib/elementremove";
 import { embedSrc, safeUrl } from "@/lib/elements";
 import { applyVariant, deleteSection, pasteSection, duplicateSection, instructSection, listSections, moveSection, toggleSection } from "@/lib/sectionstyles";
@@ -25,6 +26,7 @@ const body = z.union([
   z.object({ op: z.literal("video"), ...where, url: z.string().trim().max(500) }),
   z.object({ op: z.literal("svgcolor"), page: z.string().min(1).max(200), index: z.number().int().min(0).max(5000), color: z.string().max(40) }),
   z.object({ op: z.literal("reuse"), from: z.string().min(1).max(600), to: z.string().min(1).max(300) }),
+  z.object({ op: z.literal("recolor"), from: z.string().max(9), to: z.string().max(9) }),
   z.object({ op: z.literal("theme"), vars: z.record(z.string().max(60), z.string().max(180)) }),
   z.object({ op: z.literal("section"), page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), action: z.enum(["up", "down", "first", "last", "delete", "duplicate", "hide", "show"]) }),
   z.object({ op: z.literal("remove"), ...where }),
@@ -47,6 +49,7 @@ export const PUT = admin<Ctx>(async (req, c, user) => {
   switch (d.op) {
     case "style": { const r = setElementStyle(files, d.page, d.path, d.tags, d.props); return r.ok ? done(r.files, "Changed style", true) : fail(r.error, 422); }
     case "attrs": { const r = setElementAttrs(files, d.page, d.path, d.tags, d.attrs); return r.ok ? done(r.files, "Changed details", true) : fail(r.error, 422); }
+    case "recolor": { const r = swapColour(files, d.from, d.to); return r.ok ? done(r.files, `Changed a colour (${r.changed} places)`, true) : fail(r.error, 422); }
     case "theme": { const r = setThemeVars(files, d.vars); return r.ok ? done(r.files, "Changed brand styles", true) : fail(r.error, 422); }
     case "link": {
       const url = safeUrl(d.href); if (!d.href || (url === "#" && !d.href.startsWith("#"))) return fail("That is not a link address. Use https://…, a page like about.html, or #section.", 422);

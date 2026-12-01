@@ -25,7 +25,7 @@ export const POST = admin(async (req, _c, user) => {
   const d = body.parse(await req.json());
   if (await hit(`aifix:${user.id}`, 20, 3_600_000)) return fail("Limit reached: 20 fix passes per hour. Try again later.", 429);
   const files = d.files.filter((f) => !f.b64) as DraftFile[];
-  const std = kitSkills(d.kits.length ? d.kits : defaultKitIds());
+  const std = kitSkills(defaultKitIds());
   const system = forKind(MASTER_SYSTEM, d.brief.kind) + (std.length ? `\n\n${skillsRubric(std)}` : "");
   // what only a browser can see (contrast on the real colours, sideways scroll on a phone, a menu or keyboard that fails) joins the first round;
   // findings about pictures are left out, because the pictures are not sent here (the AI must never "fix" a picture by removing it)

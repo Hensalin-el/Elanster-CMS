@@ -139,7 +139,8 @@ export const builtInStandards = (): string => {
 
 /** The kits the picker offers (the build stage). */
 export const BUILD_KITS = KITS.filter((k) => k.stage !== "research");
-export const defaultKitIds = () => BUILD_KITS.filter((k) => k.on).map((k) => k.id);
+/** Every design kit, always: each AI path (build, fix, sections, editor) follows all of them; the person is never asked to pick. */
+export const defaultKitIds = () => BUILD_KITS.map((k) => k.id);
 
 /** The chosen kit ids, known build kits only, without repeats, at most MAX_KITS. */
 const chosen = (ids: string[]): DesignKit[] => {

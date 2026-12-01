@@ -2,6 +2,7 @@ import { parseDocument } from "htmlparser2";
 import type { AnyNode, Element } from "domhandler";
 import type { DraftFile } from "@/db/schema";
 import { framerStatic, type StaticReport } from "./framerstatic";
+import { kitForCopy } from "./clonekit";
 
 /* A copied demo carries things that belong to the creator's marketing, not to the client's website: "Buy template" bars and "New template!" pop-ups, the
    Framer and Webflow badges, cookie and newsletter pop-ups, chat widgets, and tracking scripts that would report the client's visitors to the creator.
@@ -80,5 +81,7 @@ export function cleanClone(files: DraftFile[]): { files: DraftFile[]; report: Cl
   if (css && !css.content.includes("hides platform badges")) out = out.map((f) => (f === css ? { ...f, content: css.content + (css.content.endsWith("\n") ? "" : "\n") + CLEAN_CSS } : f));
   // A Framer copy becomes plain HTML/CSS/JS: Framer's own script would put the reference's texts back over the client's.
   const st = framerStatic(out); if (st.report.pages) { out = st.files; report.framer = st.report; }
+  // the motion kit on the copy too (picture wipes, headings, groups in turn, magnetic buttons, a progress bar), never on what the script above animates
+  out = kitForCopy(out).files;
   return { files: out, report };
 }

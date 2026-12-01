@@ -17,7 +17,7 @@ const WANT: Record<string, { groups: string[][]; skip?: RegExp }> = {
   background: { groups: [["background", "bg"], ["paper", "canvas", "white"]], skip: /alt|soft|surface|card|dark|hover|overlay|primary|accent|brand/ },
 };
 
-function definedVars(files: DraftFile[], page: string): string[] {
+function pageCss(files: DraftFile[], page: string): string {
   const html = files.find((f) => f.path === page && !f.b64)?.content ?? "";
   const css: string[] = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
   const href = html.match(/<link[^>]+rel=["']?stylesheet[^>]*>/gi)?.map((l) => l.match(/href=["']([^"']+)["']/i)?.[1]).filter((h): h is string => !!h && !/^([a-z]+:|\/\/)/i.test(h)) ?? [];
@@ -26,9 +26,48 @@ function definedVars(files: DraftFile[], page: string): string[] {
     for (const s of (dir + h.split(/[?#]/)[0]).split("/")) { if (s === "." || s === "") continue; if (s === "..") out.pop(); else out.push(s); }
     const f = files.find((x) => x.path === out.join("/") && !x.b64); if (f) css.push(f.content);
   }
+  return css.join("\n");
+}
+
+/* A copied Framer or Webflow site names its colours --token-3f2a... or not at all, so no name can be matched and our fallback blue
+   showed. Then the colours the site really paints with are read instead: the page background and text colour (from body, html or
+   :root), and its strongest accent (the most used clearly coloured value). The rest is mixed from those. */
+type RGB = [number, number, number];
+const toRgb = (v: string): RGB | null => {
+  const h = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})\b/i);
+  if (h) { const x = h[1].length === 3 ? h[1].split("").map((c) => c + c).join("") : h[1]; return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)) as RGB; }
+  const r = v.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+%?))?/i); if (!r) return null;
+  if (r[4] !== undefined && parseFloat(r[4]) < (r[4].endsWith("%") ? 60 : 0.6)) return null;   // a see-through colour is not a palette colour
+  return [+r[1], +r[2], +r[3]];
+};
+const hex = (c: RGB) => "#" + c.map((n) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0")).join("");
+const sat = ([r, g, b]: RGB) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === 0 ? 0 : (mx - mn) / mx; };
+const lum = ([r, g, b]: RGB) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+export function paintedTokens(css: string): Record<string, string> {
+  const vars = new Map<string, string>(); for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;}{]{1,80})/g)) vars.set(m[1], m[2].trim());
+  const val = (v: string): RGB | null => { let x = v.trim(); for (let i = 0; i < 4; i++) { const m = x.match(/^var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)/); if (!m) break; x = (vars.get(m[1]) ?? m[2] ?? "").trim(); } return toRgb(x); };
+  const rootProp = (prop: RegExp): RGB | null => { for (const m of css.matchAll(/(?<=^|[};\s])(?:body|html|:root)\s*(?:,[^{]*)?\{([^}]*)\}/g)) { const d = m[1].match(prop); const c = d ? val(d[1]) : null; if (c) return c; } return null; };
+  const bg = rootProp(/background(?:-color)?\s*:\s*([^;]+)/i), text = rootProp(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+  const count = new Map<string, number>();
+  for (const m of css.matchAll(/(?:background(?:-color)?|color|border(?:-color)?|fill)\s*:\s*([^;}]+)/gi)) {
+    const c = val(m[1].trim().split(/\s+(?![^(]*\))/)[0] ?? ""); if (c && sat(c) > 0.35 && lum(c) > 0.08 && lum(c) < 0.92) count.set(hex(c), (count.get(hex(c)) ?? 0) + 1);
+  }
+  const accent = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const out: Record<string, string> = {};
+  if (bg) out["--background"] = hex(bg);
+  if (text) out["--text"] = hex(text);
+  if (accent) { out["--primary"] = accent; out["--accent"] = accent; }
+  const b = out["--background"] ?? "#ffffff", t = out["--text"] ?? "#101828";
+  if (bg || text) { out["--surface"] = `color-mix(in srgb, ${t} 5%, ${b})`; out["--muted"] = `color-mix(in srgb, ${t} 64%, ${b})`; out["--border"] = `color-mix(in srgb, ${t} 15%, ${b})`; }
+  return out;
+}
+
+function definedVars(files: DraftFile[], page: string): string[] {
+  const css = pageCss(files, page);
   const names = new Set<string>();
   // Only variables that hold a colour count (a spacing or font variable must never be taken for a colour).
-  for (const m of css.join("\n").matchAll(/(--[\w-]+)\s*:\s*([^;}{]{1,80})/g)) if (/^\s*(#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(|var\(--)/i.test(m[2])) names.add(m[1]);
+  const NOT_COLOUR = /decoration|height|width|size|spacing|radius|font|shadow|transition|duration|delay|ease|weight|gap|index|opacity|blur|offset|gutter|padding|margin|columns?$/i;
+  for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;}{]{1,80})/g)) if (!NOT_COLOUR.test(m[1]) && /^\s*(#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(|var\(--)/i.test(m[2])) names.add(m[1]);
   return [...names];
 }
 
@@ -44,6 +83,9 @@ export function siteTokens(files: DraftFile[], page: string): Record<string, str
     }
     if (pick) out[`--${token}`] = `var(${pick})`;
   }
+  // what no variable name gave away is read from the colours the site really paints with
+  const missing = Object.keys(WANT).filter((t) => !have.has(`--${t}`) && !out[`--${t}`]);
+  if (missing.length) { const painted = paintedTokens(pageCss(files, page)); for (const t of missing) if (painted[`--${t}`]) out[`--${t}`] = painted[`--${t}`]; }
   return out;
 }
 

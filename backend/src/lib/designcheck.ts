@@ -28,7 +28,9 @@ export function designChecks(files: DraftFile[]): Result[] {
   const glow = rules.filter((r) => /box-shadow\s*:\s*(?:[^;]*,\s*)?(?:inset\s+)?0(?:px)?\s+0(?:px)?\s+(?:[2-9]\d|\d{3})px[^;,]*(?:rgba?\((?!0\s*,\s*0\s*,\s*0)|#[0-9a-f]{3,8}\b(?<!#000)|var\(--(?:accent|primary))/i.test(r.body) || /text-shadow\s*:[^;]*\b(?:1[2-9]|[2-9]\d)px[^;]*rgba?\((?!0\s*,\s*0\s*,\s*0)/i.test(r.body) || /drop-shadow\(\s*0\s+0\s+\d{2,}px/i.test(r.body));
   add("glow", "No glowing effects", glow.length > 1, `${glow.length} rules add a coloured glow (${glow.slice(0, 2).map((r) => r.sel.slice(0, 30)).join(", ")}). Use a quiet, real shadow or none.`, "No glowing effects.");
 
-  const grads = (css.match(/(?:linear|radial|conic)-gradient\(/g) ?? []).length; const scrim = (css.match(/gradient\([^)]*rgba?\(\s*0\s*,\s*0\s*,\s*0/g) ?? []).length;
+  // a gradient inside a mask (stamp edges, fades) or a hard-stop stripe pattern is a shape, not a colour gradient: only colour washes count
+  const washes = css.replace(/(?:-webkit-)?mask(?:-image)?\s*:[^;}]*/gi, "").replace(/--[\w-]*mask[\w-]*\s*:[^;}]*/gi, "").replace(/repeating-linear-gradient\([^;}]*/gi, "");
+  const grads = (washes.match(/(?:linear|radial|conic)-gradient\(/g) ?? []).length; const scrim = (css.match(/gradient\([^)]*rgba?\(\s*0\s*,\s*0\s*,\s*0/g) ?? []).length;
   add("gradients", "Gradients are used sparingly", grads - scrim > 6, `${grads - scrim} decorative gradients. Keep gradients for a reason (a picture scrim), not as decoration.`, "Gradients are used sparingly.");
 
   const floaty = [...css.matchAll(/@keyframes\s+([\w-]*(?:float|bob|levitat|blob|orb|pulse-glow|sparkle|twinkle)[\w-]*)/gi)].map((m) => m[1]);

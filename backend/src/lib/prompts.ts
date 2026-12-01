@@ -46,7 +46,8 @@ Plan the folders first: index.html and one HTML file per page at the root; css/ 
 
 /** Pictures: subject, source, treatment, honesty. */
 export const IMAGES = `IMAGES
-For every section decide the subject and the visual style (kind, framing, light, colour grade, crop) from the reference. Use the client's own pictures first, then licensed or public-domain pictures that really show that subject, then plain CSS or inline SVG. Never use an unrelated picture to fill space, and never describe a picture as the client's own place, people or work unless the client supplied it. Every picture gets alt text that describes what it shows; decorative ones get alt="". Record each picture's source and licence.`;
+For every section decide the subject and the visual style (kind, framing, light, colour grade, crop) from the reference. Use the client's own pictures first, then licensed or public-domain pictures that really show that subject, then plain CSS or inline SVG. Never use an unrelated picture to fill space, and never describe a picture as the client's own place, people or work unless the client supplied it. Every picture gets alt text that describes what it shows; decorative ones get alt="". Record each picture's source and licence.
+ONE PICTURE, ONE PLACE: use each picture asset only ONCE on the whole website (all pages together); a logo or icon is the only exception. Choose for every place the picture whose subject and shape fit it best (a tall portrait for a tall frame, a wide scene for a banner) and crop it with object-fit:cover and an aspect-ratio, so it fills its frame exactly with no empty band. A dish, product or service card uses the photo found for it (its asset says which: 'a free online photo for "Butter croissant"'), never a drawing. When there are still fewer pictures than places, give the extra places a layout that needs no picture (a text card, a colour panel) instead of repeating a photo.`;
 
 /** SEO and performance. */
 export const SEO_PERFORMANCE = `SEO AND PERFORMANCE
@@ -101,6 +102,22 @@ const SUBJECTS: [RegExp, string][] = [
   [/\b(music|guitar|piano|concerts?)\b/gi, "live music"], [/\b(dance|ballet)\b/gi, "dance class"], [/\b(furniture|interiors?)\b/gi, "furniture interior"], [/\b(fashion|clothing|boutique)\b/gi, "clothing boutique"],
   [/\b(jewel(?:le)?ry)\b/gi, "jewellery"], [/\b(mechanic|garage|car repair)\b/gi, "car mechanic"], [/\b(construction|builders?|roofing|plumb\w*)\b/gi, "construction worker"], [/\b(kids|children|nursery|preschool)\b/gi, "children playing"],
 ];
+/** One photo search per dish, product or service the client lists ("Honey cardamom latte - double espresso ... - from ₹260" searches
+    "honey cardamom latte"), so a menu or service card gets a real photo of that thing. Prices, times and notes after a dash are dropped. */
+export function serviceQueries(services: string, max = 8): { name: string; query: string; shorter: string }[] {
+  return services.split(/\r?\n|;/).map((l) => l.replace(/^[\s*•\-\d.)]+/, "").split(/\s+[-–—|:]\s+|\s*\(/)[0].trim()).filter((n) => n.length >= 3 && n.length <= 60)
+    .filter((n, i, a) => a.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i)
+    // an abstract service ("Private events", "Workshops & music", "Consulting") is not a thing a free photo library can show: its search
+    // returned a Renaissance painting, a train museum and a game screenshot. Those places use the general photos instead.
+    .filter((n) => !/\b(events?|workshops?|music|private|services?|consult\w*|support|booking|membership|plans?|packages?|classes?|lessons?|tours?|delivery|catering|hire|rental)\b/i.test(n))
+    .slice(0, max)
+    .map((name) => {
+      const query = name.replace(/[,&]/g, " ").replace(/\b(our|the|a|an|for|with|and|of|slowly|fresh)\b/gi, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 50);
+      const w = query.split(" ");
+      return { name, query, shorter: w.length > 1 ? w[w.length - 1] : "" };   // "honey cardamom latte" finds nothing in a free library; "latte" does
+    });
+}
+
 export function subjectQueries(text: string, max = 3): string[] {
   const t = text.slice(0, 20_000);
   return SUBJECTS.map(([re, q]) => ({ q, n: (t.match(re) ?? []).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.q);

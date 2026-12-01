@@ -32,8 +32,9 @@ export function compareScans(ref: Scan, mine: Scan, refRows: MotionRow[] = [], m
     if (ref.h1.family !== mine.h1.family && !/inter|geist|helvetica|arial|system/i.test(`${ref.h1.family} ${mine.h1.family}`)) add({ id: "heading-font", severity: "low", what: "A different heading typeface", ref: ref.h1.family, mine: mine.h1.family, fix: "Pick the closest Google font to the reference's heading face." });
   }
 
-  // drawn surfaces and animation
-  if (ref.canvases.length >= 3 && mine.canvases.length === 0) add({ id: "canvases", severity: "high", what: "No drawn or animated surfaces where the reference has many", ref: `${ref.canvases.length} canvases`, mine: "none", fix: "Add the hero art (kit module art) and animated product screens (typing, flow, spark, dots)." });
+  // drawn surfaces and animation. A reference's canvases are often animated stickers and badges (Lottie); a site that answers them with
+  // its own moving pieces (CSS-animated SVG stickers, marquees) is not "missing" them, so the alarm needs no canvas AND almost no animation.
+  if (ref.canvases.length >= 3 && mine.canvases.length === 0 && mine.anim < 3) add({ id: "canvases", severity: "high", what: "No drawn or animated surfaces where the reference has many", ref: `${ref.canvases.length} canvases`, mine: "none", fix: "Add the hero art (kit module art) and animated product screens (typing, flow, spark, dots)." });
   else if (ref.canvases.length >= 4 && mine.canvases.length < ref.canvases.length * 0.25) add({ id: "canvases", severity: "medium", what: "Far fewer drawn or animated surfaces", ref: `${ref.canvases.length} canvases`, mine: `${mine.canvases.length}`, fix: "Animate more of the product screens (kit modules typing, flow, spark, dots, art)." });
   if (ref.styled >= 200 && mine.styled + mine.anim < ref.styled * 0.05) add({ id: "script-animation", severity: "high", what: "Far less animation driven by script", ref: `${ref.styled} elements animated by script`, mine: `${mine.styled} by script, ${mine.anim} by CSS animation`, fix: "Add staggered entrances (data-reveal with data-delay on headings, lede, buttons and each card), and animate the product screens when they scroll into view." });
   const rm = sum(refRows, "moving"), mm = sum(mineRows, "moving");

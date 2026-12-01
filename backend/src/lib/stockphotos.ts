@@ -51,6 +51,10 @@ export function photoOk(query: string, item: PhotoItem): boolean { return photoO
 export type StockPhoto = { path: string; content: string; b64: true; credit: string };
 
 /** `kind` (the site's kind of business) decides which safety rules apply; leave it out to decide from the query. */
+export const DRAWN = /\b(ai[- ]?generated|ai[- ]art|generative|midjourney|stable[- ]diffusion|dall[- ]?e|illustrat\w*|cartoon\w*|anime|manga|drawing|drawn|painting|painted|watercolou?r|digital[- ]art|render(?:ed|ing)?|3d|cgi|clip[- ]?art|vector|sketch\w*|comic\w*|artwork)\b/i;
+
+export const NOT_PHOTO = /\b(museum|exhibit\w*|screenshot|screen ?shot|second ?life|virtual|in-?world|video ?game|gaming|minecraft|map|atlas|poster|flyer|logo|diagram|chart|infographic|statue|sculpture|monument|coin|stamp|manuscript|engraving|lithograph|etching|document|newspaper|locomotive|railway|train car|ca\. ?1\d{3}|1[0-8]\d\d)\b/i;
+
 export async function findStockPhotos(query: string, count: number, kind?: string): Promise<StockPhoto[]> {
   const out: StockPhoto[] = [];
   try {
@@ -61,6 +65,11 @@ export async function findStockPhotos(query: string, count: number, kind?: strin
     for (const item of j.results ?? []) {
       if (out.length >= count) break;
       if (!item.url || !photoOkFor(query, item, kind)) continue;
+      // "photograph" results still include AI pictures and drawings (a cartoon café slipped into a build): a site needs real photos
+      if (DRAWN.test(item.title ?? "") || (item.tags ?? []).some((t) => DRAWN.test(t.name ?? ""))) continue;
+      // nor things that are never a business's own photo: a museum exhibit, a screenshot of a virtual world, a map, a poster (a "Private events"
+      // search returned a train museum and a Second Life screenshot)
+      if (NOT_PHOTO.test(`${item.title ?? ""} ${(item.tags ?? []).map((t) => t.name ?? "").join(" ")}`)) continue;
       try {
         const img = await safeFetch(item.url, { maxBytes: 6_000_000, timeoutMs: 10_000, httpsOnly: true });
         if (!img.ok) continue;

@@ -23,6 +23,19 @@ const KNOWN: BrandVar[] = [
   { name: "--gutter", label: "Section spacing", kind: "text", fallback: "24px" },
 ];
 
+/* The colours the site really paints with (the same reading as backend/src/lib/recolor.ts). A site copied from Framer names its colours
+   --token-3f2a... or writes rgb() values, so the named fields below change nothing there; these swatches always work. */
+function paintedColours(files: DFile[], max = 10): { hex: string; count: number }[] {
+  const n = new Map<string, number>(); const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("");
+  for (const f of files) {
+    if (f.b64 || !/\.(css|html?|svg)$/i.test(f.path) || /(^|\/)(vendor|js\/kit|css\/kit)/i.test(f.path)) continue;
+    const z = /\.css$/i.test(f.path) ? f.content : [...f.content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>|\s(?:style|fill|stroke|color|stop-color)\s*=\s*"([^"]*)"/gi)].map((m) => m[1] ?? m[2] ?? "").join("\n");
+    for (const m of z.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-f])/gi)) { const x = m[1].length === 3 ? m[1].split("").map((c) => c + c).join("") : m[1]; const h = "#" + x.toLowerCase(); n.set(h, (n.get(h) ?? 0) + 1); }
+    for (const m of z.matchAll(/rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*(?:[,/]\s*([\d.]+%?)\s*)?\)/gi)) { if (m[4] !== undefined && parseFloat(m[4]) === 0) continue; const h = hex(+m[1], +m[2], +m[3]); n.set(h, (n.get(h) ?? 0) + 1); }
+  }
+  return [...n].sort((a, b) => b[1] - a[1]).slice(0, max).map(([h, count]) => ({ hex: h, count }));
+}
+
 function currentVars(files: DFile[]): Record<string, string> {
   const all = files.filter((f) => !f.b64).map((f) => f.content).join("\n");
   const out: Record<string, string> = {};
@@ -42,6 +55,13 @@ export function DraftBrandStyles({ draftId, files, onApplied }: { draftId: strin
   const [edits, setEdits] = useState<Record<string, string>>({});
   const values = useMemo(() => ({ ...vars, ...edits }), [vars, edits]);
   const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  const painted = useMemo(() => paintedColours(files), [files]);
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const swap = async (from: string, to: string) => {
+    setErr(""); setBusy(from);
+    try { const r = await api(`/api/v1/admin/drafts/${draftId}/element`, { method: "PUT", body: { op: "recolor", from, to } }); setPicks((p) => { const n = { ...p }; delete n[from]; return n; }); onApplied(r.files, r.textFields); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  };
 
   const fields = useMemo(() => {
     const names = new Set(KNOWN.map((k) => k.name));
@@ -61,6 +81,22 @@ export function DraftBrandStyles({ draftId, files, onApplied }: { draftId: strin
   return (<div className="card">
     <h2 style={{ marginTop: 0, display: "flex", alignItems: "center", gap: 8 }}><Palette size={16} /> Brand styles</h2>
     <p className="mut" style={{ fontSize: 13, marginTop: -4, lineHeight: 1.6 }}>Change the site&apos;s colours, font and roundness everywhere at once. Values already used by this design are shown; an empty field means the design keeps its own setting.</p>
+    {painted.length > 0 && <div style={{ marginBottom: 16 }}>
+      <h3 style={{ fontSize: 13, margin: "0 0 4px" }}>Colours this site uses</h3>
+      <p className="mut" style={{ fontSize: 12.5, margin: "0 0 10px" }}>Pick a new colour for any of them and press Apply: it changes everywhere that colour is used, on every page.</p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        {painted.map((c) => {
+          const pick = picks[c.hex];
+          return (<div key={c.hex} style={{ display: "grid", justifyItems: "center", gap: 4, padding: 6, border: "1px solid var(--line)", borderRadius: 10, minWidth: 74 }}>
+            <input type="color" aria-label={`New colour for ${c.hex}, used ${c.count} times`} value={pick ?? c.hex} onChange={(e) => setPicks((p) => ({ ...p, [c.hex]: e.target.value }))} style={{ width: 44, height: 34, padding: 2 }} />
+            <code style={{ fontSize: 11 }}>{pick ?? c.hex}</code>
+            {pick && pick !== c.hex ? <button type="button" className="btn sm dark" disabled={!!busy} onClick={() => void swap(c.hex, pick)}>{busy === c.hex ? "…" : "Apply"}</button>
+              : <span className="mut" style={{ fontSize: 11 }}>{c.count}×</span>}
+          </div>);
+        })}
+      </div>
+    </div>}
+    <h3 style={{ fontSize: 13, margin: "0 0 8px" }}>Named styles</h3>
     <div style={{ display: "grid", gap: 10 }}>
       {fields.map((f) => {
         const value = values[f.name] ?? "";

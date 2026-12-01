@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, CheckCircle2, MessageSquareWarning, ShieldCheck, UserPlus, ChevronDown, Check, FileText, Globe, LayoutDashboard, LogOut, Moon, Plus, Search, Sun, Users, UserCog, History, Tags, LayoutTemplate, Sparkles, FolderOpen, Lightbulb } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Bell, CheckCircle2, MessageSquareWarning, ShieldCheck, UserPlus, ChevronDown, Check, FileText, Globe, LayoutDashboard, LogOut, Moon, Plus, Search, Sun, Users, UserCog, History, Tags, LayoutTemplate, Sparkles, FolderOpen } from "lucide-react";
 import { api } from "./ui";
 import { useSite } from "./site";
 import { CommandPalette } from "./CommandPalette";
@@ -25,11 +25,16 @@ const PAGE_NAMES: [string, string][] = [["/content", "Content"], ["/pages", "Web
   ["/activity", "Activity log"], ["/categories", "Categories"], ["/account", "My account"]];
 const pageName = (p: string) => p === "/" ? "Dashboard" : (PAGE_NAMES.find(([k]) => p.startsWith(k))?.[1] ?? "Dashboard");
 
+type SiteRow = { id: string; name: string; domain?: string | null; active?: boolean };
+/* The light or dark choice lives in localStorage; reading it through a store (not setState in an effect) keeps the first render and the saved choice in step. */
+const onTheme = (cb: () => void) => { window.addEventListener("cms-theme", cb); window.addEventListener("storage", cb); return () => { window.removeEventListener("cms-theme", cb); window.removeEventListener("storage", cb); }; };
+const themeNow = () => { try { return localStorage.getItem("cms.theme") === "dark"; } catch { return false; } };
+
 export function Nav({ user }: { user: User }) {
   const path = usePathname(); const router = useRouter(); const isSuper = user.role === "SUPER_ADMIN";
-  const [site, setSite] = useSite(); const [sites, setSites] = useState<any[]>([]);
+  const [site, setSite] = useSite(); const [sites, setSites] = useState<SiteRow[]>([]);
   const [swOpen, setSwOpen] = useState(false); const [menu, setMenu] = useState(false); const [cp, setCp] = useState(false); const [q, setQ] = useState("");
-  const [dark, setDark] = useState(false);
+  const dark = useSyncExternalStore(onTheme, themeNow, () => false);
   const swRef = useRef<HTMLDivElement>(null); const menuRef = useRef<HTMLDivElement>(null);
   // Notifications: what needs this person's attention. Checked on load, every minute and when the tab comes back.
   type Note = { id: string; key: string; kind: string; title: string; text: string; href: string; at: string; action: boolean; seen: boolean };
@@ -55,7 +60,7 @@ export function Nav({ user }: { user: User }) {
   useEffect(() => { api("/api/v1/admin/websites").then(setSites).catch(() => {}); }, []);
   // A remembered website that was removed (or that this person lost access to) falls back to "All websites".
   useEffect(() => { if (site && sites.length && !sites.some((s) => s.id === site)) setSite(""); }, [site, sites]); // eslint-disable-line
-  useEffect(() => { try { const d = localStorage.getItem("cms.theme") === "dark"; setDark(d); document.documentElement.dataset.theme = d ? "dark" : "light"; } catch { /* ignore */ } }, []);
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const items = [
     { href: "/", label: "Dashboard", icon: <LayoutDashboard size={16} />, key: "1" },
     { href: "/content", label: "Content", icon: <FileText size={16} />, key: "2" },
@@ -72,7 +77,7 @@ export function Nav({ user }: { user: User }) {
   }, [isSuper]); // eslint-disable-line
   const cur = sites.find((s) => s.id === site);
   const shown = sites.filter((s) => !q || s.name.toLowerCase().includes(q.toLowerCase()) || (s.domain || "").toLowerCase().includes(q.toLowerCase()));
-  const toggleTheme = () => { const d = !dark; setDark(d); document.documentElement.dataset.theme = d ? "dark" : "light"; try { localStorage.setItem("cms.theme", d ? "dark" : "light"); } catch { /* ignore */ } };
+  const toggleTheme = () => { try { localStorage.setItem("cms.theme", dark ? "light" : "dark"); } catch { /* ignore */ } window.dispatchEvent(new Event("cms-theme")); };
   const railExtra = [
     { href: "/activity", label: "Activity log", icon: <History size={19} /> },
     { href: "/categories", label: "Categories", icon: <Tags size={19} /> },
@@ -86,11 +91,11 @@ export function Nav({ user }: { user: User }) {
       </svg>
       <Link href="/" className="rail-logo" aria-label="Elanster CMS home"><LogoMark size={46} /></Link>
       <nav className="rail-nav">
-        {items.map((i) => <Link key={i.href} href={i.href} title={i.label} aria-label={i.label} aria-current={on(i.href) ? "page" : undefined} className={on(i.href) ? "on" : ""}>{React.cloneElement(i.icon as React.ReactElement<{ size?: number }>, { size: 19 })}</Link>)}
+        {items.map((i) => <Link key={i.href} href={i.href} aria-label={i.label} aria-current={on(i.href) ? "page" : undefined} className={on(i.href) ? "on" : ""}>{React.cloneElement(i.icon as React.ReactElement<{ size?: number }>, { size: 19 })}</Link>)}
         <span className="rail-sep" />
-        {railExtra.map((i) => <Link key={i.href} href={i.href} title={i.label} aria-label={i.label} className={path.startsWith(i.href) ? "on" : ""}>{i.icon}</Link>)}
+        {railExtra.map((i) => <Link key={i.href} href={i.href} aria-label={i.label} className={path.startsWith(i.href) ? "on" : ""}>{i.icon}</Link>)}
       </nav>
-      <Link href="/account" className={"rail-me" + (path.startsWith("/account") ? " on" : "")} title="My account" aria-label="My account"><UserCog size={19} /></Link>
+      <Link href="/account" className={"rail-me" + (path.startsWith("/account") ? " on" : "")} aria-label="My account"><UserCog size={19} /></Link>
     </aside>
     <header className="topbar">
       <div className="crumb" aria-label="You are here"><span className="mut">Elanster CMS</span><span className="mut">/</span><b>{pageName(path)}</b></div>
