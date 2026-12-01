@@ -35,7 +35,7 @@ async function getText(url: string): Promise<string> {
 }
 
 /** Reads the SKILL.md files behind one or more GitHub links (one per line). Never throws: what could not be read is said in notes. */
-export async function loadSkills(links: string, o: { maxLinks?: number; maxSkills?: number; maxTotal?: number } = {}): Promise<SkillLoad> {
+export async function loadSkills(links: string, o: { maxLinks?: number; maxSkills?: number; maxTotal?: number; maxEach?: number } = {}): Promise<SkillLoad> {
   const skills: Skill[] = []; const notes: string[] = []; let total = 0;
   const maxSkills = o.maxSkills ?? MAX_SKILLS, maxTotal = o.maxTotal ?? MAX_TOTAL;   // the design-kit picker reads more skills than the old "link a repo" box did
   for (const link of links.split(/[\s,]+/).map((l) => l.trim()).filter(Boolean).slice(0, o.maxLinks ?? 4)) {
@@ -61,7 +61,9 @@ export async function loadSkills(links: string, o: { maxLinks?: number; maxSkill
       }
       for (const path of files.slice(0, maxSkills - skills.length)) {
         const raw = await getText(`https://raw.githubusercontent.com/${g.owner}/${g.repo}/${g.ref}/${path.split("/").map(encodeURIComponent).join("/")}`);
-        const text = raw.replace(/\r\n?/g, "\n").slice(0, MAX_CHARS);
+        // `maxEach`: a fair share of the budget for each of many kits, so the last ones are shortened instead of left out
+        const each = Math.min(MAX_CHARS, o.maxEach ?? MAX_CHARS); const clean = raw.replace(/\r\n?/g, "\n");
+        const text = clean.slice(0, each); if (clean.length > each && o.maxEach) notes.push(`${nameOf(path, clean)}: shortened to its first ${each} characters so every chosen kit fits.`);
         if (total + text.length > maxTotal) { notes.push(`${path}: left out, the skills are already ${total} characters.`); break; }
         total += text.length; skills.push({ name: nameOf(path, text), path, source: `${g.owner}/${g.repo}`, text });
       }

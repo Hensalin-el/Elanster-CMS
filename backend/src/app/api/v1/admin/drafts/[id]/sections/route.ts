@@ -11,6 +11,7 @@ import { fillPhotos, sitePhotos } from "@/lib/sitephotos";
 import { fillContent, siteFacts } from "@/lib/sitecontent";
 type Brief = { brief?: { name?: string; phone?: string; email?: string; address?: string } };
 import { draftFields } from "@/lib/draftfields";
+import { apply as applyMotion } from "@/lib/motionedit";
 import { commitDraft } from "@/lib/drafthistory";
 import { loadDraft } from "@/lib/draftcache";
 
@@ -73,7 +74,13 @@ export const PUT = admin<Ctx>(async (req, c) => {
       html = r.html;
     }
   }
-  const nextFiles = [...files.map((f) => (f.path === d.file ? { ...f, content: html } : f)), ...extra.map((e) => ({ path: e.path, content: e.content }))];
+  let nextFiles: DraftFile[] = [...files.map((f) => (f.path === d.file ? { ...f, content: html } : f)), ...extra.map((e) => ({ path: e.path, content: e.content }))];
+  // A section from the library comes in animated, like the rest of a finished site: its items slide up one after another as it scrolls
+  // into view (the editor's own animation, so the Animation panel can change or remove it). Navbars and footers stay still.
+  if (d.kind === "section" && !SECTION_LIBRARY.find((t) => t.key === d.type)?.place?.match(/header|footer/)) {
+    const at = html.indexOf(snippet); const idx = at < 0 ? -1 : listSections(html).findIndex((s) => s.start === at);
+    if (idx >= 0) { const r = applyMotion(nextFiles, d.file, { section: idx }, "slide-up", { trigger: "scroll", distance: 28, stagger: 90, once: true }, { children: true }); if (r.ok) nextFiles = r.files; }
+  }
   await commitDraft(cur, nextFiles, `Added ${what.toLowerCase()}${where}`);
   return json({ ok: true, files: nextFiles, textFields: draftFields(nextFiles) });
 }, { superOnly: true });

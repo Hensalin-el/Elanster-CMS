@@ -6,6 +6,7 @@ import { commitDraft } from "@/lib/drafthistory";
 import { EFFECT_IDS, ENGINES, apply, catalogue, list, needsGsapDownload, readPresets, remove } from "@/lib/motionedit";
 import { pickLibs, vendorLibs } from "@/lib/techcatalog";
 import { loadDraft } from "@/lib/draftcache";
+import { animateSite } from "@/lib/motionedit";
 
 export const maxDuration = 60;
 type Ctx = { params: Promise<{ id: string }> };
@@ -31,13 +32,21 @@ const body = z.discriminatedUnion("op", [
   z.object({ op: z.literal("apply"), page, target, effect: z.enum(EFFECT_IDS), options: options.optional() }),
   z.object({ op: z.literal("apply-to-section-children"), page, target, effect: z.enum(EFFECT_IDS), options: options.optional() }),
   z.object({ op: z.literal("remove"), page, target }),
+  z.object({ op: z.literal("animate-site"), effect: z.enum(["slide-up", "fade", "zoom-in", "blur-in", "slide-left", "slide-right"]).default("slide-up") }),
 ]);
+
 
 /** Adds or removes one animation. Each change is one step in the draft's History, so Undo takes it back. */
 export const POST = admin<Ctx>(async (req, c) => {
   const cur = await find((await c.params).id); if (!cur) return fail("Not found", 404);
   const d = body.parse(await req.json());
   let files = cur.files as DraftFile[]; let note = "";
+  if (d.op === "animate-site") {
+    const r = animateSite(files, d.effect);
+    if (!r.count) return fail("Every section already has an animation.", 422);
+    await commitDraft(cur, r.files, `Animated the whole site (${r.count} sections)`);
+    return json({ ok: true, files: r.files, textFields: draftFields(r.files), applied: list(r.files), count: r.count });
+  }
   if (d.op === "remove") {
     const r = remove(files, d.page, d.target); if (!r.ok) return fail(r.error, 422);
     await commitDraft(cur, r.files, r.label);

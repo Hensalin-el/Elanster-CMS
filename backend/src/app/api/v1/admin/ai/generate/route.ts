@@ -5,7 +5,9 @@ import { briefSchema, buildDesign } from "@/lib/aibrief";
 import { checkFiles, generateSite, hasAiKey } from "@/lib/aisite";
 import { buildMasterPrompt, MASTER_SYSTEM } from "@/lib/masterprompt";
 import { completeSite } from "@/lib/sitecomplete";
-import { kitLinks, kitSkills, MAX_KIT_CHARS } from "@/lib/designkits";
+import { defaultKitIds, kitSkills } from "@/lib/designkits";
+import { readKits } from "@/lib/kituse";
+import { BRIEF_KIT, buildKit, pickKit, shipKit, siteMotionNote } from "@/lib/motionkit";
 import { loadSkills, skillsRubric } from "@/lib/skillsource";
 import { repairSections } from "@/lib/sectionfix";
 import { bindContacts } from "@/lib/contactbind";
@@ -14,7 +16,7 @@ import { photoQueries } from "@/lib/prompts";
 
 export const maxDuration = 300;
 // `kits` are ids from designkits.ts (pinned GitHub design skills); `skills` are extra GitHub links the person typed. Both are read as design guidance only.
-const body = z.object({ brief: briefSchema, kits: z.array(z.string().max(40)).max(12).default([]), skills: z.string().trim().max(1500).default(""), previous: z.object({ files: z.array(z.object({ path: z.string().max(100), content: z.string().max(4_000_000), b64: z.boolean().optional() })).max(80), feedback: z.string().trim().min(3).max(1500) }).optional() });
+const body = z.object({ brief: briefSchema, kits: z.array(z.string().max(40)).max(16).default([]), skills: z.string().trim().max(1500).default(""), previous: z.object({ files: z.array(z.object({ path: z.string().max(100), content: z.string().max(4_000_000), b64: z.boolean().optional() })).max(80), feedback: z.string().trim().min(3).max(1500) }).optional() });
 
 /** Builds the website with AI (or changes the last result when `previous` is given). Nothing is saved yet: the person looks at it first. */
 export const POST = admin(async (req, _c, user) => {
@@ -30,12 +32,22 @@ export const POST = admin(async (req, _c, user) => {
     // Design kits (GitHub design skills) go into the system prompt of a NEW site only: a change request keeps the cost and the look of the first build.
     let system = MASTER_SYSTEM; const kitNotes: string[] = [];
     if (!previous) {
-      const links = [...kitLinks(d.kits), ...d.skills.split(/[\s,]+/).filter(Boolean)].join("\n");
-      const read = links ? await loadSkills(links, { maxLinks: 8, maxSkills: 8, maxTotal: MAX_KIT_CHARS }) : { skills: [], notes: [] as string[] };
-      const all = [...kitSkills(d.kits), ...read.skills];   // the built-in standards first, then what was read from GitHub
+      // every chosen kit is read, each with a fair share of the budget (kituse.ts readKits); the person's own extra links are read after them
+      const kitRead = await readKits(d.kits);
+      const extra = d.skills.split(/[\s,]+/).filter(Boolean).join("\n");
+      const read = extra ? await loadSkills(extra, { maxLinks: 4, maxSkills: 4, maxTotal: 30_000 }).catch(() => ({ skills: [], notes: [] as string[] })) : { skills: [], notes: [] as string[] };
+      const all = [...kitSkills(d.kits), ...kitRead.skills, ...read.skills];   // the built-in standards first, then what was read from GitHub
       if (all.length) { system = `${MASTER_SYSTEM}\n\n${skillsRubric(all)}`; kitNotes.push(`Design kits used: ${all.map((k) => k.name).join(", ")}.`); }
-      kitNotes.push(...read.notes.filter((n) => !/^Skills read for the final review/.test(n)));
+      kitNotes.push(...kitRead.notes, ...read.notes.filter((n) => !/^Skills read for the final review/.test(n)));
+    } else {
+      // a change keeps the look of the first build: the built-in standards (no GitHub read, so it stays quick) and the site's own motion
+      const std = kitSkills(d.kits.length ? d.kits : defaultKitIds());
+      if (std.length) system = `${MASTER_SYSTEM}\n\n${skillsRubric(std)}`;
     }
+    // the motion kit: a new site is given a broad set of ready animations to use (what it does not use is removed afterwards); a change is told
+    // which animations the site already has, so it keeps and extends them
+    const briefKit = previous ? null : buildKit(pickKit(BRIEF_KIT));
+    const motionText = previous ? siteMotionNote(previous.files) : `${briefKit!.doc}\nMake the site feel alive with these attributes: an entrance on every section's content, items in turn in every list and grid, a reacting header, and one or two stronger moments (a word reveal on the main heading, a wipe on the main picture, a count-up only on real numbers). Respect reduced motion; the kit already does.`;
     // a new site gets free online photos that fit the kind of business (CC0, filtered like every build); software and shops get none (product screens instead)
     const photos: { path: string; content: string; b64: true }[] = []; const credits: string[] = [];
     if (!previous) for (const q of photoQueries(d.brief.kind)) {
@@ -43,7 +55,7 @@ export const POST = admin(async (req, _c, user) => {
       try { for (const p of await findStockPhotos(q, 3, d.brief.kind)) { if (photos.length >= 6 || photos.some((x) => x.content === p.content)) continue; const ext = p.path.split(".").pop() ?? "jpg"; photos.push({ path: `images/online-${photos.length + 1}.${ext}`, content: p.content, b64: true }); credits.push(p.credit); } } catch { /* a failed search leaves the site without that photo */ }
     }
     const assetNotes = photos.map((p, i) => `- ${p.path}: a free online photo that fits this kind of business (${credits[i]?.split(" by ")[0]?.slice(0, 80) ?? "photo"})`);
-    const files = [...await generateSite(buildMasterPrompt({ brief: d.brief, design: buildDesign(d.brief), assetNotes, hasStockPhotos: photos.length > 0 }), previous, system),
+    const files = [...await generateSite(buildMasterPrompt({ brief: d.brief, design: buildDesign(d.brief), assetNotes, hasStockPhotos: photos.length > 0 }) + (motionText ? "\n\n" + motionText : ""), previous, system),
       ...(previous ? [] : photos), ...(credits.length ? [{ path: "images/CREDITS.txt", content: Buffer.from(`Free online photos used on this site (CC0 / public domain):\n${credits.join("\n")}\n`).toString("base64"), b64: true as const }] : [])];
     if (photos.length) kitNotes.push(`${photos.length} free online photos were added (not AI pictures); replace them with your own when you have them.`);
     if (previous) return json({ files });   // a change request keeps exactly what the AI returned
@@ -51,7 +63,10 @@ export const POST = admin(async (req, _c, user) => {
     const bound = bindContacts(done.files, d.brief);   // the client's own phone, email, map and social links are set by code: the AI is never trusted with them
     const fixed = repairSections(bound.files);   // what code can fix with certainty (nav name, skip link, FAQ links) is fixed here, with no AI
     const codeNote = fixed.fixed.length ? [`Fixed by code, no AI: ${fixed.fixed.length} small repairs (nav names, skip links, FAQ links).`] : [];
-    return json({ files: fixed.files, notes: [...kitNotes, ...done.notes, ...bound.notes, ...codeNote] });
+    // the motion kit goes in last, linked on every page; only the modules the pages really use are shipped
+    const shipped = shipKit(fixed.files, pickKit(BRIEF_KIT));
+    const motionNote = shipped.used.length ? [`Motion kit added: ${shipped.used.join(", ")}.`] : ["The AI used none of the motion kit's animations; add them in the editor (Animation, then Animate all)."];
+    return json({ files: shipped.files, notes: [...kitNotes, ...done.notes, ...bound.notes, ...codeNote, ...motionNote] });
   }
   catch (e) { return fail((e as Error).message, 502); }
 }, { superOnly: true });

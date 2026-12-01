@@ -21,6 +21,14 @@ Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). 
   Anything that reads a draft row must use `loadDraft()` (or `hydrateFiles()` in scripts), never `db.select().from(siteDrafts)` alone.
   Timing: `npx tsx --env-file=.env.local scripts/bench-save.ts <draftId>` (works on a temporary copy, checks undo/redo too).
 - Check tool: `npx tsx --env-file=.env.local scripts/check-draft.ts <draftId> <folder>` (site check + real-browser check).
+- Editor works like Wix Harmony: top bar follows the selection, floating bar on the page, floating Settings / Site Pages / Design /
+  History panels, Ask AI panel (closable), Preview (desktop/tablet/phone), press-and-drag to adjust a picture, Publish window.
+- Section library: 400 designs; `npx tsx scripts/check-sections.ts` checks every one at 375/768/1280 px (all pass).
+- Motion: library and AI-generated sections come in animated; Animation panel "Animate all"; whole-site AI changes keep the kit files.
+- Kits in every AI path: all 15 build kits can be chosen (each gets a fair share of 120,000 characters, kituse.ts readKits); the
+  text-brief build ships the motion kit (motionkit.ts shipKit, BRIEF_KIT); the Claude build, Ask AI, Generate with AI and whole-site
+  changes get the kits or the built-in standards plus the site's own motion (siteMotionNote). Redesign page has a kit picker.
+- Media: Instagram Reels, TikTok, YouTube Shorts (portrait); social links add TikTok, Pinterest, Threads; library forms get the site email.
 - Test drafts: "Website 1: Northline Physio (from a text brief)" 5ebffa47f45a3a844cbc10de and
   "Website 2: Trattoria Lucia (from a reference)" 4420bf5db7a512909552b7fe: both pass all 49 checks.
 
@@ -32,12 +40,15 @@ Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). 
 3. Online photos show places and food, rarely people; there is no people-photo search yet.
 4. Clients must still give menu prices, team names, social links: sites ask for them in "missing" questions instead of inventing them.
    There is no screen yet where the client answers those questions and the site is updated.
-5. Two old failing tests in the motion kit ("kit modules the pages do not use are not shipped", "wow kit in a real browser").
-6. The build's refine step and fix pass were only tested with my answers; the AI-generated quality depends on the real model.
-7. `render_screenshot` uses the browser without Google Fonts, so screenshots show fallback fonts (not a site problem).
+5. Forms still use mailto: (opens the visitor's mail app). A real form inbox needs a submit endpoint, a `form_submissions` table
+   in the shared database and an inbox page: waiting for the owner's OK on the database change.
+6. No icon library or icon picker; no video sections (background-video hero, video gallery).
+7. Kits in every path are wired but not yet run with a real AI key (cost and quality of a 15-kit build not measured).
+8. The build's refine step and fix pass were only tested with my answers; the AI-generated quality depends on the real model.
+9. `render_screenshot` uses the browser without Google Fonts, so screenshots show fallback fonts (not a site problem).
 
 ## Watch out
 - Shell edits to files that contain `\b`, `\d` or `\n` inside strings have broken files before (backslashes lost). Use the editor
   tools or a script file, then run `npx tsc --noEmit` and `npm test` in `backend`.
 - `renderCheck` writes screenshots into `reports/render/`; restore them with `git checkout -- reports/render/` before committing.
-- Tests: `cd backend && npm test` (308 pass, the 2 old motion-kit tests fail). Type-check: `npx tsc --noEmit` in backend and frontend.
+- Tests: `cd backend && npm test` (312 pass, none fail). Type-check: `npx tsc --noEmit` in backend and frontend.

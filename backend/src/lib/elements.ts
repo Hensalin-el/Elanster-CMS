@@ -76,13 +76,18 @@ const NETWORKS: { key: string; label: string; placeholder: string; icon: string 
   { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/yourpage", icon: svg(`<path d="M14 8h2.5V4.5H14A3.5 3.5 0 0 0 10.5 8v2H8v3.5h2.5V20H14v-6.5h2.5L17 10h-3V8.5c0-.3.2-.5.5-.5z"/>`) },
   { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/yourname", icon: svg(`<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.8" cy="7.2" r=".6" fill="currentColor"/>`) },
   { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@yourchannel", icon: svg(`<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10.5 9.6v4.8l4-2.4z" fill="currentColor"/>`) },
-  { key: "x", label: "X", placeholder: "https://x.com/yourname", icon: svg(`<path d="M5 5l14 14M19 5L5 19"/>`) },
+  { key: "x", label: "X", placeholder: "https://x.com/yourname", icon: svg(`<path d="M5 4.5h4.2l9.8 15H14.8z"/><path d="M18.6 4.5l-5.8 6.6M11.2 12.9l-5.8 6.6"/>`) },
+  { key: "tiktok", label: "TikTok", placeholder: "https://tiktok.com/@yourname", icon: svg(`<path d="M13.5 4v10.5a3.3 3.3 0 1 1-3.3-3.3"/><path d="M13.5 4c.3 2.4 1.9 4 4.5 4.2"/>`) },
+  { key: "pinterest", label: "Pinterest", placeholder: "https://pinterest.com/yourname", icon: svg(`<circle cx="12" cy="12" r="8.5"/><path d="M11 9.5c2.6-1.2 5 .3 4.4 2.9-.4 1.8-2.4 2.6-3.6 1.6M11.6 11l-1.9 8"/>`) },
+  { key: "threads", label: "Threads", placeholder: "https://threads.net/@yourname", icon: svg(`<path d="M16.5 8.5C15.6 6 13.9 5 12 5c-3.6 0-6 2.8-6 7s2.4 7 6 7c2.7 0 5-1.6 5-4.2 0-2.3-2-3.6-4.4-3.6-1.9 0-3.1 1-3.1 2.2s1 2 2.4 2c2.3 0 3.4-2 3.1-5"/>`) },
   { key: "linkedin", label: "LinkedIn", placeholder: "https://linkedin.com/company/yours", icon: svg(`<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 11v5M8.5 8.2v.1M12 16v-5M12 13c0-1.4 1-2.2 2.2-2.2s1.8.8 1.8 2.2v3"/>`) },
-  { key: "whatsapp", label: "WhatsApp", placeholder: "https://wa.me/911234567890", icon: svg(`<path d="M5 19l1.2-3.6A7.5 7.5 0 1 1 9 18.2z"/><path d="M9.5 9.5c.3 2 2 3.8 4.2 4.6l1.3-1.3-1.8-1-.8.7c-.8-.4-1.5-1.1-1.8-1.9l.7-.8-1-1.8z"/>`) },
+  { key: "whatsapp", label: "WhatsApp", placeholder: "+44 7700 900123 or https://wa.me/…", icon: svg(`<path d="M5 19l1.2-3.6A7.5 7.5 0 1 1 9 18.2z"/><path d="M9.5 9.5c.3 2 2 3.8 4.2 4.6l1.3-1.3-1.8-1-.8.7c-.8-.4-1.5-1.1-1.8-1.9l.7-.8-1-1.8z"/>`) },
   { key: "email", label: "Email", placeholder: "hello@yourchurch.org", icon: svg(`<rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M4.5 8l7.5 5.5L19.5 8"/>`) },
 ];
 const social = (mode: "round" | "plain" | "pills") => (p: Record<string, string>): Rendered => {
-  const items = NETWORKS.map((n) => { const raw = (p[n.key] ?? "").trim(); if (!raw) return null; const url = n.key === "email" && !/^mailto:/i.test(raw) ? safeUrl(`mailto:${raw}`) : safeUrl(raw); return url === "#" ? null : { n, url }; }).filter(Boolean) as { n: (typeof NETWORKS)[number]; url: string }[];
+  const items = NETWORKS.map((n) => { const raw = (p[n.key] ?? "").trim(); if (!raw) return null; const url = n.key === "email" && !/^mailto:/i.test(raw) ? safeUrl(`mailto:${raw}`)
+    : n.key === "whatsapp" && /^\+?[\d\s().-]{7,20}$/.test(raw) ? safeUrl(`https://wa.me/${raw.replace(/\D/g, "")}`)   // a phone number becomes a WhatsApp chat link
+    : safeUrl(raw); return url === "#" ? null : { n, url }; }).filter(Boolean) as { n: (typeof NETWORKS)[number]; url: string }[];
   if (!items.length) return { error: "Add at least one valid link, for example your Facebook or YouTube address." };
   const a = (n: (typeof NETWORKS)[number], url: string, style: string, label: boolean) => `<a href="${esc(url)}"${ext(url)} aria-label="${n.label}" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:${text};${style}">${n.icon}${label ? `<span style="font-weight:600;font-size:15px">${n.label}</span>` : ""}</a>`;
   const row = (inner: string) => `<div style="display:flex;gap:${mode === "plain" ? 22 : 12}px;flex-wrap:wrap;justify-content:${align(p) === "left" ? "flex-start" : align(p) === "right" ? "flex-end" : "center"}">${inner}</div>`;
@@ -121,22 +126,34 @@ const EMBED: Record<string, { name: string; example: string; to: (u: URL) => str
     return `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://soundcloud.com${u.pathname}`)}&color=%232563eb&auto_play=false`; } },
   applemusic: { name: "Apple Music", example: "https://music.apple.com/…", h: 0, to: (u) => (host(u, "music.apple.com") && u.pathname.length > 6 ? `https://embed.music.apple.com${u.pathname}${u.search}` : null) },
   podcasts: { name: "Apple Podcasts", example: "https://podcasts.apple.com/…", h: 0, to: (u) => (host(u, "podcasts.apple.com") && u.pathname.length > 6 ? `https://embed.podcasts.apple.com${u.pathname}${u.search}` : null) },
+  // Reels and short videos are tall (9:16), so they get a portrait frame
+  instagram: { name: "Instagram Reel", example: "https://www.instagram.com/reel/…", h: 170, to: (u) => {
+    if (!host(u, "instagram.com")) return null; const m = u.pathname.match(/^\/(reel|reels|p|tv)\/([\w-]{5,40})/);
+    return m ? `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/embed` : null; } },
+  tiktok: { name: "TikTok", example: "https://www.tiktok.com/@name/video/…", h: 177.78, to: (u) => {
+    if (!host(u, "tiktok.com")) return null; const id = u.pathname.match(/\/video\/(\d{8,25})/)?.[1] ?? u.pathname.match(/^\/embed\/(?:v2\/)?(\d{8,25})/)?.[1];
+    return id ? `https://www.tiktok.com/embed/v2/${id}` : null; } },
 };
+const PORTRAIT = new Set(["instagram", "tiktok"]);
 const AUDIO_H: Record<string, number> = { spotify: 352, soundcloud: 166, applemusic: 450, podcasts: 450 };
-const embed = (kind: string, narrow: boolean) => (p: Record<string, string>): Rendered => {
+const embed = (kind: string, narrow: boolean, portrait = false) => (p: Record<string, string>): Rendered => {
   const e = EMBED[kind]; const u = parse(p.url ?? ""); const src = u ? e.to(u) : null;
   if (!src) return { error: `Paste a ${e.name} address, for example ${e.example}` };
-  const title = `${e.name} player`; const width = narrow ? "max-width:720px;margin:0 auto" : "";
+  const title = `${e.name} player`; const tall = portrait || PORTRAIT.has(kind);
+  const width = tall ? "max-width:360px;margin:0 auto" : narrow ? "max-width:720px;margin:0 auto" : "";
   const frame = e.h
-    ? `<div style="${width}"><div style="position:relative;padding-top:${e.h}%;border-radius:16px;overflow:hidden;background:${surface}"><iframe src="${esc(src)}" title="${title}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div></div>`
+    ? `<div style="${width}"><div style="position:relative;padding-top:${tall ? Math.max(e.h, 177.78) : e.h}%;border-radius:16px;overflow:hidden;background:${surface}"><iframe src="${esc(src)}" title="${title}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div></div>`
     : `<div style="${width || "max-width:720px;margin:0 auto"}"><iframe src="${esc(src)}" title="${title}" loading="lazy" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:${AUDIO_H[kind]}px;border:0;border-radius:14px"></iframe></div>`;
   return { html: wrap(frame, p, "24px"), files: [] };
 };
 const embedType = (kind: string, hint: string): ElementType => ({
   key: kind, label: EMBED[kind].name, category: "Media", hint,
   fields: [{ key: "url", label: `${EMBED[kind].name} address`, type: "url", placeholder: EMBED[kind].example }],
-  variants: EMBED[kind].h
-    ? [{ id: "m1", name: "Full width", description: "Spans the page, rounded corners.", render: embed(kind, false) }, { id: "m2", name: "Narrow, centred", description: "A calmer, narrower player.", render: embed(kind, true) }]
+  variants: PORTRAIT.has(kind)
+    ? [{ id: "m1", name: "Portrait player", description: "A tall 9:16 player in the middle, like on a phone.", render: embed(kind, true) }]
+    : EMBED[kind].h
+    ? [{ id: "m1", name: "Full width", description: "Spans the page, rounded corners.", render: embed(kind, false) }, { id: "m2", name: "Narrow, centred", description: "A calmer, narrower player.", render: embed(kind, true) },
+      ...(kind === "youtube" ? [{ id: "m3", name: "Portrait (Shorts)", description: "A tall 9:16 player for YouTube Shorts.", render: embed(kind, true, true) }] : [])]
     : [{ id: "m1", name: "Player", description: `The ${EMBED[kind].name} player, centred.`, render: embed(kind, true) }],
 });
 
@@ -166,6 +183,7 @@ export const ELEMENT_LIBRARY: ElementType[] = [
   embedType("youtube", "Paste the video's address from the browser."), embedType("vimeo", "Paste the video's address."),
   embedType("spotify", "Paste a track, album, playlist or podcast link."), embedType("soundcloud", "Paste a track link."),
   embedType("applemusic", "Paste an album or playlist link."), embedType("podcasts", "Paste a show or episode link."),
+  embedType("instagram", "Paste the address of a Reel or post (the account must be public)."), embedType("tiktok", "Paste the address of a TikTok video."),
   SOCIAL, DIVIDER, SPACER,
 ];
 

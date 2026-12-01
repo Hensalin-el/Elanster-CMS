@@ -37,6 +37,7 @@ import { enforceBrand } from "./brand";
 import { bindContacts } from "./contactbind";
 import { safeDataUris } from "./htmlfix";
 import { forKind } from "./universal";
+import { kitRubric } from "./kituse";
 import { ACCESSIBILITY, ANTI_SLOP, COLOUR, CRAFT, LAYOUT, MOTION, RESPONSIVE, TYPOGRAPHY } from "./skills";
 
 /* "Build like Claude": one long agent builds the whole website from ONE big prompt (claudeprompt.ts), the way Claude works when a person pastes a good brief: it opens
@@ -47,6 +48,8 @@ import { ACCESSIBILITY, ANTI_SLOP, COLOUR, CRAFT, LAYOUT, MOTION, RESPONSIVE, TY
 export type ClaudeBuildOptions = { existing?: string; clientSite?: string; logo?: { name: string; type: string; b64: string }; images?: { name: string; type: string; b64: string }[]; screens?: AIImage[]; prompt?: string; onStep?: (s: string) => void; onFiles?: (files: DraftFile[]) => void;
   /** GitHub links to design skills (SKILL.md) the site is reviewed against at the end */
   skills?: string;
+  /** design kit ids (designkits.ts); none = the defaults. Their rules go into the agent's instructions, like every other build path. */
+  kits?: string[];
   /** the client's own words (they outrank every setting); `extraPrompt` is added under a prompt the person edited (for example the field research done at build time); `signal` stops the build */
   wants?: string; extraPrompt?: string; signal?: AbortSignal };
 /** One line of the agent's CLIENT REQUESTS list: the request and whether it says the site meets it. */
@@ -192,6 +195,8 @@ export async function claudeBuild(ref: Ref, brief: Brief, o: ClaudeBuildOptions 
   const skillLinks = withDefaultSkills(o.skills);
   const skillSet = skillLinks ? await loadSkills(skillLinks) : { skills: [], notes: [] as string[] };
   notes.push(...skillSet.notes);
+  // the design kits, as in every other build: the chosen ones, or the defaults (designkits.ts); their rules go into the agent's instructions
+  const kits = await kitRubric(o.kits && o.kits.length ? o.kits : undefined); if (kits.note) notes.push(kits.note);
   step("Reading the reference section by section…");
   let refBp: Blueprint | null = null;
   if (refBase) { const got = await cam.blueprint(refBase.toString(), "reference"); if (got?.bp.sections.length) refBp = got.bp; else notes.push("The reference's sections could not be read in the browser, so the agent worked from screenshots only."); }
@@ -340,7 +345,7 @@ export async function claudeBuild(ref: Ref, brief: Brief, o: ClaudeBuildOptions 
 
   const system = `You are a senior web designer and front-end developer building a client's website with tools, the way a careful person works at a computer: study first, then build, then look at the result and fix it, again and again. You see through look_at_reference and look_at_site; you never claim to have seen what a tool did not show you.
 
-${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACCESSIBILITY].join("\n\n"), brief.kind)}`;
+${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACCESSIBILITY].join("\n\n"), brief.kind)}${kits.text ? `\n\n${kits.text}` : ""}`;
   // the step and time budget grows with the pages: the home page plus a share for each further page (CLAUDE_MODE_STEPS and _MINUTES are the base)
   const budget = budgetFor(plan.pages.length, { steps: Number(process.env.CLAUDE_MODE_STEPS) || 60, minutes: Number(process.env.CLAUDE_MODE_MINUTES) || 40 });
   const maxSteps = budget.steps; const minutes = budget.minutes;

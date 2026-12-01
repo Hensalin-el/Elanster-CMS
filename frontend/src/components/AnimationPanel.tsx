@@ -58,6 +58,10 @@ export function AnimationPanel({ draftId, files, page, sel, onApplied, onPreview
 
   return (<div className="card">
     <h2 style={{ marginTop: 0, display: "flex", alignItems: "center", gap: 6 }}><Sparkles size={16} aria-hidden /> Animation</h2>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: 10, margin: "0 0 12px", borderRadius: 12, background: "var(--peach)" }}>
+      <span style={{ flex: "1 1 160px", fontSize: 13 }}><b>Animate the whole site</b><br /><span className="mut">Every section on every page that does not move yet slides in as it scrolls into view.</span></span>
+      <button type="button" className="btn sm orange" disabled={busy} onClick={() => post({ op: "animate-site", effect: "slide-up" }, "The whole site is animated. Undo in History takes it back.")}><Sparkles size={13} aria-hidden /> Animate all</button>
+    </div>
     {!sel ? <p className="mut" style={{ fontSize: 13 }}>Click an element or a section in the preview to animate it.</p> : opts && eff && <>
       <fieldset style={{ border: 0, padding: 0, margin: "0 0 10px" }}><legend className="mut" style={{ fontSize: 13, marginBottom: 4 }}>Animate</legend>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

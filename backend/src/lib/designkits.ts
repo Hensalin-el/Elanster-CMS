@@ -91,8 +91,14 @@ export const KITS: DesignKit[] = [
     link: blob("nextlevelbuilder/ui-ux-pro-max-skill", "8dcc92c1970fa40d204dcdcce42bda9862371501", ".claude/skills/ui-ux-pro-max/SKILL.md") },
 ];
 
-/** How many kits one build may read, and the most text they may add (about 15,000 tokens). */
-export const MAX_KITS = 6, MAX_KIT_CHARS = 60_000;
+/** How many kits one build may read (every build kit), and the most text they may add together (about 30,000 tokens); each chosen kit gets a fair share. */
+export const MAX_KITS = KITS.filter((k) => k.stage !== "research").length, MAX_KIT_CHARS = 120_000;
+
+/** The built-in standards (no GitHub read), for the quick one-section AI changes (Ask AI, Generate with AI), so they follow the same rules as a build. */
+export const builtInStandards = (): string => {
+  const t = KITS.filter((k) => k.text && k.stage !== "research").map((k) => k.text).join("\n\n");
+  return t ? `\n\nTHE STUDIO'S DESIGN STANDARDS (follow them in what you write):\n${t}` : "";
+};
 
 /** The kits the picker offers (the build stage). */
 export const BUILD_KITS = KITS.filter((k) => k.stage !== "research");

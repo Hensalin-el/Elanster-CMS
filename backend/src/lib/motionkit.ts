@@ -205,7 +205,7 @@ export const KIT: KitModule[] = [
 @media (prefers-reduced-motion:reduce){[data-magnetic]{translate:none!important;transition:none}}` },
   { id: "maskreveal", use: "pictures and boxes uncovered by a clip-path wipe (from the left, right, bottom, top or a growing circle) as they scroll in",
     doc: `data-mask="left|right|up|down|circle" on an image, a figure or a box: it is uncovered once when scrolled into view (left: the edge moves to the right; up: it moves upward from the bottom; circle: grows from the centre); direct <img>, <picture> and <video> children also settle from a slight zoom. Optional data-delay="150" (ms). Visible without JavaScript, for reduced motion and when printed. Vary the directions; do not combine with data-reveal on the same element.`,
-    js: String.raw`function maskreveal(){var els=[].slice.call(d.querySelectorAll('[data-mask]'));if(!els.length)return;function show(t){var dl=t.getAttribute('data-delay');if(dl)t.style.transitionDelay=dl+'ms';t.classList.add('is-wiped');}var o=io(function(es){es.forEach(function(e){if(e.isIntersecting){show(e.target);o.unobserve(e.target);}});},{threshold:.2});els.forEach(function(e){if(!o||rm||!/^(left|right|up|down|circle)$/.test(e.getAttribute('data-mask')))e.classList.add('is-wiped');else o.observe(e);});}`,
+    js: String.raw`function maskreveal(){var els=[].slice.call(d.querySelectorAll('[data-mask]'));if(!els.length)return;function show(t){var dl=t.getAttribute('data-delay');if(dl)t.style.transitionDelay=dl+'ms';t.classList.add('is-wiped');}var wait=els.filter(function(e){if(rm||!/^(left|right|up|down|circle)$/.test(e.getAttribute('data-mask'))){e.classList.add('is-wiped');return false;}return true;});if(!wait.length)return;var tk=0;function check(){wait=wait.filter(function(t){var r=t.getBoundingClientRect();if(r.top<innerHeight*.88&&r.bottom>0){show(t);return false;}return true;});if(!wait.length){removeEventListener('scroll',on);removeEventListener('resize',on);}}function on(){if(!tk)tk=requestAnimationFrame(function(){tk=0;check();});}addEventListener('scroll',on,{passive:true});addEventListener('resize',on);check();}`,
     css: String.raw`.js [data-mask]{transition:clip-path 1s cubic-bezier(.77,0,.18,1)}
 .js [data-mask=left]:not(.is-wiped){clip-path:inset(-60px 100% -60px -60px)}
 .js [data-mask=right]:not(.is-wiped){clip-path:inset(-60px -60px -60px 100%)}
@@ -279,6 +279,40 @@ export function buildKit(mods: KitModule[]): { files: DraftFile[]; head: string;
   const css = [UI_CSS, ...mods.map((m) => m.css)].filter(Boolean).join("\n") + "\n";
   const doc = `MOTION KIT ALREADY LOADED (js/kit.js and css/kit.css; do not write these effects again in your own script). css/kit.css loads BEFORE css/style.css, so your own rules win. The kit's CSS reads these custom properties: define ALL of them in :root of css/style.css: --bg (the surface of windows and panels, usually white), --bg-alt (a quiet panel tint), --ink (text), --muted (secondary text), --line (hairlines), --accent, --on-accent (text on the accent), --radius, and --mono (a monospace font stack, used by .ui-mono). Drive the modules with data attributes in plain HTML:\n${mods.map((m) => `- ${m.id}: ${m.doc}`).join("\n")}\nProduct mockups are built from page elements, not pictures: .ui-window (with .ui-window-bar), .ui-app with .ui-sidebar and .ui-main, .ui-phone, .ui-row, .ui-chip, .ui-dot (.is-accent, .is-ink), .ui-kpi, .ui-float, .ui-sample. Their words and numbers come from the client's own product; any sample figure is marked with a small .ui-sample note "Sample data".`;
   return { files: [{ path: "js/kit.js", content: js }, { path: "css/kit.css", content: css }], head: `<link rel="stylesheet" href="css/kit.css">`, body: `<script src="js/kit.js"></script>`, doc };
+}
+
+/** The modules a site built from a text brief gets (one AI call writes the whole site, so it is handed a broad set and the unused ones are pruned). */
+export const BRIEF_KIT = ["reveal", "stagger", "header", "counters", "parallax", "marquee", "words", "maskreveal", "tilt", "magnetic", "progress", "spotlight"];
+
+/** Adds the kit to a finished site: writes js/kit.js and css/kit.css (the draft's own copies win if it has them), links them on every page that does
+    not link them yet (the stylesheet before the site's own, the script before </body>, paths fitted to the page's folder), then ships only the
+    modules the pages use. */
+export function shipKit(files: DraftFile[], mods: KitModule[]): { files: DraftFile[]; used: string[]; removed: string[] } {
+  const kit = buildKit(mods); if (!kit.files.length) return { files, used: [], removed: [] };
+  let out = [...files.filter((f) => !kit.files.some((k) => k.path === f.path)), ...kit.files];
+  out = out.map((f) => {
+    if (f.b64 || !/\.html?$/i.test(f.path)) return f;
+    const up = "../".repeat(f.path.split("/").length - 1); let html = f.content;
+    if (!/kit\.css/.test(html)) {
+      const link = `<link rel="stylesheet" href="${up}css/kit.css">`;
+      const at = html.search(/<link[^>]+href=["'][^"']*css\/style\.css/i);
+      html = at >= 0 ? html.slice(0, at) + link + "\n" + html.slice(at) : html.replace(/<\/head>/i, `${link}\n</head>`);
+    }
+    if (!/kit\.js/.test(html)) html = html.replace(/<\/body>/i, `<script src="${up}js/kit.js"></script>\n</body>`);
+    return html === f.content ? f : { ...f, content: html };
+  });
+  const pr = pruneKit(out);
+  return { files: pr.files, used: mods.map((m) => m.id).filter((id) => !pr.removed.includes(id)), removed: pr.removed };
+}
+
+/** What moves on this site already: the kit modules it ships (with how to use each) and the editor's own animations, for an AI that changes the
+    site, so a change uses the same motion instead of dropping it or writing a second animation system. Empty when the site has none. */
+export function siteMotionNote(files: DraftFile[]): string {
+  const js = files.find((f) => f.path === "js/kit.js")?.content ?? "";
+  const shipped = KIT.filter((k) => js.includes("function " + k.id + "("));
+  const editor = files.some((f) => f.path === "js/cms-motion.js");
+  if (!shipped.length && !editor) return "";
+  return `MOTION THIS SITE ALREADY HAS (use it; do not write your own animation script or @keyframes):\n${shipped.map((k) => `- ${k.doc}`).join("\n")}${editor ? `\n- Elements with data-cms-anim and data-cms-opts are animated by the editor's runtime: keep those attributes exactly.` : ""}\nGive new content the same kind of motion as the content around it (an entrance on new sections, items in turn in new lists and grids).`;
 }
 
 /** Puts the kit's and the libraries' stylesheet links BEFORE the site's own stylesheet link, so the site's rules win over the kit's defaults. */

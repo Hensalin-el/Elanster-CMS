@@ -7,6 +7,8 @@ import { sectionRulesText } from "@/lib/sectionrules";
 import { siteTokens, bindTokens } from "@/lib/sitetokens";
 import { fillContent, siteFacts } from "@/lib/sitecontent";
 import { fillPhotos, sitePhotos } from "@/lib/sitephotos";
+import { builtInStandards } from "@/lib/designkits";
+import { siteMotionNote } from "@/lib/motionkit";
 
 /** The first <section>…</section> of an AI answer (code fences and chatter around it are dropped), made safe. Returns "" when there is none. */
 export function cleanSection(raw: string): string {
@@ -44,7 +46,7 @@ export async function generateSection(files: DraftFile[], page: string, want: st
 Rules: use the site's own class names and colour variables (listed below) before inline styles; plain semantic HTML; one h2 (never an h1); no script, no iframe, no event attributes; every picture needs alt text and width/height; links go to "#" unless the request names a real address; never invent phone numbers, emails, prices, statistics or testimonials: use clear placeholder words in [square brackets] instead ([Name], [phone number], [email address], [street, city] are filled in from the site afterwards). For a picture with no real photo, write <div role="img" aria-label="Placeholder picture" style="aspect-ratio:4/3"></div>: the site's own photos are put there afterwards. The section must work on a 390px phone and stay readable without JavaScript.
 SITE CLASSES: ${classes.join(" ") || "(none found: use inline styles with var(--primary, #2563eb) style fallbacks)"}
 SITE COLOUR VARIABLES: ${vars.join(" ") || "(none found)"}
-${factLines(brief)}${sectionRulesText([want]).replace(/^SECTION RULES[^\n]*\n/, "SECTION RULES\n")}`;
+${factLines(brief)}${sectionRulesText([want]).replace(/^SECTION RULES[^\n]*\n/, "SECTION RULES\n")}${siteMotionNote(files) ? "\n\n" + siteMotionNote(files) : ""}${builtInStandards()}`;
   const r = await askAI({ system, messages: [{ role: "user", content: `The section to add: ${want.slice(0, 600)}` }], maxTokens: 3000, tier: "main" });
   const html = cleanSection(r.text);
   if (!html) return { error: "The AI did not return a section. Try describing it differently." };

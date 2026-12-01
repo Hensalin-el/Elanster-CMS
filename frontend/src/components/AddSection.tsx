@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Sparkles, Headphones, Image as ImageIcon, LayoutTemplate, Minus, MousePointerClick, Music, Plus, Podcast, Search, Share2, SquarePlay, Video, MoveVertical, type LucideIcon } from "lucide-react";
+import { Eye, Sparkles, Headphones, Image as ImageIcon, LayoutTemplate, Minus, MousePointerClick, Music, Plus, Podcast, Search, Share2, SquarePlay, Video, MoveVertical, Clapperboard, Film, type LucideIcon } from "lucide-react";
 import { api, useToast } from "@/components/ui";
 import { dataUrl, type DFile } from "@/components/DraftPreview";
 import type { DraftFields } from "@/components/DraftTextEditor";
@@ -15,7 +15,7 @@ type Meta = { types: SectionType[]; elements: ElementType[] };
 type Sel = { kind: "cat"; key: string } | { kind: "sec"; key: string } | { kind: "grp"; key: string };
 
 const CATS = ["Media", "Social", "Buttons", "Utility"];
-const ICON: Record<string, LucideIcon> = { image: ImageIcon, youtube: SquarePlay, vimeo: Video, spotify: Music, soundcloud: Headphones, applemusic: Music, podcasts: Podcast, social: Share2, button: MousePointerClick, divider: Minus, spacer: MoveVertical };
+const ICON: Record<string, LucideIcon> = { image: ImageIcon, youtube: SquarePlay, vimeo: Video, spotify: Music, soundcloud: Headphones, applemusic: Music, podcasts: Podcast, instagram: Clapperboard, tiktok: Film, social: Share2, button: MousePointerClick, divider: Minus, spacer: MoveVertical };
 
 /** Every stylesheet the page links to, so each section style is previewed in the site's own colours, fonts and spacing. */
 function siteCss(files: DFile[], page: string): string {

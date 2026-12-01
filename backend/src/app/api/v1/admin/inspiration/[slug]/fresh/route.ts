@@ -15,7 +15,7 @@ export const maxDuration = 60;
 const body = z.object({ name: z.string().trim().min(2).max(80), brief: briefSchema, existing: buildBody.shape.existing, logo: buildBody.shape.logo, images: buildBody.shape.images, screens: buildBody.shape.images, colors: buildBody.shape.colors,
   research: z.boolean().default(true),     // research the client's field first when there is no index file (the index is written from the form and the research)
   matchPages: z.boolean().default(true),   // add the reference's pages that the client's content can fill, to the pages the client chose
-  kits: z.array(z.string().max(40)).max(12).default([]),   // design kit ids (designkits.ts); none = the defaults
+  kits: z.array(z.string().max(40)).max(16).default([]),   // design kit ids (designkits.ts); none = the defaults
 });
 type Ctx = { params: Promise<{ slug: string }> };
 

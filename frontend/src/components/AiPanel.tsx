@@ -14,11 +14,12 @@ type Props = {
   /** A change to the whole website (the slower full rebuild). Returns true when it worked. */
   wholeSite: (text: string) => Promise<boolean>;
   presets: { label: string; text: string }[];
+  onClose?: () => void;
 };
 
 /** The right-hand AI panel, like Wix Harmony's "Aria": it knows what is selected (shown as a chip, which can be removed), so
     "make this shorter" changes the chosen section; with nothing selected the request goes to the whole website. */
-export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draftId, page, sel, secs, busy, onApplied, onClearSel, wholeSite, presets }, ref) {
+export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draftId, page, sel, secs, busy, onApplied, onClearSel, wholeSite, presets, onClose }, ref) {
   const [text, setText] = useState(""); const [msgs, setMsgs] = useState<Msg[]>([]); const [work, setWork] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => box.current?.focus(), prefill: (t: string) => { setText(t); box.current?.focus(); } }), []);
@@ -52,7 +53,8 @@ export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draft
 .aip-in{margin:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px;box-shadow:0 4px 14px rgba(0,0,0,.05)}.aip-ctx{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:var(--orange);color:#fff;font:650 12px system-ui,sans-serif;max-width:100%}
 .aip-ctx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}.aip-ctx button{border:0;background:none;color:#fff;cursor:pointer;padding:0;display:grid}.aip-in textarea{width:100%;border:0;outline:0;resize:none;background:none;font:inherit;font-size:14px;padding:8px 2px;color:var(--ink);box-shadow:none}
 .aip-send{width:30px;height:30px;border-radius:50%;border:0;background:var(--orange);color:#fff;display:grid;place-items:center;cursor:pointer}.aip-send:disabled{background:var(--line);cursor:default}.aip-note{font-size:11.5px;color:var(--muted);text-align:center;padding:0 12px 10px}`}</style>
-    <div className="aip-h"><Sparkles size={16} style={{ color: "var(--orange)" }} /> Ask AI</div>
+    <div className="aip-h"><Sparkles size={16} style={{ color: "var(--orange)" }} /> Ask AI
+      {onClose && <button type="button" onClick={onClose} aria-label="Close Ask AI" title="Close (Ask AI in the top bar opens it again)" style={{ marginLeft: "auto", width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: "50%", background: "var(--panel,#f2f2f2)", color: "var(--ink)", cursor: "pointer" }}><X size={15} /></button>}</div>
     <div className="aip-log" aria-live="polite">
       {msgs.length === 0 ? <div className="aip-hi"><Sparkles size={26} style={{ color: "var(--orange)" }} /><h3>What should change?</h3>
         <p className="mut" style={{ margin: 0, fontSize: 13 }}>Select a part of the page to change just that part, or ask about the whole website.</p>

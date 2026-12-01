@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Loader2, Message
 import { api, useToast } from "@/components/ui";
 import type { Ref } from "@/lib/gallery";
 import { PromoArt } from "@/components/Illustrations";
+import { KitPicker } from "@/components/KitPicker";
 import "../../../templates/market.css";
 
 type Asset = { name: string; type: string; b64: string };
@@ -98,6 +99,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const [qs, setQs] = useState<Question[] | null>(null); const [qa, setQa] = useState<Record<string, string>>({}); const [qBusy, setQBusy] = useState(false); const [qErr, setQErr] = useState("");
   const [step, setStep] = useState(0); const [furthest, setFurthest] = useState(0); const [how, setHow] = useState<"fresh" | "clone" | "claude">("fresh"); const [demoUrl, setDemoUrl] = useState(""); const [stepText, setStepText] = useState(""); const [oldSite, setOldSite] = useState(""); const [reading, setReading] = useState(false); const [readSummary, setReadSummary] = useState("");
   const [restored, setRestored] = useState(false);
+  const [kitOn, setKitOn] = useState<string[] | null>(null);   // design kits for the build (the defaults until the person changes them)
   // "Build like Claude": the big prompt made from this form (readable and editable before the build), and the draft that fills in while the AI works
   const [promptText, setPromptText] = useState(""); const [promptBusy, setPromptBusy] = useState(false); const [liveDraft, setLiveDraft] = useState("");
   // the prompt as it was made, and from which answers: a changed form makes it out of date, an edit by the person is kept
@@ -152,7 +154,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const promptStale = !!promptText && promptKey !== promptKeyNow();
   const promptEdited = !!promptText && promptText !== promptBase;
   const showPrompt = async () => { setPromptBusy(true); setErr("");
-    try { const r = await api(`/api/v1/admin/inspiration/${slug}/claude`, { method: "POST", body: { name: f.name.trim(), brief: briefBody(), existing: f.existing, clientSite: oldSite.trim(), skills: f.skills, wants: f.wants, logo: logo ?? undefined, images: imgs, screens, promptOnly: true } });
+    try { const r = await api(`/api/v1/admin/inspiration/${slug}/claude`, { method: "POST", body: { name: f.name.trim(), brief: briefBody(), existing: f.existing, clientSite: oldSite.trim(), skills: f.skills, kits: kitOn ?? [], wants: f.wants, logo: logo ?? undefined, images: imgs, screens, promptOnly: true } });
       setEstimate(r.estimate ?? null); setPromptText(r.prompt); setPromptBase(r.prompt); setPromptKey(promptKeyNow()); setResearchAtBuild(!!r.researchAtBuild); }
     catch (x) { setErr((x as Error).message); } finally { setPromptBusy(false); } };
   /** Asks how a background build is going until it ends; also used to pick a build up again after this page was closed. */
@@ -193,7 +195,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
       const prompt = !promptText || (promptStale && !promptEdited) ? "" : promptText;
       const d = await api(`/api/v1/admin/inspiration/${slug}/${route}`, { method: "POST", body: { name: f.name.trim(), recolor: true, ...(how === "clone" && demoUrl.trim() ? { demoUrl: demoUrl.trim() } : {}),
         brief: briefBody(), existing: f.existing, colors: f.color2 ? [f.color2] : [], logo: logo ?? undefined, images: imgs, ...(how !== "clone" ? { screens } : {}),
-        ...(how === "claude" ? { clientSite: oldSite.trim(), prompt, skills: f.skills, wants: f.wants } : {}) } });
+        ...(how !== "clone" ? { kits: kitOn ?? [] } : {}), ...(how === "claude" ? { clientSite: oldSite.trim(), prompt, skills: f.skills, wants: f.wants } : {}) } });
       let id: string = d.id;
       if (d.job) { saveJob({ job: d.job, route }); id = await follow(d.job, route); saveJob(null); }   // the work runs in the background; ask how it is going until it is done
       clearSaved(slug); toast("Draft created"); router.push(`/drafts/${id}`);
@@ -338,6 +340,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
             <small className="mut" style={{ display: "block", marginTop: 6 }}>ThemeForest hides the real website behind a security check that only a person in a browser can pass, so the CMS cannot read it for you. Three steps, once per template: <b>1.</b> press the button below, <b>2.</b> on that page press the small <b>×</b> (&ldquo;Remove frame&rdquo;) at the top right, <b>3.</b> copy the address of the website that is shown and paste it above. It is remembered for this template.</small>
             {ref?.preview && <a className="btn sm" href={ref.preview} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8 }}>Open the live preview in a new tab</a>}</div>}
         {last && how === "clone" && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && !/^https:\/\/\S+\.\S+/.test(demoUrl.trim()) && <p role="status" style={{ margin: "10px 0 0", fontSize: 13, color: "#b45309" }}>The button is waiting for the template&apos;s live demo address (the box above). Paste it and the button turns on.</p>}
+        {last && how !== "clone" && <div style={{ marginTop: 14 }}><KitPicker value={kitOn} onChange={setKitOn} /></div>}
         {last && how === "claude" && <details className="field" style={{ marginTop: 14 }}><summary style={{ cursor: "pointer" }}>Advanced: extra design skills</summary>
           <p className="mut" style={{ fontSize: 13, margin: "8px 0" }}>Good web-design skills are already applied to every website, so the client never has to ask for them. Add more here only if you want them: links to a GitHub repository, a skill folder or a SKILL.md, one per line. Your own links get their own review of the finished site, which is then fixed.</p>
           <label htmlFor="r-sk" className="sr-only">Extra design skills from GitHub</label>

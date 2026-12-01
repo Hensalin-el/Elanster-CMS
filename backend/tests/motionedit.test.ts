@@ -187,3 +187,16 @@ test("motion runtime: the editor's Preview message plays an effect on the clicke
   assert.match(h1.getAttribute("data-cms-anim-opts")!, /"trigger":"load"/, "a preview plays at once");
   box.fn!({ data: { cmsMotion: "preview", effect: "<bad>", path: [0], tags: ["section"] } }); assert.equal(sec.getAttribute("data-cms-anim"), null);
 });
+
+test("animate the whole site: every still section gets an entrance, items in turn; headers and moving sections are left alone; runs once", async () => {
+  const { animateSite } = await import("../src/lib/motionedit");
+  const moving = PAGE.replace('<section id="about">', '<section id="about" data-reveal>');
+  const files = [{ path: "index.html", content: PAGE }, { path: "about.html", content: moving }, { path: "css/style.css", content: "body{}" }];
+  const r = animateSite(files);
+  assert.equal(r.count, 3, "hero and about on the home page, hero on the about page");
+  const home = r.files.find((f) => f.path === "index.html")!.content;
+  assert.ok(!/<header[^>]*data-cms-anim/.test(home), "the header stays still");
+  assert.ok((home.match(/data-cms-anim/g) ?? []).length >= 3, "the items inside are animated");
+  assert.ok(r.files.some((f) => f.path === RUNTIME_JS_PATH) && home.includes("cms-motion.js"), "the runtime is added and linked");
+  assert.equal(animateSite(r.files).count, 0, "a second run has nothing left to do");
+});

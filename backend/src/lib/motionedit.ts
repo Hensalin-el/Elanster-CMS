@@ -269,6 +269,23 @@ export function apply(files: DraftFile[], page: string, target: Target, effectId
   return { ok: true, files: next, label: `Animation: ${eff.label.toLowerCase()} on ${o.children ? "the items in " : ""}${where}` };
 }
 
+/** "Animate the whole site": every section on every page that has no animation yet gets one entrance effect, its items in turn.
+    Headers, footers and sections that already move (editor or kit animation) are left alone. */
+export function animateSite(files: DraftFile[], effect = "slide-up"): { files: DraftFile[]; count: number } {
+  let out = files; let count = 0;
+  const pageOf = (p: string) => out.find((f) => f.path === p)!.content;
+  for (const p of files.filter((f) => /\.html?$/i.test(f.path) && !f.b64).map((f) => f.path)) {
+    const n = listSections(pageOf(p)).length;
+    for (let i = 0; i < n; i++) {
+      const cur = listSections(pageOf(p))[i]; if (!cur || cur.kind === "header" || cur.kind === "footer") continue;
+      if (/data-cms-anim|data-reveal|data-stagger|data-mask|data-words/.test(pageOf(p).slice(cur.start, cur.end))) continue;
+      const r = apply(out, p, { section: i }, effect, { trigger: "scroll", distance: 28, stagger: 90, once: true }, { children: true });
+      if (r.ok) { out = r.files; count++; }
+    }
+  }
+  return { files: out, count };
+}
+
 /** Removes the animation from the target and from everything inside it; the runtime goes when nothing uses it. */
 export function remove(files: DraftFile[], page: string, target: Target): Res {
   const f = withPage(files, page); if (!f) return { ok: false, error: "That page was not found." };

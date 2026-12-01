@@ -5,6 +5,8 @@ import type { DraftFile } from "@/db/schema";
 import { DESIGN_RULES } from "./masterprompt";
 import { askAI } from "./ai";
 import { mergeAttrs, mergeStyleAttr } from "./elementstyle";
+import { builtInStandards } from "./designkits";
+import { siteMotionNote } from "./motionkit";
 
 /* 4 styles per section. For one section of a draft page the AI writes three alternative designs (B, C, D; A is the current one),
    the person compares all four side by side and picks one. Nothing is added to the website for the switching itself: a chosen
@@ -332,7 +334,7 @@ export function deleteSection(files: DraftFile[], page: string, index: number): 
 
 export const INSTRUCT_SYSTEM = `You change ONE section of a finished website exactly as the client asks, and nothing else.
 ${DESIGN_RULES}
-Section rules: change only what was asked; keep every other word, link, image path and form field. Output ONE root element with the same tag as the current section. No <script>, <style>, <link>, inline event handlers or external URLs. Use the site's CSS variables (var(--name)) for colour, font and radius. In the CSS, every selector starts with the given class.
+Section rules: change only what was asked; keep every other word, link, image path and form field. Keep every animation attribute (data-cms-anim, data-cms-opts, data-reveal, data-stagger, data-mask, data-parallax, data-tilt, data-words, data-count and any other data-* attribute) on the elements you keep, and give a new element that replaces an animated one the same attributes; the site's own scripts read them, so animation stays working. Output ONE root element with the same tag as the current section. No <script>, <style>, <link>, inline event handlers or external URLs. Use the site's CSS variables (var(--name)) for colour, font and radius. In the CSS, every selector starts with the given class.
 Reply in exactly this format and nothing else:
 === B ===
 <html>
@@ -349,9 +351,9 @@ Class for the root element and for every CSS selector: .${scope}
 Section kind: ${o.section.kind}, on ${o.page}.
 Current section:
 ${original.length > 9000 ? original.slice(0, 9000) + "\n<!-- …cut -->" : original}
-
+${siteMotionNote(o.files) ? "\n" + siteMotionNote(o.files) + "\n" : ""}
 The client asks: ${o.instruction.replace(/\s+/g, " ").trim().slice(0, 500)}`;
-  const { text: reply, truncated } = await askAI({ system: INSTRUCT_SYSTEM, maxTokens: 8000, timeoutMs: 120_000, messages: [{ role: "user", content: prompt }] });
+  const { text: reply, truncated } = await askAI({ system: INSTRUCT_SYSTEM + builtInStandards(), maxTokens: 8000, timeoutMs: 120_000, messages: [{ role: "user", content: prompt }] });
   const v = parseVariants(reply)[0];
   if (!v) throw new Error(truncated ? "The AI ran out of room for this section." : "The AI did not return a usable change. Try again, or say it differently.");
   const bad = checkHtml(v.html); if (bad) throw new Error(`The AI's change could not be used (${bad}). Try again.`);

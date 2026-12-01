@@ -36,7 +36,7 @@ export default function AiCreate() {
     api("/api/v1/admin/ai/kits").then((r) => { if (!live) return; setKits(r.kits); setKitMax(r.max); setKitOn(r.kits.filter((k: Kit) => k.on).map((k: Kit) => k.id)); }).catch(() => { /* no kits listed: the build simply runs without them */ });
     return () => { live = false; }; }, []);
   // the size of what the chosen kits add to the build (one skill is cut at 20,000 characters; about 4 characters per token)
-  const kitTokens = Math.round(kits.filter((k) => kitOn.includes(k.id)).reduce((n, k) => n + Math.min(k.chars, 20000), 0) / 4);
+  const kitTokens = Math.round(Math.min(kits.filter((k) => kitOn.includes(k.id)).reduce((n, k) => n + Math.min(k.chars, 20000), 0), 120_000) / 4);
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }));
   const valid = [b.name.trim().length >= 2 && b.kind.trim().length >= 2 && b.about.trim().length >= 10, true, true, b.pages.length > 0, true][step];
 
@@ -72,7 +72,8 @@ export default function AiCreate() {
             return <label key={k.id} className="card" style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", margin: 0, cursor: full ? "not-allowed" : "pointer", opacity: full ? 0.55 : 1, border: sel ? "2px solid var(--accent, #4f46e5)" : undefined }}>
               <input type="checkbox" checked={sel} disabled={full} onChange={() => setKitOn(sel ? kitOn.filter((x) => x !== k.id) : [...kitOn, k.id])} style={{ marginTop: 3 }} />
               <span><b>{k.name}</b> <span className="mut">· {k.by} · {k.group} · {k.licence}</span><br /><small>{k.about}</small></span></label>; })}</div>
-          <small>{kitOn.length} of {kitMax} selected · adds about {kitTokens.toLocaleString()} tokens to the build. Each kit is fixed to one reviewed version on GitHub.</small>
+          <div style={{ display: "flex", gap: 6, margin: "8px 0 4px" }}><button type="button" className="btn sm" onClick={() => setKitOn(kits.slice(0, kitMax).map((k) => k.id))}>Use all kits</button><button type="button" className="btn sm" onClick={() => setKitOn(kits.filter((k) => k.on).map((k) => k.id))}>Defaults</button></div>
+          <small>{kitOn.length} of {kitMax} selected · adds about {kitTokens.toLocaleString()} tokens to the build (with many kits each one is shortened a little so all fit). Each kit is fixed to one reviewed version on GitHub.</small>
           <input id="a-kx" type="text" aria-label="Extra GitHub link" value={kitExtra} onChange={(e) => setKitExtra(e.target.value)} placeholder="Extra GitHub link to a SKILL.md or a skills folder (optional)" style={{ marginTop: 8 }} /></div>}</>}
       {step === 3 && <>
         <div className="field"><label>Pages *</label><Chips all={PAGES} on={b.pages} set={(v) => set("pages", v)} /></div>

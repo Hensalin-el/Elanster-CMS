@@ -55,6 +55,8 @@ export function fillContent(html: string, f: SiteFacts): string {
   // the contact links follow the filled-in facts
   if (f.phone) out = out.replace(/href=["']tel:[^"']*["']/gi, `href="tel:${esc(f.phoneLink || f.phone.replace(/[^\d+]/g, ""))}"`);
   if (f.email) out = out.replace(/href=["']mailto:(?:\[[^\]]*\]|)["']/gi, `href="mailto:${esc(f.email)}"`);
+  // a form added from the library sends to the site's own email address (it had an empty mailto: and went nowhere)
+  if (f.email) out = out.replace(/action=["']mailto:(?:\[[^\]]*\]|)["']/gi, `action="mailto:${esc(f.email)}"`);
   // buttons and links that point nowhere go to the matching page of this site
   out = out.replace(/<a\b([^>]*?)\shref=["']#["']([^>]*)>([\s\S]*?)<\/a>/gi, (all, a: string, b: string, inner: string) => {
     const to = routeFor(strip(inner), f.pages); return to ? `<a${a} href="${esc(to)}"${b}>${inner}</a>` : all;

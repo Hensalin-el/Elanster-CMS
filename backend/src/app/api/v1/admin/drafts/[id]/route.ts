@@ -30,8 +30,14 @@ export const PUT = admin<Ctx>(async (req, c) => {
   } else if (cur.kind === "ai" && d.files) {
     const k = checkFiles(d.files.filter((f) => !f.b64)); if (!k.ok) return fail(k.error, 422);
     // The AI only returns text files: keep the draft's pictures (logo, photos, replaced images) that the new files don't replace.
-    const paths = new Set(k.files.map((f) => f.path));
-    set.files = [...k.files, ...(cur.files as DraftFile[]).filter((f) => (f.b64 || /^images\/.+\.svg$/i.test(f.path)) && !paths.has(f.path))];
+    // The animation libraries (the motion kit, the editor's animation runtime, GSAP) are library code, not the AI's to rewrite: the AI's copy
+    // is ignored and the draft's own is kept. Stylesheets and scripts the AI left out are kept too, so a short answer cannot silently drop
+    // every animation or style on the site.
+    const LIB = /^(js\/kit\.js|css\/kit\.css|css\/cms-motion\.css|js\/cms-motion\.js|js\/vendor\/.+)$/i;
+    const old = cur.files as DraftFile[];
+    const fresh = k.files.filter((f) => !(LIB.test(f.path) && old.some((o) => o.path === f.path)));
+    const paths = new Set(fresh.map((f) => f.path));
+    set.files = [...fresh, ...old.filter((f) => !paths.has(f.path) && (f.b64 || /^images\/.+\.svg$/i.test(f.path) || LIB.test(f.path) || /\.(css|js)$/i.test(f.path)))];
   }
   // An AI change is recorded in the draft's history (undo / redo); a template draft is rebuilt from its answers and is not.
   if (cur.kind === "ai" && set.files) { const { files: next, ...rest } = set; await commitDraft(cur, next as DraftFile[], d.label || "AI change", { set: rest }); }

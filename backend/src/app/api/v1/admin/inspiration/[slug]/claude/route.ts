@@ -28,6 +28,7 @@ const body = z.object({
   logo: buildBody.shape.logo, images: buildBody.shape.images, screens: buildBody.shape.images, prompt: z.string().max(80_000).default(""), promptOnly: z.boolean().default(false),
   /** GitHub links to design skills the finished site is reviewed against */
   skills: z.string().trim().max(2000).default(""),
+  kits: z.array(z.string().max(40)).max(16).default([]),   // design kit ids (designkits.ts); none = the defaults
   /** the client's own description of the website: never shortened to fit other notes, and it outranks every setting */
   wants: z.string().trim().max(6000).default(""),
   /** false skips the field research when there is no index (no extra AI call) */
@@ -103,7 +104,7 @@ export const POST = admin<Ctx>(async (req, c, user) => {
           early.push(`Field research before the build: ${r.research.field || "done"}${r.searched ? ` (${r.sources.length} web source(s))` : ""}. ${r.gaps.length} fact(s) still missing were listed for the AI to leave out, not invent.`, ...r.notes);
         } catch (e) { early.push(`The field research could not run (${(e as Error).message}); the site was built from the form only.`); }
       }
-      const r = await claudeBuild(ref, d.brief, { existing, clientSite: d.clientSite || undefined, logo: d.logo, images: d.images, screens: d.screens, prompt: d.prompt || undefined, skills: d.skills || undefined, wants: d.wants || undefined, extraPrompt: extraPrompt || undefined, signal, onStep: step, onFiles });
+      const r = await claudeBuild(ref, d.brief, { existing, clientSite: d.clientSite || undefined, logo: d.logo, images: d.images, screens: d.screens, prompt: d.prompt || undefined, skills: d.skills || undefined, kits: d.kits.length ? d.kits : undefined, wants: d.wants || undefined, extraPrompt: extraPrompt || undefined, signal, onStep: step, onFiles });
       if (timer) clearTimeout(timer);
       const notes = [...early, ...(signal.aborted ? ["You stopped the build: the site is what the AI had made by then."] : []), ...r.notes];
       await db.update(schema.siteDrafts).set({ files: r.files, updatedAt: new Date(), source: { brief: d.brief, reference, index: existing, wants: d.wants || undefined, claude: { state: signal.aborted ? "stopped" : "done", prompt: r.prompt, steps: r.steps, stopped: r.stopped, summary: r.summary, notes, requests: r.requests, pages: r.pages, at: new Date().toISOString() } } }).where(eq(schema.siteDrafts.id, draft.id));

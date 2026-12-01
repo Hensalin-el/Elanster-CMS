@@ -48,6 +48,12 @@ export default function DraftPage() {
   const [tab, setTab] = useState<"" | "edit" | "pages" | "page" | "history">("");
   const [stylesRun, setStylesRun] = useState<{ index: number; nonce: number } | null>(null);
   const prev = useRef<PreviewHandle>(null);
+  // The Ask AI panel can be closed like Wix's Aria (the page gets the room); "Ask AI" anywhere opens it again. Remembered in this browser.
+  const [aiOpen, setAiOpen] = useState(true);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { try { if (localStorage.getItem("ed-ai-open") === "0") setAiOpen(false); } catch { /* storage may be blocked */ } }, []);
+  const setAiPanel = useCallback((open: boolean) => { setAiOpen(open); try { localStorage.setItem("ed-ai-open", open ? "1" : "0"); } catch { /* storage may be blocked */ } }, []);
+  const openAi = useCallback((text?: string) => { setAiPanel(true); setTimeout(() => { if (text) aiRef.current?.prefill(text); else aiRef.current?.focus(); }, 60); }, [setAiPanel]);
   // What the preview reports: a click selects (the right-hand panel then shows only what fits it), a double-click edit saves text, the + bar opens the add picker.
   type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete";
   const secAct = useCallback((index: number, action: SecAct) => {
@@ -59,7 +65,7 @@ export default function DraftPage() {
   }, [id, page, onClickSaved, toast]);
   const onPreviewEdit = useCallback((m: EditMsg) => {
     if (m.type === "addAfter") setAddAfter(m.index);
-    else if (m.type === "float") { if (m.action === "ai") aiRef.current?.focus(); else setTab("edit"); }
+    else if (m.type === "float") { if (m.action === "ai") openAi(); else setTab("edit"); }
     else if (m.type === "imgpos") {
       // a picture moved inside its frame by pressing and dragging it on the page
       api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "style", page, path: m.path, tags: m.tags, props: { [m.prop]: m.value, ...(m.fit ? { objectFit: m.fit } : {}) } } })
@@ -69,7 +75,7 @@ export default function DraftPage() {
     else if (m.type === "select") setSel(m);
     else if (m.type === "deselect") setSel(null);
     else clickEdit(m);
-  }, [clickEdit, secAct, id, page, onClickSaved, toast]);
+  }, [clickEdit, secAct, id, page, onClickSaved, toast, openAi]);
   const closeTab = useCallback(() => setTab(""), []);
   const clearSel = useCallback(() => { setSel(null); prev.current?.post({ elClear: true }); }, []);
   const goPage = (p: string) => { setSel(null); setPage(p); };
@@ -94,7 +100,7 @@ export default function DraftPage() {
       setD((x) => (x ? { ...x, files: r.files ?? x.files, name: patch.name ?? x.name } : x)); setSaved("Saved"); setErr(""); } catch (e) { setSaved(""); setErr((e as Error).message); } }, 700);
   };
   const applyChange = async (text: string = feedback): Promise<boolean> => { if (!d) return false; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
-    try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief, previous: { files: d.files.filter((f) => !f.b64), feedback: text } } });
+    try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief ?? { name: d.name.slice(0, 80), kind: "Website", about: `The existing website "${d.name.slice(0, 60)}". Keep its real content, its pages and its design; change only what is asked.` }, previous: { files: d.files.filter((f) => !f.b64), feedback: text } } });
       await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${text.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); return true; } catch (e) { setErr((e as Error).message); return false; } finally { setBusy(""); } };
   // the publish check's problems (placeholders, contact fallback, broken links, a page still being built): shown as a list, with "Publish anyway"
   const [pubProblems, setPubProblems] = useState<{ id: string; page?: string; message: string }[]>([]);
@@ -109,17 +115,17 @@ export default function DraftPage() {
     {d.kind === "ai" && <BlankPicturesBanner draftId={id} files={d.files} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />}
     <RepairBanner draftId={id} files={d.files} isClone={!!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
-    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 330px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr) 330px}.ed3.rail-only>.ed-tools{grid-template-columns:64px!important}.ed3.rail-only>.ed-tools>*:not(.ed-rail):not(.ed-sticky){display:none}.ed3.rail-only>.ed-tools{display:block!important}.ed-sticky{position:sticky;top:8px;z-index:15}
+    <style>{`.ed3{display:grid;grid-template-columns:340px minmax(0,1fr) 330px;gap:16px;align-items:start}.ed3>.ed-page{order:1}.ed3>.ed-tools{order:0;display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start}.ed3>.ed-tools>*:not(.ed-rail){grid-column:2}.ed3>.ed-pub{order:2}.ed-rail{grid-column:1;grid-row:1/span 20;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.ed-rail-btn{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 2px;border:0;border-radius:12px;background:none;color:var(--muted);font:600 10.5px system-ui,sans-serif;cursor:pointer}.ed-rail-btn:hover{background:var(--panel);color:var(--ink)}.ed-rail-btn.on{background:var(--peach);color:var(--orange)}.ed-rail-btn i{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--orange)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr) 330px}.ed3.rail-only>.ed-tools{grid-template-columns:64px!important}.ed3.rail-only>.ed-tools>*:not(.ed-rail):not(.ed-sticky){display:none}.ed3.rail-only>.ed-tools{display:block!important}.ed3.rail-only.no-ai{grid-template-columns:72px minmax(0,1fr)}.ed-sticky{position:sticky;top:8px;z-index:15}
 .ed-fly{position:absolute;left:76px;top:0;width:min(360px,78vw);max-height:calc(100vh - 24px);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.18);overflow:hidden}
 .ed-fly-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}.ed-fly-h b{font-size:15px}.ed-fly-h button{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--panel,#f2f2f2);cursor:pointer;color:var(--ink)}
 .ed-fly-b{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}.ed-fly-b>.card{box-shadow:none;border:1px solid var(--line);margin:0}.ed-fly-f{padding:12px;border-top:1px solid var(--line)}@media(max-width:1280px){.ed3{grid-template-columns:340px minmax(0,1fr)}.ed3.rail-only{grid-template-columns:72px minmax(0,1fr)}.ed3>.ed-pub{order:3;grid-column:1/-1;position:static!important}}@media(max-width:900px){.ed3{grid-template-columns:minmax(0,1fr)}.ed3>.ed-tools{order:2}}.ed2{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}`}</style>
     {d.kind === "ai" && <EditorTopBar draftId={id} files={d.files} page={page} sel={sel} secs={secs} published={!!d.websiteId} onApplied={onClickSaved} toast={toast}
       onAdd={(what) => { setAddGen(false); setAddStart(what); setAddAfter(sel?.sec ? sel.sec.index : -1); }} onPages={() => setTab("pages")} onMore={() => setTab("edit")}
-      onAskAi={() => aiRef.current?.focus()} onPublish={() => (d.websiteId ? router.push("/websites") : setPubOpen(true))}
+      onAskAi={() => openAi()} onPublish={() => (d.websiteId ? router.push("/websites") : setPubOpen(true))}
       onEditText={() => prev.current?.post({ elStartEdit: true })} onSelectSection={() => prev.current?.post({ elSelect: "section" })} onClear={clearSel}
       secAct={secAct} chooseImage={click.chooseImage} editVector={click.editVector} onPreview={() => setPreviewOpen(true)} />}
     {previewOpen && <SitePreview files={d.files} start={page} onClose={() => setPreviewOpen(false)} />}
-    <div className={d.kind === "ai" ? "ed3 rail-only" : "ed2"}>
+    <div className={d.kind === "ai" ? "ed3 rail-only" + (aiOpen ? "" : " no-ai") : "ed2"}>
       <div className="ed-page">
         <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />
       </div>
@@ -148,7 +154,7 @@ export default function DraftPage() {
           {tab === "pages" && <PagesPanel files={d.files} page={page} onOpen={(p) => goPage(p)} onClose={closeTab}
             manage={<DraftPages draftId={id} page={page} files={d.files} published={!!d.websiteId} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} onOpen={(p) => { goPage(p); }} onRenamed={(from, to) => { if (page === from) goPage(to); }} />} />}
           {tab === "page" && <FlyPanel title="Design" onClose={closeTab} footer={<button className="btn danger sm" onClick={async () => { if (!confirm(`Delete the draft “${d.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${id}`, { method: "DELETE" }); router.push("/drafts"); } catch (e) { setErr((e as Error).message); } }}><Trash2 size={14} /> Delete draft</button>}>
-            <DraftCheck draftId={id} files={d.files} canRebuild={!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} onPolishPrompt={() => aiRef.current?.prefill(FULL_POLISH)} />
+            <DraftCheck draftId={id} files={d.files} canRebuild={!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} onPolishPrompt={() => openAi(FULL_POLISH)} />
             <DraftStyles draftId={id} files={d.files} page={page} secs={secs} onApplied={onClickSaved} />
             <DraftBrandStyles draftId={id} files={d.files} onApplied={onClickSaved} />
             <DraftImages draftId={id} files={d.files} onDone={onClickSaved} />
@@ -157,11 +163,12 @@ export default function DraftPage() {
           </div>
           {stylesRun && <DraftStyles key={stylesRun.nonce} draftId={id} files={d.files} page={page} secs={secs} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} autoRun={stylesRun.index} />}</>}
       </div>
-      {d.kind === "ai" ? <div className="ed-pub" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {d.kind === "ai" ? (aiOpen ? <div className="ed-pub" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {err && !pubProblems.length && !pubOpen && <p className="err-text" role="alert" style={{ margin: 0 }}>{err}</p>}
         <AiPanel ref={aiRef} draftId={id} page={page} sel={sel} secs={secs} busy={!!busy} onApplied={onClickSaved} onClearSel={clearSel} wholeSite={(t) => applyChange(t)}
-          presets={[{ label: "Make it look less AI-made", text: LESS_AI }, { label: "Full check and polish", text: FULL_POLISH }, { label: "Bigger, bolder hero", text: "Make the first section bigger and bolder, with a stronger headline and one clear button." }]} />
-      </div> : <div style={{ display: "contents" }}>
+          presets={[{ label: "Make it look less AI-made", text: LESS_AI }, { label: "Full check and polish", text: FULL_POLISH }, { label: "Bigger, bolder hero", text: "Make the first section bigger and bolder, with a stronger headline and one clear button." }]}
+          onClose={() => setAiPanel(false)} />
+      </div> : err && !pubProblems.length && !pubOpen ? <p className="err-text" role="alert" style={{ gridColumn: "1 / -1", margin: 0 }}>{err}</p> : null) : <div style={{ display: "contents" }}>
         {d.websiteId ? <div className="card"><h2 style={{ marginTop: 0 }}>Published</h2><p className="mut">This draft is already a website.</p><Link className="btn dark" href="/websites">Open Websites</Link></div>
         : <form className="card" onSubmit={(e) => { e.preventDefault(); publish(); }}><h2 style={{ marginTop: 0 }}>Last step: publish</h2>
           <p className="mut" style={{ marginTop: -4 }}>Connect an empty GitHub repository. The files are saved there and the website joins your CMS.</p>

@@ -8,6 +8,7 @@ import { insertAt, insertSection } from "@/lib/sectioninsert";
 import { listSections } from "@/lib/sectionstyles";
 import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
+import { apply as applyMotion } from "@/lib/motionedit";
 import { loadDraft } from "@/lib/draftcache";
 
 export const maxDuration = 60;
@@ -28,7 +29,12 @@ export const POST = admin<Ctx>(async (req, c, user) => {
     const sec = listSections(file.content)[d.after]; if (!sec) return fail("That place on the page was not found. Reload and try again.", 404);
     html = insertAt(file.content, r.html, sec.kind === "footer" ? sec.start : sec.end);
   } else { const x = insertSection(file.content, r.html); if (!x.inserted) return fail("Could not find a place to add it on that page", 422); html = x.html; }
-  const nextFiles = files.map((f) => (f.path === d.file ? { ...f, content: html } : f));
+  let nextFiles = files.map((f) => (f.path === d.file ? { ...f, content: html } : f));
+  // like a library section, a generated one comes in animated unless it already moves (its items slide up in turn as it scrolls into view)
+  if (!/data-(cms-anim|reveal|stagger|mask|words)/.test(r.html)) {
+    const at = html.indexOf(r.html); const idx = at < 0 ? -1 : listSections(html).findIndex((s) => s.start === at);
+    if (idx >= 0) { const m = applyMotion(nextFiles, d.file, { section: idx }, "slide-up", { trigger: "scroll", distance: 28, stagger: 90, once: true }, { children: true }); if (m.ok) nextFiles = m.files; }
+  }
   await commitDraft(cur, nextFiles, `Added a generated section: ${d.want.slice(0, 40)}`);
   return json({ ok: true, files: nextFiles, textFields: draftFields(nextFiles) });
 }, { superOnly: true });

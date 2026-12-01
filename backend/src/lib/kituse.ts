@@ -1,5 +1,5 @@
 import { defaultKitIds, kitLinks, kitSkills, MAX_KIT_CHARS } from "./designkits";
-import { loadSkills, skillsRubric } from "./skillsource";
+import { loadSkills, skillsRubric, type Skill } from "./skillsource";
 import { findVariant, SECTION_LIBRARY } from "./sections";
 
 /* Connects the parts that used to sit apart from the builds:
@@ -9,10 +9,21 @@ import { findVariant, SECTION_LIBRARY } from "./sections";
 
 /** The chosen kits (the defaults when none are named) as one rubric. Never throws: when GitHub cannot be reached the built-in standards still apply. */
 export async function kitRubric(ids: string[] = defaultKitIds()): Promise<{ text: string; note: string }> {
-  const links = kitLinks(ids).join("\n");
-  const read = links ? await loadSkills(links, { maxLinks: 8, maxSkills: 8, maxTotal: MAX_KIT_CHARS }).catch(() => ({ skills: [], notes: [] as string[] })) : { skills: [], notes: [] as string[] };
+  const read = await readKits(ids);
   const all = [...kitSkills(ids), ...read.skills];
-  return all.length ? { text: skillsRubric(all), note: `Design kits used: ${all.map((k) => k.name).join(", ")}.` } : { text: "", note: "" };
+  // a kit GitHub did not answer for, or one that was shortened, is said, not hidden (the shortened ones in one line)
+  const cut = read.notes.filter((n) => /shortened to its first/.test(n)).map((n) => n.split(":")[0]);
+  const other = read.notes.filter((n) => !/shortened to its first|^Skills read for the final review/.test(n));
+  const problems = [...other, ...(cut.length ? [`${cut.length} kit(s) were shortened a little so every chosen kit fits: ${cut.join(", ")}.`] : [])].map((n) => " " + n).join("");
+  return all.length ? { text: skillsRubric(all), note: `Design kits used: ${all.map((k) => k.name).join(", ")}.${problems}` } : { text: "", note: problems.trim() };
+}
+
+/** Reads the chosen GitHub kits, every one of them: each gets an equal share of the budget (MAX_KIT_CHARS), so choosing all kits shortens them
+    instead of silently leaving the last ones out. Never throws. */
+export async function readKits(ids: string[]): Promise<{ skills: Skill[]; notes: string[] }> {
+  const links = kitLinks(ids); if (!links.length) return { skills: [], notes: [] };
+  const share = Math.floor(MAX_KIT_CHARS / Math.max(1, links.length + kitSkills(ids).length));
+  return loadSkills(links.join("\n"), { maxLinks: links.length, maxSkills: links.length, maxTotal: MAX_KIT_CHARS, maxEach: share }).catch(() => ({ skills: [], notes: ["The GitHub design kits could not be read right now; the built-in standards were used."] }));
 }
 
 /** The section layouts the planner may name (the header and footer are written with the shared design, so they are not offered here). */
