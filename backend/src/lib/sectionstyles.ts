@@ -332,6 +332,38 @@ export function deleteSection(files: DraftFile[], page: string, index: number): 
   return { ok: true, files: swapPage(files, page, before + after) };
 }
 
+/** Copy or cut and paste: one section (from any page of this draft) goes after section `after` of `to` (null: the end of the main area,
+    above the footer). `hash` is the section's hash when it was copied: if the original changed since, nothing is pasted. Ids in the copy are
+    renamed when the target page already uses them. A cut removes the original in the same step (one step in History). Headers and footers
+    are not pasted: each page has one, and Add > Header & Footer replaces it. */
+export function pasteSection(files: DraftFile[], from: { page: string; index: number; hash?: string }, to: { page: string; after: number | null }, cut: boolean): Res {
+  const src = pageOf(files, from.page); if (!src) return { ok: false, error: "The page you copied from was not found." };
+  const s = listSections(src.content)[from.index];
+  if (!s || (from.hash && s.hash !== from.hash)) return { ok: false, error: "The section you copied has changed or moved since. Copy it again." };
+  if (s.kind === "header" || s.kind === "footer" || s.tag === "header" || s.tag === "footer" || s.tag === "nav") return { ok: false, error: "A header or footer cannot be pasted. Use Add > Header & Footer to change it." };
+  let raw = src.content.slice(s.start, s.end);
+  const same = from.page === to.page;
+  if (cut && same && (to.after === from.index || to.after === from.index - 1)) return { ok: true, files };   // it would land where it already is
+  // the original goes first when cutting, so the target position is read from the page as it will be
+  let cur = cut ? (deleteSection(files, from.page, from.index) as { ok: true; files: DraftFile[] }).files : files;
+  const t = pageOf(cur, to.page); if (!t) return { ok: false, error: "That page was not found." };
+  if (!cut || !same) {
+    const used = new Set([...t.content.matchAll(/\sid\s*=\s*(["'])([^"']+)\1/gi)].map((m) => m[2])); let n = 0;
+    for (const m of [...raw.matchAll(/\sid\s*=\s*(["'])([^"']+)\1/gi)]) {
+      const id = m[2]; if (!used.has(id)) { used.add(id); continue; }
+      let next = `${id}-copy${++n}`; while (used.has(next)) next = `${id}-copy${++n}`; used.add(next);
+      raw = raw.replace(new RegExp(`(\\sid\\s*=\\s*)(["'])${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\2`, "gi"), (_x, p: string, q: string) => `${p}${q}${next}${q}`);
+    }
+  }
+  const after = to.after === null ? null : cut && same && to.after > from.index ? to.after - 1 : to.after;
+  const secs = listSections(t.content); let at: number;
+  if (after === null) { const foot = secs.find((x) => x.kind === "footer" || x.tag === "footer"); const main = /<\/main\s*>/i.exec(t.content); at = main ? main.index : foot ? foot.start : -1; }
+  else { const x = secs[after]; if (!x) return { ok: false, error: "That place on the page was not found. Reload and try again." }; at = x.kind === "footer" || x.tag === "footer" ? x.start : x.end; }
+  if (at < 0) return { ok: false, error: "Could not find a place to paste it on that page." };
+  cur = swapPage(cur, to.page, `${t.content.slice(0, at).replace(/[ \t]*$/, "")}\n${raw}\n${t.content.slice(at).replace(/^[ \t]*\r?\n/, "")}`);
+  return { ok: true, files: cur };
+}
+
 export const INSTRUCT_SYSTEM = `You change ONE section of a finished website exactly as the client asks, and nothing else.
 ${DESIGN_RULES}
 Section rules: change only what was asked; keep every other word, link, image path and form field. Keep every animation attribute (data-cms-anim, data-cms-anim-opts, data-reveal, data-stagger, data-mask, data-parallax, data-tilt, data-words, data-count and any other data-* attribute) on the elements you keep, and give a new element that replaces an animated one the same attributes; the site's own scripts read them, so animation stays working. Output ONE root element with the same tag as the current section. No <script>, <style>, <link>, inline event handlers or external URLs. Use the site's CSS variables (var(--name)) for colour, font and radius. In the CSS, every selector starts with the given class.

@@ -55,17 +55,43 @@ export default function DraftPage() {
   const setAiPanel = useCallback((open: boolean) => { setAiOpen(open); try { localStorage.setItem("ed-ai-open", open ? "1" : "0"); } catch { /* storage may be blocked */ } }, []);
   const openAi = useCallback((text?: string) => { setAiPanel(true); setTimeout(() => { if (text) aiRef.current?.prefill(text); else aiRef.current?.focus(); }, 60); }, [setAiPanel]);
   // What the preview reports: a click selects (the right-hand panel then shows only what fits it), a double-click edit saves text, the + bar opens the add picker.
-  type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete";
+  type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete" | "copy" | "cut" | "paste";
   const secAct = useCallback((index: number, action: SecAct) => {
+    // Copy and cut keep the section's place (page, position and fingerprint) on a clipboard that survives switching pages; paste puts
+    // it below the chosen section, on this page or another. The server refuses when the original changed since it was copied.
+    if (action === "copy" || action === "cut") {
+      const s = secs?.[index]; const clip = { page, index, hash: s?.hash, label: s?.label ?? "section", cut: action === "cut" };
+      try { sessionStorage.setItem(`ed-clip-${id}`, JSON.stringify(clip)); } catch { /* storage may be blocked */ }
+      toast(action === "cut" ? `Cut “${clip.label}”. Press Paste on the section it should go below.` : `Copied “${clip.label}”. Press Paste on the section it should go below.`); return;
+    }
+    if (action === "paste") {
+      let clip: { page: string; index: number; hash?: string; label: string; cut: boolean } | null = null;
+      try { clip = JSON.parse(sessionStorage.getItem(`ed-clip-${id}`) ?? "null"); } catch { clip = null; }
+      if (!clip) { toast("Copy or cut a section first, then press Paste on the section it should go below."); return; }
+      api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "paste", from: { page: clip.page, index: clip.index, hash: clip.hash }, page, after: index, cut: clip.cut } })
+        .then((r) => { onClickSaved(r.files, r.textFields); setSel(null); toast(clip!.cut ? "Section moved here" : "Section pasted"); if (clip!.cut) try { sessionStorage.removeItem(`ed-clip-${id}`); } catch { /* ignore */ } })
+        .catch((e) => toast((e as Error).message));
+      return;
+    }
     if (action === "delete" && !confirm("Delete this section from the page? You can bring it back from History.")) return;
     const done: Record<string, string> = { up: "Moved up", down: "Moved down", duplicate: "Section duplicated", hide: "Section hidden", show: "Section shown", delete: "Section deleted" };
     api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "section", page, index, action } })
       .then((r) => { onClickSaved(r.files, r.textFields); setSel(null); toast(done[action] ?? "Saved"); })
       .catch((e) => toast((e as Error).message));
-  }, [id, page, onClickSaved, toast]);
+  }, [id, page, secs, onClickSaved, toast]);
   const onPreviewEdit = useCallback((m: EditMsg) => {
     if (m.type === "addAfter") setAddAfter(m.index);
     else if (m.type === "float") { if (m.action === "ai") openAi(); else setTab("edit"); }
+    else if (m.type === "move") {
+      // an element dragged to another place among its neighbours (the paths after it change, so the selection is let go)
+      api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "move", page, path: m.path, tags: m.tags, to: m.to } })
+        .then((r) => { onClickSaved(r.files, r.textFields); setSel(null); toast("Moved"); }).catch((e) => toast((e as Error).message));
+    }
+    else if (m.type === "moveInto") {
+      // an element dropped into a box elsewhere on the page (a picture moved into a card of another section)
+      api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "moveInto", page, path: m.path, tags: m.tags, toPath: m.toPath, toTags: m.toTags, at: m.at } })
+        .then((r) => { onClickSaved(r.files, r.textFields); setSel(null); toast("Moved"); }).catch((e) => toast((e as Error).message));
+    }
     else if (m.type === "imgpos") {
       // a picture moved inside its frame by pressing and dragging it on the page
       api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "style", page, path: m.path, tags: m.tags, props: { [m.prop]: m.value, ...(m.fit ? { objectFit: m.fit } : {}) } } })
@@ -99,9 +125,10 @@ export default function DraftPage() {
     timer.current = setTimeout(async () => { try { const r = await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { answers: patch.answers ?? ans, name: (patch.name ?? name).trim().length >= 2 ? (patch.name ?? name) : undefined } });
       setD((x) => (x ? { ...x, files: r.files ?? x.files, name: patch.name ?? x.name } : x)); setSaved("Saved"); setErr(""); } catch (e) { setSaved(""); setErr((e as Error).message); } }, 700);
   };
-  const applyChange = async (text: string = feedback): Promise<boolean> => { if (!d) return false; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
+  // true when it worked, otherwise the reason in plain words (the Ask AI panel shows it in its own conversation)
+  const applyChange = async (text: string = feedback): Promise<true | string> => { if (!d) return "The draft is not loaded yet."; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
     try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief ?? { name: d.name.slice(0, 80), kind: "Website", about: `The existing website "${d.name.slice(0, 60)}". Keep its real content, its pages and its design; change only what is asked.` }, previous: { files: d.files.filter((f) => !f.b64), feedback: text } } });
-      await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${text.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); return true; } catch (e) { setErr((e as Error).message); return false; } finally { setBusy(""); } };
+      await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${text.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); return true; } catch (e) { const m = (e as Error).message || "The AI did not answer."; setErr(m); return m; } finally { setBusy(""); } };
   // the publish check's problems (placeholders, contact fallback, broken links, a page still being built): shown as a list, with "Publish anyway"
   const [pubProblems, setPubProblems] = useState<{ id: string; page?: string; message: string }[]>([]);
   const publish = async (force = false) => { setErr(""); setBusy("Publishing…");
@@ -178,7 +205,7 @@ background:conic-gradient(from 210deg,#f26f2c,#ff9a5a,#e8501a,#f26f2c);box-shado
         {err && !pubProblems.length && !pubOpen && <p className="err-text" role="alert" style={{ margin: 0 }}>{err}</p>}
         <AiPanel ref={aiRef} draftId={id} page={page} sel={sel} secs={secs} busy={!!busy} onApplied={onClickSaved} onClearSel={clearSel} wholeSite={(t) => applyChange(t)}
           presets={[{ label: "Make it look less AI-made", text: LESS_AI }, { label: "Full check and polish", text: FULL_POLISH }, { label: "Bigger, bolder hero", text: "Make the first section bigger and bolder, with a stronger headline and one clear button." }]}
-          onClose={() => setAiPanel(false)} />
+          onClose={() => setAiPanel(false)} onSectionAction={(index, action) => secAct(index, action)} />
       </div> : err && !pubProblems.length && !pubOpen ? <p className="err-text" role="alert" style={{ gridColumn: "1 / -1", margin: 0 }}>{err}</p> : null) : <div style={{ display: "contents" }}>
         {d.websiteId ? <div className="card"><h2 style={{ marginTop: 0 }}>Published</h2><p className="mut">This draft is already a website.</p><Link className="btn dark" href="/websites">Open Websites</Link></div>
         : <form className="card" onSubmit={(e) => { e.preventDefault(); publish(); }}><h2 style={{ marginTop: 0 }}>Last step: publish</h2>

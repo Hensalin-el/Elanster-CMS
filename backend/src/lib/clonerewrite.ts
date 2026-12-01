@@ -13,7 +13,8 @@ import { enforceBrand } from "./brand";
 import { findStockPhotos } from "./stockphotos";
 import { photoQueries, siteTypeOf } from "./prompts";
 import { forKind, painFor } from "./universal";
-import { deletePage, duplicatePage, homePath, listPages, relabelMenu, reorderPages, setMenu, setStatus, slugFrom, slugOf, updatePage } from "./pagemanager";
+import { addToMenus, dedupeMenus, deletePage, duplicatePage, homePath, listPages, relabelMenu, reorderPages, setStatus, slugFrom, slugOf, updatePage } from "./pagemanager";
+import { localizeRemaining } from "./refclone";
 
 /* "Copy the whole website, then make it mine": a reference's demo has been copied into a draft (refclone.ts); this swaps its content for the client's.
    - Every piece of text goes to the AI in a few batches (one call per ~200 texts, the fixed instructions are cached) and comes back as new words for the
@@ -122,6 +123,31 @@ export function rewritable(files: DraftFile[]): { key: string; tag: string; text
 // reference pages nobody needs are removed, and the menu and page order follow the client's list. Pictures are never touched here.
 const PLAN_SYSTEM = `You match a client's wanted pages to the pages of a copied website. Reply with ONE JSON object and nothing else: {"pages":[{"name":"<client's page name>","from":"<file of the copied page whose layout suits it best>"}]}.
 Rules: the first entry is the client's home page and uses the copied home page. Every wanted page gets exactly one entry, in the client's order. Two wanted pages may share the same "from" file when no other page fits. Prefer a page whose title or heading names the same thing; otherwise choose an inner page with a simple layout over the home page. Use only files from the list.`;
+
+/** Framer's brand is often a text link in the nav, named after the reference ("LuxDin"). Mark that link so the page-menu edits below do not treat it as a
+    page link and rename it to "Home"; brandSwap then swaps its text for the client's name with every other mention. */
+function markBrand(files: DraftFile[], refName: string): DraftFile[] {
+  const core = refName.replace(/\b(church|religion|html|template|wordpress|theme|website|webflow|framer)\b/gi, "").replace(/\s+/g, " ").trim();
+  if (core.length < 3) return files;
+  const want = core.toLowerCase();
+  return files.map((f) => {
+    if (f.b64 || !/\.html?$/i.test(f.path)) return f;
+    let any = false;
+    const next = f.content.replace(/<nav\b[\s\S]*?<\/nav>/gi, (block) => {
+      let done = false;
+      const changed = block.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, (m, body: string) => {
+        if (done) return m; const text = clean(body).toLowerCase();
+        if (text !== want && text !== `${want} logo`) return m;
+        done = true;
+        return /class\s*=/.test(m) ? m.replace(/class\s*=\s*"([^"]*)"/i, 'class="$1 brand-wordmark"') : m.replace(/>$/, ' class="brand-wordmark">');
+      });
+      if (done) any = true;
+      return changed;
+    });
+    if (!any) return f;
+    return { ...f, content: next };
+  });
+}
 async function planPages(files: DraftFile[], wanted: string[], notes: string[]): Promise<{ files: DraftFile[]; source: unknown }> {
   let cur = files; let src: unknown = {};
   const list = listPages(cur, src); const home = homePath(cur); const names = [...new Set(wanted.map((w) => w.trim()).filter(Boolean))].slice(0, 12);
@@ -140,13 +166,17 @@ async function planPages(files: DraftFile[], wanted: string[], notes: string[]):
     const { name, from } = plan[i]; const label = name.trim().slice(0, 40); if (label.length < 2) continue;
     if (i === 0) { used.add(home); order.push(home); cur = relabelMenu(cur, home, label); continue; }
     let path = from;
-    if (used.has(from)) { const d = duplicatePage(cur, src, from); if (!d.ok) continue; cur = d.files; src = d.source; path = d.path!; const s = setStatus(cur, src, path, "published"); if (s.ok) src = s.source; const m = setMenu(cur, src, path, true, label); if (m.ok) cur = m.files; }
+    if (used.has(from)) { const d = duplicatePage(cur, src, from); if (!d.ok) continue; cur = d.files; src = d.source; path = d.path!; const s = setStatus(cur, src, path, "published"); if (s.ok) src = s.source; cur = addToMenus(cur, path, label); }
     used.add(path); known.add(path);
     const u = updatePage(cur, src, { path, title: label, slug: slugFrom(label) === slugOf(path) ? undefined : uniqueFor(cur, label), navLabel: label });
-    if (u.ok) { cur = u.files; src = u.source; path = u.path ?? path; } order.push(path);
+    if (u.ok) { cur = u.files; src = u.source; path = u.path ?? path; }
+    // a wanted page is a page of the site's menu, even when the reference kept its own copy of it out of its menu (Framer often leaves category pages out)
+    const m = addToMenus(cur, path, label); cur = m;
+    order.push(path);
   }
   for (const p of listPages(cur, src)) if (!p.home && !order.includes(p.path) && !used.has(p.path)) { const d = deletePage(cur, src, p.path, "home"); if (d.ok) { cur = d.files; src = d.source; } }
   const ro = reorderPages(cur, src, order); if (ro.ok) { cur = ro.files; src = ro.source; }
+  cur = dedupeMenus(cur);
   notes.push(`Pages: ${order.length} page(s) built on the reference's layouts to match your list.`);
   return { files: cur, source: src };
 }
@@ -248,12 +278,58 @@ export function makeResponsive(files: DraftFile[]): { files: DraftFile[]; mediaQ
   return { files: cur, mediaQueries: report.mediaQueries, notes: report.notes };
 }
 
+/** A copied Framer page often has no h1 (its title band is made of styled divs) or has two. Promote the first real h2 on a page that has none, and demote
+    every h1 after the first, keeping the element's classes and inline styles so the page looks exactly as copied. */
+function singleH1(files: DraftFile[]): { files: DraftFile[]; changed: number } {
+  const isElement = (n: AnyNode): n is Element => n.type === "tag";
+  const textOfEl = (el: Element): string => el.children.map((c) => (c.type === "text" ? (c as unknown as { data: string }).data : isElement(c) ? textOfEl(c) : "")).join(" ").replace(/\s+/g, " ").trim();
+  const spanOf = (el: Element) => { const p = el as unknown as { startIndex?: number | null; endIndex?: number | null }; return p.startIndex != null && p.endIndex != null ? { start: p.startIndex, end: p.endIndex } : null; };
+  let changed = 0;
+  const out = files.map((f) => {
+    if (f.b64 || !/\.html?$/i.test(f.path)) return f;
+    const doc = parseDocument(f.content, { withStartIndices: true, withEndIndices: true });
+    const heads: { el: Element; chrome: boolean; text: string }[] = [];
+    const walk = (n: AnyNode, chrome: boolean) => {
+      if (!isElement(n)) return;
+      const inChrome = chrome || /^(header|nav|footer)$/.test(n.name);
+      if (/^h[1-3]$/.test(n.name)) heads.push({ el: n, chrome: inChrome, text: textOfEl(n) });
+      n.children.forEach((c) => walk(c, inChrome));
+    };
+    doc.children.forEach((c) => walk(c, false));
+    const edits: { start: number; end: number; text: string }[] = [];
+    const first = heads.filter((h) => h.el.name === "h1");
+    if (!first.length) {
+      const cand = heads.find((h) => h.el.name === "h2" && !h.chrome && h.text.length >= 4)
+        ?? heads.find((h) => h.el.name === "h2" && h.text.length >= 4)
+        ?? heads.find((h) => h.el.name === "h3" && !h.chrome && h.text.length >= 4);
+      const sp = cand && spanOf(cand.el); const tag = cand?.el.name;
+      const closeTag = tag === "h3" ? "</h3" : "</h2";
+      const close = sp ? f.content.lastIndexOf(closeTag, sp.end) : -1;
+      if (sp && close >= sp.start) {
+        edits.push({ start: sp.start, end: sp.start + 3, text: "<h1" }, { start: close, end: close + 4, text: "</h1" });
+      }
+    } else if (first.length > 1) {
+      for (const h of first.slice(1)) {
+        const sp = spanOf(h.el); if (!sp) continue;
+        const close = f.content.lastIndexOf("</h1", sp.end); if (close < sp.start) continue;
+        edits.push({ start: sp.start, end: sp.start + 3, text: "<h2" }, { start: close, end: close + 4, text: "</h2" });
+      }
+    }
+    if (!edits.length) return f;
+    let html = f.content;
+    for (const e of edits.sort((a, b) => b.start - a.start)) html = html.slice(0, e.start) + e.text + html.slice(e.end);
+    changed++; return { ...f, content: html };
+  });
+  return { files: out, changed };
+}
+
 export async function rewriteClone(files: DraftFile[], brief: Brief, o: { existing?: string; logo?: Upload; images?: Upload[]; ai?: boolean; color?: string; refName?: string; creator?: string; online?: boolean; onStep?: (s: string) => void } = {}): Promise<{ files: DraftFile[]; report: RewriteReport; source: unknown }> {
   const report: RewriteReport = { texts: 0, changedTexts: 0, batches: 0, pictures: 0, placeholders: 0, mediaQueries: 0, notes: [] };
   let cur = files; let source: unknown = {};
 
   // 0) pages: the copy gets the client's pages
   o.onStep?.("Choosing which pages to keep and naming them like yours…");
+  if (o.refName) cur = markBrand(cur, o.refName);
   if (o.ai !== false && brief.pages?.length) { const p = await planPages(cur, brief.pages, report.notes); cur = p.files; source = p.source; }
 
   // 0b) the menu lists only pages the copy has
@@ -261,11 +337,18 @@ export async function rewriteClone(files: DraftFile[], brief: Brief, o: { existi
 
   { const d = relinkDead(cur); cur = d.files; if (d.changed) report.notes.push(`${d.changed} link(s) to pages this site does not have now go to the home page.`); }
 
+  // 0c) pages that stayed may still point at the reference's storage, because the first copy's download budget went to pages the client did not want
+  o.onStep?.("Downloading the pictures and fonts the kept pages still need…");
+  { const l = await localizeRemaining(cur); cur = l.files; if (l.localized) report.notes.push(`${l.localized} more picture(s) and font file(s) were downloaded, so the kept pages no longer load them from the reference's storage.`); }
+
   // 1) text
   o.onStep?.(`Rewriting every text for ${yourKind(brief.kind)} (the longest step, 2 to 5 minutes)…`);
   { const t = await rewriteTexts(cur, brief, { existing: o.existing, ai: o.ai }); cur = t.files; report.texts = t.texts; report.changedTexts = t.changed; report.batches = t.batches; report.notes.push(...t.notes); }
   if (o.ai !== false) { try { const a = await rewriteAttributes(cur, brief, o.existing ?? ""); cur = a.files; if (a.changed) report.notes.push(`${a.changed} picture description(s), tooltip(s), form placeholder(s) and button label(s) were rewritten too.`); if (a.note) report.notes.push(a.note); } catch (e) { report.notes.push(`Picture descriptions and button labels were not rewritten (${(e as Error).message.slice(0, 120)}).`); } }   // the texts above stand
   if (o.ai !== false) { try { const v = await varyRepeats(cur, brief, o.existing ?? ""); cur = v.files; if (v.varied) report.notes.push(`${v.varied} repeated sentence(s) on cards and lists were rewritten so each item says something different.`); if (v.note) report.notes.push(v.note); } catch (e) { report.notes.push(`Repeated sentences on cards were not rewritten (${(e as Error).message.slice(0, 120)}).`); } }   // the first rewrite stands
+
+  // 1c) one main heading per page: the copied Framer pages often have none (their title is styled divs) or have several
+  { const h = singleH1(cur); cur = h.files; if (h.changed) report.notes.push(`${h.changed} page(s) now have exactly one main heading, so search engines and screen readers can tell what each page is about.`); }
 
   { const st = removeInventedStats(cur, brief, o.existing ?? ""); cur = st.files; if (st.removed) report.notes.push(`${st.removed} strip(s) of big figures from the reference (members, events, years) were removed, because those numbers are not yours. Add your own real figures with Add section if you want them.`); }
 
@@ -284,7 +367,7 @@ export async function rewriteClone(files: DraftFile[], brief: Brief, o: { existi
   let stock: { path: string; content: string; credit: string }[] = [];
   if (o.online !== false && rest.length > own.length) {
     // the searches fit the client's kind of business; a software product gets none (a stock photo of strangers would pose as its team or customers)
-    for (const q of photoQueries(brief.kind)) { try { stock.push(...await findStockPhotos(q, 3)); } catch { /* the search is a nice-to-have */ } if (stock.length >= Math.min(14, rest.length - own.length)) break; }
+    for (const q of photoQueries(brief.kind, [brief.name, brief.notes].filter(Boolean).join(" "))) { try { stock.push(...await findStockPhotos(q, 3)); } catch { /* the search is a nice-to-have */ } if (stock.length >= Math.min(14, rest.length - own.length)) break; }
     stock = stock.filter((p, i, a) => a.findIndex((x) => x.content === p.content) === i);
   }
   const pool: Upload[] = [...own, ...stock.map((p, i): Upload => ({ name: `online-${i + 1}`, type: /\.png$/i.test(p.path) ? "image/png" : /\.webp$/i.test(p.path) ? "image/webp" : "image/jpeg", b64: p.content }))];

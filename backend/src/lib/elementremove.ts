@@ -67,3 +67,49 @@ export function duplicateElement(files: DraftFile[], page: string, path: number[
   const html = f.content.slice(0, r.end) + (inline ? `\n${indent}${raw}` : ` ${raw}`) + f.content.slice(r.end);
   return { ok: true, files: files.map((x) => (x === f ? { ...x, content: html } : x)) };
 }
+
+/** Moves an element to another place among its own siblings (dragged in the editor): `to` is the position it ends up at, counting element siblings
+    from 0. The element's markup moves as it is, so nothing inside it changes; a stale drag that no longer matches the page is refused. */
+export function moveElement(files: DraftFile[], page: string, path: number[], tags: string[], to: number): Res {
+  const f = files.find((x) => x.path === page && !x.b64); if (!f) return { ok: false, error: "That page was not found." };
+  const r = elementRange(f.content, path, tags); if (!r || !r.parent) return { ok: false, error: "That part of the page could not be found any more. Click it again." };
+  if (KEEP.has(r.el.name)) return { ok: false, error: "That part cannot be moved." };
+  const sibs = r.parent.children.filter(isEl); const from = sibs.indexOf(r.el);
+  if (!Number.isInteger(to) || to < 0 || to >= sibs.length) return { ok: false, error: "There is no such place to move it to." };
+  if (to === from) return { ok: true, files };
+  const target = sibs[to]; const t = pos(target); if (t.startIndex == null) return { ok: false, error: "That place could not be found." };
+  const tEnd = t.endIndex != null ? t.endIndex + 1 : elementRange(f.content, [...path.slice(0, -1), to], [...tags.slice(0, -1), target.name])?.end ?? -1;
+  if (tEnd < 0) return { ok: false, error: "That place could not be found." };
+  const html = f.content, raw = html.slice(r.start, r.end);
+  const at = to > from ? tEnd : t.startIndex;   // after the target when moving down, before it when moving up
+  const without = html.slice(0, r.start) + html.slice(r.end);
+  const shift = at > r.start ? r.end - r.start : 0;
+  const out = without.slice(0, at - shift) + raw + without.slice(at - shift);
+  return { ok: true, files: files.map((x) => (x === f ? { ...x, content: out } : x)) };
+}
+
+const CONTAINERS = new Set(["div", "section", "article", "aside", "main", "header", "footer", "figure", "li", "ul", "ol", "nav", "form", "p", "span", "a", "label", "blockquote", "td", "th"]);
+
+/** Moves an element into another container anywhere on the same page (a picture dragged out of one section into a box of another):
+    it becomes the `at`-th element child of the container (at the end when `at` is past the last child). A container inside the moved
+    element itself, or a stale path on either side, is refused. One step in History. */
+export function moveElementInto(files: DraftFile[], page: string, path: number[], tags: string[], toPath: number[], toTags: string[], at: number): Res {
+  const f = files.find((x) => x.path === page && !x.b64); if (!f) return { ok: false, error: "That page was not found." };
+  const html = f.content;
+  const r = elementRange(html, path, tags); if (!r || !r.parent) return { ok: false, error: "That part of the page could not be found any more. Click it again." };
+  if (KEEP.has(r.el.name)) return { ok: false, error: "That part cannot be moved." };
+  const t = elementRange(html, toPath, toTags); if (!t) return { ok: false, error: "The place you dropped it could not be found. Try again." };
+  if (!CONTAINERS.has(t.el.name)) return { ok: false, error: "It cannot be put inside that." };
+  if (t.start >= r.start && t.start < r.end) return { ok: false, error: "It cannot be put inside itself." };
+  const kids = t.el.children.filter(isEl).filter((c) => c !== r.el);
+  let ins: number;
+  if (Number.isInteger(at) && at >= 0 && at < kids.length) {
+    const k = pos(kids[at]).startIndex; if (k == null) return { ok: false, error: "That place could not be found." }; ins = k;
+  } else {
+    const close = html.lastIndexOf("</", t.end - 1); if (close < t.start) return { ok: false, error: "It cannot be put inside that." }; ins = close;
+  }
+  if (ins > r.start && ins < r.end) return { ok: false, error: "It cannot be put inside itself." };
+  const raw = html.slice(r.start, r.end);
+  const out = ins <= r.start ? html.slice(0, ins) + raw + html.slice(ins, r.start) + html.slice(r.end) : html.slice(0, r.start) + html.slice(r.end, ins) + raw + html.slice(ins);
+  return out === html ? { ok: true, files } : { ok: true, files: files.map((x) => (x === f ? { ...x, content: out } : x)) };
+}

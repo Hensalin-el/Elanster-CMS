@@ -6,6 +6,10 @@
    personalised afterward with the text editor built in Phase A (DraftTextEditor), the same way a template's content
    is. Keep this list small and genuinely distinct rather than five near-identical card grids. */
 
+import { PACK_A } from "./sectionpack-a";
+import { PACK_B } from "./sectionpack-b";
+import { PACK_C } from "./sectionpack-c";
+
 export type SectionVariant = { id: string; name: string; description: string; html: string };
 /** `place`: where it goes when the person does not pick a spot: "header" and "footer" replace the page's own (one step in History), "top" goes at the start of the main area. */
 export type SectionType = { key: string; label: string; variants: SectionVariant[]; place?: "top" | "header" | "footer"; cat?: string };
@@ -31,12 +35,12 @@ const TESTIMONIALS: SectionVariant[] = [
         <p style="margin:0 0 16px;line-height:1.55">&ldquo;Short, specific testimonial ${i}. Replace with a real quote from a real customer.&rdquo;</p>
         <div style="font-weight:600;font-size:14px">Name ${i}</div><div style="color:${muted};font-size:13px">Role, Company</div></div>`).join("")}
     </div>`) },
-  { id: "t3", name: "Scrolling row", description: "A horizontally scrolling row of quotes — good for more than three.", html: wrap(`
+  { id: "t3", name: "Quotes carousel", description: "A carousel of quotes with arrows, dots and swipe — good for more than three.", html: wrap(`
     <h2 style="margin:0 0 24px;font-size:clamp(24px,3vw,32px)">Why people choose us</h2>
-    <div style="display:flex;gap:18px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin">
-      ${[1, 2, 3, 4].map((i) => `<div style="flex:0 0 280px;background:${surface};border:1px solid ${border};border-radius:16px;padding:22px">
+    <div class="ui-carousel" data-carousel aria-label="Customer quotes" style="--carousel-item:min(320px,85%)">
+      <ul class="ui-carousel-track">${[1, 2, 3, 4].map((i) => `<li style="background:${surface};border:1px solid ${border};border-radius:16px;padding:22px">
         <p style="margin:0 0 14px;line-height:1.5">&ldquo;Quote ${i} goes here — keep it short and specific.&rdquo;</p>
-        <div style="font-weight:600;font-size:14px">Name ${i}</div></div>`).join("")}
+        <div style="font-weight:600;font-size:14px">Name ${i}</div></li>`).join("")}</ul>
     </div>`) },
   { id: "t4", name: "Photo + quote split", description: "A portrait photo beside one longer, detailed quote.", html: wrap(`
     <div style="display:grid;grid-template-columns:200px 1fr;gap:36px;align-items:center">
@@ -670,6 +674,24 @@ const withTones = (t: SectionType): SectionType => t.place === "header" || t.pla
     const showTones = show.map((v, i) => toned(v, i % 2 ? "tint" : "dark")).filter((x): x is SectionVariant => !!x);
     return { ...t, variants: [...show, ...showTones, ...base, ...tones] };
   })();
-export const SECTION_LIBRARY: SectionType[] = BASE_LIBRARY.map(withTones);
+/* MOTION: every design moves. A design that does not drive the motion kit itself gets its heading rising in word by word and its rows and grids
+   entering item by item, with the kind of entrance varied from design to design so two neighbouring sections never move the same way. */
+const KINDS = ["rise", "fade", "scale", "left", "right"];
+const MOVES = /\bdata-(?:words|reveal|stagger|mask|parallax|count|marquee|carousel|tilt|spotlight|mesh|tabs|bar)(?=[\s=>])/;
+export function withMotion(v: SectionVariant, n: number): SectionVariant {
+  if (MOVES.test(v.html)) return v;
+  const kind = KINDS[n % KINDS.length]; let html = v.html.replace(/<(h1|h2)(\s|>)/, (_m, t: string, after: string) => `<${t} data-words${after}`);
+  let grids = 0;
+  html = html.replace(/<(div|ul|ol)( style="[^"]*display:(?:grid|flex)[^"]*")/g, (m, t: string, st: string) => (grids++ < 3 ? `<${t} data-stagger="${KINDS[(n + grids) % KINDS.length]}"${st}` : m));
+  if (!grids) html = /<div style="max-width/.test(html) ? html.replace(/<div style="max-width/, `<div data-reveal="${kind}" style="max-width`) : html.replace(/(<section[^>]*>[\s\S]*?<)(div|blockquote|figure)(\s|>)/, `$1$2 data-reveal="${kind}"$3`);
+  return html === v.html ? v : { ...v, html };
+}
+const PACKS: Record<string, SectionVariant[]>[] = [PACK_A, PACK_B, PACK_C];
+const withPack = (t: SectionType): SectionType => {
+  if (t.place === "header" || t.place === "footer") return t;
+  const extra = PACKS.flatMap((p) => p[t.key] ?? []);
+  return { ...t, variants: [...extra, ...t.variants.map(withMotion)] };
+};
+export const SECTION_LIBRARY: SectionType[] = BASE_LIBRARY.map(withTones).map(withPack);
 
 export const findVariant = (type: string, id: string) => SECTION_LIBRARY.find((t) => t.key === type)?.variants.find((v) => v.id === id) ?? null;

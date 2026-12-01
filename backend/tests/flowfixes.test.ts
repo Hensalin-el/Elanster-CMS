@@ -86,3 +86,14 @@ test("the kit's preloader is shipped only when a page uses it, lifts by CSS alon
   assert.ok(pruneKit([page(`<div data-reveal>x</div>`), ...kit.files]).removed.includes("preloader"));
   assert.ok(!pruneKit([page(`<div data-preloader="fade"></div><div data-reveal>x</div>`), ...kit.files]).removed.includes("preloader"));
 });
+
+test("an element dragged among its neighbours moves as it is; a stale path is refused", async () => {
+  const { moveElement } = await import("../src/lib/elementremove");
+  const page = `<!doctype html><html><head></head><body><div class="row"><a class="a">A</a><a class="b">B</a><img src="x.png" alt="x"><a class="c">C</a></div></body></html>`;
+  const files = [{ path: "index.html", content: page }];
+  const order = (r: { ok: boolean; files?: { content: string }[] }) => [...(r as { files: { content: string }[] }).files[0].content.matchAll(/class="(\w)"|<img/g)].map((m) => m[1] ?? "img").join("");
+  assert.equal(order(moveElement(files, "index.html", [0, 0], ["div", "a"], 3)), "bimgca", "A moved down to the end");
+  assert.equal(order(moveElement(files, "index.html", [0, 3], ["div", "a"], 0)), "cabimg", "C moved up to the start");
+  assert.equal(order(moveElement(files, "index.html", [0, 2], ["div", "img"], 0)), "imgabc", "a picture moves too");
+  assert.equal(moveElement(files, "index.html", [0, 1], ["div", "img"], 0).ok, false, "the tag no longer matches: refused");
+});

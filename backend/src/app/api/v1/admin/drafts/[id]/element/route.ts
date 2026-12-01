@@ -5,9 +5,9 @@ import { draftFields } from "@/lib/draftfields";
 import { commitDraft } from "@/lib/drafthistory";
 import { recolorSvg, setElementAttr, setElementAttrs, setElementStyle } from "@/lib/elementstyle";
 import { repointImage } from "@/lib/draftassets";
-import { duplicateElement, removeElement } from "@/lib/elementremove";
+import { duplicateElement, moveElement, moveElementInto, removeElement } from "@/lib/elementremove";
 import { embedSrc, safeUrl } from "@/lib/elements";
-import { applyVariant, deleteSection, duplicateSection, instructSection, listSections, moveSection, toggleSection } from "@/lib/sectionstyles";
+import { applyVariant, deleteSection, pasteSection, duplicateSection, instructSection, listSections, moveSection, toggleSection } from "@/lib/sectionstyles";
 import { setThemeVars } from "@/lib/theme";
 import { hasAiKey } from "@/lib/aisite";
 import { hit } from "@/lib/ratelimit";
@@ -29,6 +29,9 @@ const body = z.union([
   z.object({ op: z.literal("section"), page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), action: z.enum(["up", "down", "first", "last", "delete", "duplicate", "hide", "show"]) }),
   z.object({ op: z.literal("remove"), ...where }),
   z.object({ op: z.literal("duplicate"), ...where }),
+  z.object({ op: z.literal("move"), ...where, to: z.number().int().min(0).max(5000) }),
+  z.object({ op: z.literal("moveInto"), ...where, toPath: z.array(z.number().int().min(0).max(5000)).min(1).max(40), toTags: z.array(z.string().max(20)).min(1).max(40), at: z.number().int().min(0).max(5000) }),
+  z.object({ op: z.literal("paste"), from: z.object({ page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), hash: z.string().max(80).optional() }), page: z.string().min(1).max(200), after: z.number().int().min(0).max(300).nullable(), cut: z.boolean() }),
   z.object({ op: z.literal("instruct"), page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), instruction: z.string().trim().min(3).max(500) }),
 ]);
 
@@ -65,6 +68,9 @@ export const PUT = admin<Ctx>(async (req, c, user) => {
     }
     case "remove": { const r = removeElement(files, d.page, d.path, d.tags); return r.ok ? done(r.files, "Removed an element") : fail(r.error, 422); }
     case "duplicate": { const r = duplicateElement(files, d.page, d.path, d.tags); return r.ok ? done(r.files, "Duplicated an element") : fail(r.error, 422); }
+    case "move": { const r = moveElement(files, d.page, d.path, d.tags, d.to); return r.ok ? done(r.files, "Moved an element") : fail(r.error, 422); }
+    case "moveInto": { const r = moveElementInto(files, d.page, d.path, d.tags, d.toPath, d.toTags, d.at); return r.ok ? done(r.files, "Moved an element to another place") : fail(r.error, 422); }
+    case "paste": { const r = pasteSection(files, d.from, { page: d.page, after: d.after }, d.cut); return r.ok ? done(r.files, d.cut ? "Moved a section (cut and paste)" : "Pasted a copy of a section") : fail(r.error, 422); }
     case "instruct": {
       if (!hasAiKey()) return fail("The AI is not connected yet. Add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY to the backend settings.", 422);
       if (await hit(`styles:${user.id}`, 20, 3_600_000)) return fail("Limit reached: 20 AI requests per hour. Try again later.", 429);

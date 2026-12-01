@@ -532,7 +532,7 @@ body { background: var(--bg); }
 .frame .grid4 .stat:first-child { background: var(--soft); color: var(--ink); }
 .rail-nav a, .rail-me { position: relative; }
 .rail-nav a::after, .rail-me::after { content: attr(aria-label); position: absolute; left: 58px; top: 50%; transform: translateY(-50%); background: var(--navy); color: #fff; font-size: 12px; font-weight: 600;
-  padding: 5px 9px; border-radius: 8px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 5; }
+  padding: 5px 9px; border-radius: 8px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 100; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
 .rail-nav a:hover::after, .rail-me:hover::after { opacity: 1; }
 @media (max-width: 560px) { .crumb { display: none; } }
 

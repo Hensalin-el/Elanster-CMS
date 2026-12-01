@@ -41,12 +41,20 @@ type RefItem = { abs: string; raws: Set<string> };
 export type Pair = [string, string];
 type Page = { url: string; html: string; file: string };
 
+/* Attribute values are HTML-escaped: a Framer srcset says "&amp;width=…", and the literal text is not a working URL. Decode it before asking for the
+   picture, but keep the escaped spelling too, because that is what the page's HTML must be rewritten from. */
+const decodeRef = (raw: string) => raw.replace(/&amp;/gi, "&").replace(/&#0*38;/g, "&");
+/* One picture is often named many times with different resize parameters (srcset candidates). They are one file to download and one file to store. */
+const assetKey = (abs: string) => { try { const u = new URL(abs); if (ASSET_EXT.test(u.pathname)) return u.origin + u.pathname; } catch { /* not an address */ } return abs; };
+
 const addRef = (map: Map<string, RefItem>, raw: string, base: string) => {
   try {
-    const u = new URL(raw, base);
+    const clean = decodeRef(raw);
+    const u = new URL(clean, base);
     if (!/^https?:$/.test(u.protocol)) return;
-    const abs = u.toString(); const hit = map.get(abs);
-    if (hit) hit.raws.add(raw); else map.set(abs, { abs, raws: new Set([raw]) });
+    const abs = u.toString(); const key = assetKey(abs); const hit = map.get(key);
+    if (hit) { hit.raws.add(raw); if (clean !== raw) hit.raws.add(clean); }
+    else map.set(key, { abs, raws: new Set(clean === raw ? [raw] : [raw, clean]) });
   } catch { /* not an address */ }
 };
 
@@ -103,8 +111,14 @@ const getText = async (url: string, max: number): Promise<{ text: string; url: s
 /** Downloads one asset and returns the draft file plus the replacements for every way the page spelled its address. */
 async function downloadAsset(item: RefItem, index: number, spent: { n: number }): Promise<{ file: DraftFile; pairs: Pair[] } | null> {
   if (spent.n >= TOTAL_ASSET_BYTES) return null;
-  let r; try { r = await fetchPublic(item.abs, { maxBytes: ASSET_BYTES, timeoutMs: 15_000, headers: { "user-agent": UA, accept: "image/*,font/*,*/*" } }); } catch { return null; }
-  if (!r.ok) return null;
+  // the srcset variants of one picture only differ in resize parameters, so the original is asked for once; if that fails, the named variant is used
+  const plain = (() => { try { const u = new URL(item.abs); return /(^|&)(scale-down-to|width|height)=/.test(u.search.slice(1)) ? u.origin + u.pathname : ""; } catch { return ""; } })();
+  let r: Awaited<ReturnType<typeof fetchPublic>> | null = null;
+  for (const u of [...new Set([plain, item.abs].filter(Boolean))]) {
+    try { r = await fetchPublic(u, { maxBytes: ASSET_BYTES, timeoutMs: 15_000, headers: { "user-agent": UA, accept: "image/*,font/*,*/*" } }); } catch { r = null; }
+    if (r?.ok) break;
+  }
+  if (!r?.ok) return null;
   if (spent.n + r.buf.length > TOTAL_ASSET_BYTES) return null;
   const u = new URL(item.abs); const ext = (u.pathname.match(/\.(png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i)?.[1] ?? "").toLowerCase();
   const type = sniffImage(r.buf);
@@ -116,7 +130,7 @@ async function downloadAsset(item: RefItem, index: number, spent: { n: number })
   const textFile = ext === "svg" && !type;
   const file: DraftFile = textFile ? { path, content: r.buf.toString("utf8") } : { path, content: r.buf.toString("base64"), b64: true };
   spent.n += r.buf.length;
-  const pairs: Pair[] = [[item.abs, path], ...[...item.raws].map((raw): Pair => [raw, path])];
+  const pairs: Pair[] = [...new Set([item.abs, ...(plain ? [plain] : []), ...item.raws])].map((raw): Pair => [raw, path]);
   return { file, pairs };
 }
 
@@ -148,6 +162,35 @@ export function rewriteLinks(text: string, pairs: Pair[]): string {
   return text
     .replace(/(\s(?:href|src|action|data-href|content)\s*=\s*)(["'])([^"'<>]*)\2/gi, (_m, p: string, q: string, v: string) => p + q + swap(v) + q)
     .replace(/("(?:url|@id|item|href)"\s*:\s*")([^"]*)(")/g, (_m, a: string, v: string, b: string) => a + swap(v) + b);
+}
+
+/** Downloads the pictures and fonts that a kept page still asks another site for. The first copy has one fixed budget and may have spent it on pages that
+    the client's page list later removed; this second, smaller pass fills the gaps for the pages that stayed, so the finished site is not hot-linked to the
+    reference's storage. Google Fonts and video hosts stay online. */
+export async function localizeRemaining(files: DraftFile[], max = 200): Promise<{ files: DraftFile[]; localized: number }> {
+  const refs = new Map<string, RefItem>();
+  const take = (raw: string) => {
+    try { const u = new URL(decodeRef(raw), "https://example.invalid/"); if (!/^https?:$/.test(u.protocol) || !ASSET_EXT.test(u.pathname) || KEEP_EXTERNAL.test(u.hostname)) return; addRef(refs, raw, "https://example.invalid/"); } catch { /* not an address */ }
+  };
+  for (const f of files) {
+    if (f.b64 || !/\.(html?|css)$/i.test(f.path)) continue;
+    for (const m of f.content.matchAll(/(?:src|href|poster|data-src|data-bg|data-background|content)\s*=\s*(["'])([^"']*)\1/gi)) if (/^https?:\/\//i.test(m[2])) take(m[2]);
+    for (const m of f.content.matchAll(/srcset\s*=\s*(["'])([^"']*)\1/gi)) for (const part of m[2].split(",")) { const u = part.trim().split(/\s+/)[0] ?? ""; if (/^https?:\/\//i.test(u)) take(u); }
+    for (const m of f.content.matchAll(/url\(\s*(['"]?)(https?:\/\/[^'")]+)\1\s*\)/gi)) take(m[2]);
+  }
+  if (!refs.size) return { files, localized: 0 };
+  let index = 0; for (const f of files) { const m = /^(?:images|fonts)\/(\d+)\./.exec(f.path); if (m) index = Math.max(index, Number(m[1])); }
+  const spent = { n: 0 }; const pairs: Pair[] = []; const added: DraftFile[] = [];
+  for (const item of [...refs.values()].slice(0, max)) {
+    const r = await downloadAsset(item, ++index, spent); if (!r) continue;
+    added.push(r.file); pairs.push(...r.pairs);
+  }
+  const out = files.map((f) => {
+    if (f.b64 || !/\.(html?|css)$/i.test(f.path)) return f;
+    const ps = /\.css$/i.test(f.path) ? pairs.map(([a, b]): Pair => [a, relativeFrom(f.path, b)]) : pairs;
+    return { ...f, content: rewrite(f.content, ps) };
+  });
+  return { files: [...out, ...added], localized: added.length };
 }
 
 export async function cloneDemo(ref: Ref): Promise<{ files: DraftFile[]; pages: number; assets: number; url: string }> {

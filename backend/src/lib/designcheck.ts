@@ -24,7 +24,8 @@ export function designChecks(files: DraftFile[]): Result[] {
   const gradText = rules.filter((r) => /background-clip\s*:\s*text/i.test(r.body) && /gradient/i.test(r.body + css.slice(0, 0)));
   add("gradient-text", "No text filled with a gradient", gradText.length > 0, `${gradText.length} rule(s) fill text with a gradient (${gradText.slice(0, 2).map((r) => r.sel.slice(0, 30)).join(", ")}). Use one solid colour.`, "No gradient text.");
 
-  const glow = rules.filter((r) => /box-shadow\s*:[^;]*\b(\d{2,3})px\b[^;]*rgba?\((?!0\s*,\s*0\s*,\s*0)/i.test(r.body) && /(?:\d+(?:px)?\s+){2}(?:[3-9]\d|\d{3})px/.test(r.body) || /text-shadow\s*:[^;]*\b(?:1[2-9]|[2-9]\d)px[^;]*rgba?\((?!0\s*,\s*0\s*,\s*0)/i.test(r.body) || /drop-shadow\(\s*0\s+0\s+\d{2,}px/i.test(r.body));
+  // a glow is a coloured haze centred on the element (no offset); a tinted drop shadow that falls below the element is an ordinary shadow
+  const glow = rules.filter((r) => /box-shadow\s*:\s*(?:[^;]*,\s*)?(?:inset\s+)?0(?:px)?\s+0(?:px)?\s+(?:[2-9]\d|\d{3})px[^;,]*(?:rgba?\((?!0\s*,\s*0\s*,\s*0)|#[0-9a-f]{3,8}\b(?<!#000)|var\(--(?:accent|primary))/i.test(r.body) || /text-shadow\s*:[^;]*\b(?:1[2-9]|[2-9]\d)px[^;]*rgba?\((?!0\s*,\s*0\s*,\s*0)/i.test(r.body) || /drop-shadow\(\s*0\s+0\s+\d{2,}px/i.test(r.body));
   add("glow", "No glowing effects", glow.length > 1, `${glow.length} rules add a coloured glow (${glow.slice(0, 2).map((r) => r.sel.slice(0, 30)).join(", ")}). Use a quiet, real shadow or none.`, "No glowing effects.");
 
   const grads = (css.match(/(?:linear|radial|conic)-gradient\(/g) ?? []).length; const scrim = (css.match(/gradient\([^)]*rgba?\(\s*0\s*,\s*0\s*,\s*0/g) ?? []).length;

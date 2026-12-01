@@ -178,6 +178,46 @@ export function addToMenu(files: DraftFile[], target: string, label: string): Dr
     return f.content.slice(0, at) + (src.cta ? `${raw}\n${indent}` : `\n${indent}${raw}`) + f.content.slice(at);
   });
 }
+/** Adds a page to every menu bar that already lists pages, not only to the first one: a copied Framer site keeps one bar per breakpoint
+    (desktop, tablet, phone, and a second "spacer" copy of each), and an edit to a single bar leaves the other breakpoints without the link. */
+export function addToMenus(files: DraftFile[], target: string, label: string): DraftFile[] {
+  const h = have(files);
+  return edit(files, (f) => {
+    let html = f.content; let changed = false; let m: RegExpExecArray | null;
+    const re = /<nav\b[\s\S]*?<\/nav>/gi; const blocks: { start: number; end: number; text: string }[] = [];
+    while ((m = re.exec(html))) blocks.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
+    for (const b of blocks.slice().reverse()) {
+      const links = navItems(b.text, f.path, h).filter((i) => i.target && isHtml(i.target));
+      if (links.length < 2) continue;   // a brand-only bar (the phone bar) is not where the page list lives
+      const once = addToMenu([{ ...f, content: b.text }], target, label)[0].content;
+      if (once === b.text) continue;
+      html = html.slice(0, b.start) + once + html.slice(b.end); changed = true;
+    }
+    return changed ? html : null;
+  });
+}
+/** One link per page in each menu bar. A copied Framer bar keeps a separate copy of the links for every breakpoint, and adding an entry can leave the
+    same page listed twice (once as a plain link, once as a button); only the first of each page stays, so the bar reads like a menu and not a list of repeats. */
+export function dedupeMenus(files: DraftFile[]): DraftFile[] {
+  const h = have(files);
+  return edit(files, (f) => {
+    let html = f.content; let changed = false; let m: RegExpExecArray | null;
+    const re = /<nav\b[\s\S]*?<\/nav>/gi; const blocks: { start: number; end: number; text: string }[] = [];
+    while ((m = re.exec(html))) blocks.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
+    for (const b of blocks.slice().reverse()) {
+      const seen = new Set<string>(); const kill: NavItem[] = [];
+      for (const i of navItems(b.text, f.path, h).sort((a, c) => a.start - c.start)) {
+        if (!i.target || !isHtml(i.target)) continue;
+        if (seen.has(i.target)) kill.push(i); else seen.add(i.target);
+      }
+      if (!kill.length) continue;
+      let block = b.text;
+      for (const i of kill.sort((a, c) => c.start - a.start)) block = block.slice(0, i.start) + block.slice(i.end);
+      html = html.slice(0, b.start) + block + html.slice(b.end); changed = true;
+    }
+    return changed ? html : null;
+  });
+}
 /** Gives the menu entries of a page a new label on every page. */
 export function relabelMenu(files: DraftFile[], target: string, label: string): DraftFile[] {
   const h = have(files);

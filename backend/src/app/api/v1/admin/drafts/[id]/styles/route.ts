@@ -20,7 +20,7 @@ export const GET = admin<Ctx>(async (req, c) => {
   const page = new URL(req.url).searchParams.get("page") || "index.html";
   const f = (cur.files as DraftFile[]).find((x) => x.path === page && !x.b64);
   if (!f) return fail("That page was not found", 404);
-  return json({ page, sections: listSections(f.content).map((s) => ({ index: s.index, tag: s.tag, label: s.label, kind: s.kind, start: s.start })) });
+  return json({ page, sections: listSections(f.content).map((s) => ({ index: s.index, tag: s.tag, label: s.label, kind: s.kind, start: s.start, hash: s.hash })) });
 }, { superOnly: true });
 
 const variant = z.object({ key: z.enum(["B", "C", "D"]), html: z.string().min(10).max(30_000), css: z.string().min(2).max(40_000), scope: z.string().max(12) });

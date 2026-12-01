@@ -8,7 +8,7 @@ import { MASTER_SYSTEM } from "./masterprompt";
 import { ANTI_SLOP, FUNCTIONAL, TESTING } from "./prompts";
 import { probeSite, type Check } from "./sitecheck";
 import { preserved } from "./finalverify";
-import { renderCheck } from "./rendercheck";
+import { renderCheck, shootUrl, withServedSite, type ShotImage } from "./rendercheck";
 import { enforceBrand } from "./brand";
 import { bindContacts } from "./contactbind";
 
@@ -25,13 +25,14 @@ const brief4 = (b: Brief) => b as Parameters<typeof probeSite>[1];
 export const agentEnabled = () => process.env.AGENT_REFINE !== "0" && !!agentProvider();
 
 const AGENT_RULES = `You are now refining a website that was already built. You work with tools, like a person at a computer.
-Method: 1) list_files and run_checks. 2) render_screenshot at 390 and at 1440 (and 768 when layout is in doubt) and show_reference; compare them honestly: layout, spacing, type, colour, picture crops, what the phone shows. 3) Fix the biggest problems first with write_file (always the COMPLETE new file). 4) run_checks and render_screenshot again to confirm. 5) Stop when the checks have no fail and the site is close to the reference, or after the steps allowed. Finish with 3 to 6 plain sentences: what you fixed, what is still different, what you could not fix.
+Method: 1) list_files and run_checks. 2) render_screenshot at 390 and at 1440 (and 768 when layout is in doubt), then render_screenshot with part 1, 2, 3... down the WHOLE page, and show_reference; compare them honestly: layout, spacing, type, colour, picture crops, what the phone shows. 3) Fix the biggest problems first with write_file (always the COMPLETE new file). 4) run_checks and render_screenshot again to confirm. 5) Stop when the checks have no fail and the site is close to the reference, or after the steps allowed. Finish with 3 to 6 plain sentences: what you fixed, what is still different, what you could not fix.
 Rules: change only what a problem or a visible difference requires. Never change the client's facts, names, times, phone, email, address or the brand colour. Never invent content. Never add external scripts or stylesheets. Never touch files under js/vendor or css/vendor. Keep every page, link and form working.`;
 
 export type AgentRefineResult = { files: DraftFile[]; notes: string[] };
 
-export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?: string; refName: string; facts?: string; cover?: AIImage; screens?: AIImage[]; render?: boolean; maxSteps?: number; onStep?: (s: string) => void }): Promise<AgentRefineResult> {
+export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?: string; refName: string; facts?: string; cover?: AIImage; screens?: AIImage[]; /** the reference's desktop frames from top to bottom */ pages?: AIImage[]; render?: boolean; maxSteps?: number; onStep?: (s: string) => void }): Promise<AgentRefineResult> {
   const notes: string[] = []; const state = { files }; const doRender = o.render !== false;
+  let pages: { files: DraftFile[]; shots: ShotImage[] } | null = null;   // the scrolled frames, taken once per version of the site
   const text = () => state.files.filter((f) => !f.b64);
   const tools: Tool[] = [
     { name: "list_files", description: "List every file of the website with its size.", parameters: { type: "object", properties: {} },
@@ -50,8 +51,14 @@ export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?
       } },
     { name: "run_checks", description: "Run the site's full check (pages, links, phone layout, motion, content, brand colour, contrast, contacts, AI look). Returns what is not ok.", parameters: { type: "object", properties: {} },
       run: async () => { const cs = probeSite(state.files, brief4(brief)); const bad = cs.filter((c) => c.status !== "ok"); return { text: `Problem points: ${score(cs)}.\n` + (bad.length ? bad.map((c) => `- [${c.status}] ${c.id}: ${c.label}. ${c.detail}`).join("\n") : "All checks are ok.") }; } },
-    { name: "render_screenshot", description: "Open the home page in a real browser at a width and return a screenshot of the first screen plus any measured problems (sideways scroll, broken pictures, low contrast, errors).", parameters: { type: "object", properties: { width: { type: "number", description: "390 (phone), 768 (tablet) or 1440 (desktop)" } }, required: ["width"] },
+    { name: "render_screenshot", description: "Open the home page in a real browser at a width and return a screenshot plus any measured problems (sideways scroll, broken pictures, low contrast, errors). Without part: the first screen. With part 1, 2, 3...: the desktop page scrolled down that many screens (800px each), so EVERY section can be compared with the reference, not only the top.", parameters: { type: "object", properties: { width: { type: "number", description: "390 (phone), 768 (tablet) or 1440 (desktop)" }, part: { type: "number", description: "optional: 1, 2, 3... to see further down the desktop page" } }, required: ["width"] },
       run: async (a) => {
+        const part = Math.floor(Number(a.part) || 0);
+        if (part > 0 && doRender) {
+          if (!pages || pages.files !== state.files) pages = { files: state.files, shots: await withServedSite(state.files, (base, home) => shootUrl(`${base}/${home}`, { allowLocal: true, slices: 14 })).then((r) => r.shots.slice(0, -1)).catch(() => []) };   // the last frame is the phone view
+          const s = pages.shots[part];
+          return s ? { text: `The home page at 1440px, scrolled down ${part} screen(s) (${part * 800}px). Parts available: 1 to ${pages.shots.length - 1}.`, images: [{ type: "image/jpeg", b64: s.b64 }] } : { text: `There is no part ${part}: the page ends earlier. Parts available: 1 to ${Math.max(0, pages.shots.length - 1)}.` };
+        }
         if (!doRender) return { text: "Screenshots are not available on this server. Use run_checks and reading the files instead." };
         const r = await renderCheck(state.files, { shots: true, deep: false });
         if (!r.available) return { text: "No browser is installed on this server, so no screenshot can be taken. Use run_checks and the files." };
@@ -60,8 +67,12 @@ export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?
         const issues = r.checks.filter((c) => c.status !== "ok").map((c) => `- [${c.status}] ${c.label}: ${c.detail}`).join("\n");
         return { text: `Screenshot of the home page at ${shot?.width ?? want}px (first screen).\n${issues || "No rendering problems measured."}`, images: shot?.dataUrl ? [{ type: "image/png", b64: shot.dataUrl.split(",")[1] }] : [] };
       } },
-    { name: "show_reference", description: "Show the reference website's cover picture and the design facts read from it, to compare against.", parameters: { type: "object", properties: {} },
-      run: async () => ({ text: `Reference: ${o.refName}\n${o.facts || "(no design facts could be read)"}`, images: [...(o.cover ? [o.cover] : []), ...(o.screens ?? [])].slice(0, 5) }) },
+    { name: "show_reference", description: "Show the reference website to compare against. Without part: its cover picture, its first screen and the design facts read from it. With part 1, 2, 3...: the reference's page further down, one frame at a time, so each of its sections can be set beside the same part of this site (render_screenshot with the same part).", parameters: { type: "object", properties: { part: { type: "number", description: "optional: 1, 2, 3... to see further down the reference" } } },
+      run: async (a) => {
+        const desk = o.pages ?? []; const part = Math.floor(Number(a?.part) || 0);
+        if (part > 0) { const s = desk[part]; return s ? { text: `The reference, part ${part} of ${desk.length - 1} (further down its page).`, images: [s] } : { text: `The reference has no part ${part}. Parts available: 1 to ${Math.max(0, desk.length - 1)}.` }; }
+        return { text: `Reference: ${o.refName}${desk.length > 1 ? `\nIts page is available in parts 1 to ${desk.length - 1} (show_reference with part).` : ""}\n${o.facts || "(no design facts could be read)"}`, images: [...(o.cover ? [o.cover] : []), ...(desk[0] ? [desk[0]] : []), ...(o.screens ?? [])].slice(0, 5) };
+      } },
   ];
 
   const task = `Refine the website for the client "${brief.name}". Reference to compare with: ${o.refName}. Steps allowed: ${o.maxSteps ?? 14}.\nThe client's brand colour is ${brief.color}.`;

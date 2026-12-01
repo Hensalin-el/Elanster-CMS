@@ -11,7 +11,7 @@ type Variant = { id: string; name: string; description: string; html?: string };
 type SectionType = { key: string; label: string; cat?: string; variants: Variant[] };
 type Field = { key: string; label: string; type: "text" | "url" | "select"; placeholder?: string; options?: string[]; default?: string };
 type ElementType = SectionType & { category: string; hint: string; fields: Field[] };
-type Meta = { types: SectionType[]; elements: ElementType[] };
+type Meta = { types: SectionType[]; elements: ElementType[]; kit?: { css: string; js: string } };
 type Sel = { kind: "cat"; key: string } | { kind: "sec"; key: string } | { kind: "grp"; key: string };
 
 const CATS = ["Media", "Social", "Buttons", "Utility"];
@@ -105,7 +105,7 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
       onAdded(r.files, r.textFields); toast("Added. Click its text in the preview to personalise it."); onClose();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   };
-  const pageDoc = (html: string, scroll = false) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body style="margin:0${scroll ? "" : ";overflow:hidden"}">${html.replace(/url\('([^']+)'\)/g, (m, u: string) => (photos[u] ? `url('${photos[u]}')` : m))}</body></html>`;
+  const pageDoc = (html: string, scroll = false) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${meta?.kit?.css ?? ""}${css}</style></head><body style="margin:0${scroll ? "" : ";overflow:hidden"}">${html.replace(/url\('([^']+)'\)/g, (m, u: string) => (photos[u] ? `url('${photos[u]}')` : m))}${meta?.kit?.js ? `<script>${meta.kit.js.replace(/<\//g, "<\\/")}</script>` : ""}</body></html>`;   // the motion kit runs inside the preview, so each style shows how it moves
   const query = q.trim().toLowerCase();
   const places = (sections ?? []).filter((s) => s.kind !== "footer");
   const el0 = meta?.elements.find((t) => t.key === elm) ?? null;
@@ -184,7 +184,7 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
       {peek && <div role="dialog" aria-modal="true" aria-label={`Preview of ${peek.name}`} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 20, zIndex: 2 }} onClick={() => setPeek(null)}>
         <div style={{ width: "100%", height: "100%", background: "#fff", borderRadius: 12, overflow: "hidden", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", borderBottom: "1px solid var(--line)" }}><b>{peek.name}</b><button type="button" className="btn sm" onClick={() => setPeek(null)} autoFocus>Close preview</button></div>
-          <iframe title={`${peek.name} full preview`} sandbox="" srcDoc={peek.doc} style={{ flex: 1, border: 0, width: "100%" }} /></div></div>}
+          <iframe title={`${peek.name} full preview`} sandbox="allow-scripts" srcDoc={peek.doc} style={{ flex: 1, border: 0, width: "100%" }} /></div></div>}
       {el}
     </div></div>);
 }

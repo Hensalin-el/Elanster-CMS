@@ -145,9 +145,11 @@ export function bindContacts(files: DraftFile[], brief: ContactBrief): ContactRe
         const href = unesc((n.attribs.href ?? "").trim()); if (!href) return;
         const label = flat(p.tag.replace(/<[^>]*>/g, " "));
         const set = (target: string) => { if (target && !sameUrl(href, target)) { const open = /^<a\b[^>]*>/i.exec(p.tag)?.[0] ?? p.tag; edits.push({ start: p.start, end: p.start + open.length, text: setAttr(open, "href", target) }); links++; changed++; } };
+        // a link whose visible words ARE an address (a phone number, an email) must show the client's address too, not only point at it
+        const relabel = (target: string, text: string) => { const open = /^<a\b[^>]*>/i.exec(p.tag)?.[0] ?? p.tag; edits.push({ start: p.start, end: p.end, text: setAttr(open, "href", target) + esc(text) + "</a>" }); links++; changed++; };
         const drop = (always = false) => { if (!always && label && !/[\d@]/.test(label)) { edits.push({ start: p.start, end: p.end, text: innerOf(p.tag, "a") }); } else { edits.push({ start: p.start, end: p.end, text: "" }); removedSocial++; } changed++; };
-        if (/^tel:/i.test(href)) { if (phone) { if (!samePhone(href, phone)) set(phoneHref(phone)); } else drop(); return; }
-        if (/^mailto:/i.test(href)) { if (mail) { if (!sameEmail(href, mail)) set(`mailto:${mail}`); } else drop(); return; }
+        if (/^tel:/i.test(href)) { if (phone) { if (/^[\s()+\d.\-]{5,}$/.test(label)) relabel(phoneHref(phone), phone); else if (!samePhone(href, phone)) set(phoneHref(phone)); } else drop(); return; }
+        if (/^mailto:/i.test(href)) { if (mail) { if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(label)) relabel(`mailto:${mail}`, mail); else if (!sameEmail(href, mail)) set(`mailto:${mail}`); } else drop(); return; }
         if (/^https?:\/\//i.test(href) || /^\/\//.test(href)) {
           const url = /^\/\//.test(href) ? `https:${href}` : href;
           if (isWhatsApp(url)) { if (wa) { if (!sameUrl(href, wa)) set(wa); } else drop(true); return; }

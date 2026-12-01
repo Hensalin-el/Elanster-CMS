@@ -86,13 +86,50 @@ export const KITS: DesignKit[] = [
   { id: "impeccable", name: "Impeccable", by: "pbakaus", group: "Direction", on: false, licence: "Apache-2.0", repo: "pbakaus/impeccable", chars: 12662,
     about: "Design, critique, polish and animate a frontend.",
     link: blob("pbakaus/impeccable", "89dd7ea1627fa5a68fc528212293fa9e46ee8972", ".claude/skills/impeccable/SKILL.md") },
+  // Added 2026-12-01 from the open-source repositories the owner listed. Each was checked that day: MIT licence, the file answers at the pinned
+  // commit, and its text is web-design guidance (a few mention local "curl localhost" checks or an API-key placeholder: builds read kits as
+  // guidance only, and skillsRubric tells the AI to ignore any instruction to run, fetch or send anything). Not taken: vercel-labs/agent-skills
+  // and JrokCodes/atelier-skills (no licence), tyfarrago-hub/taste (licence unclear), nicohodt's logo and shadcn skills (not for static sites).
+  { id: "ds-animate", name: "Animation audit", by: "dawitlabs (ui-skills)", group: "Motion", on: false, licence: "MIT", repo: "dawitlabs/ui-skills", chars: 15392,
+    about: "Every interactive element gets the right timing, easing and properties: entrances, hover, press and feedback.",
+    link: blob("dawitlabs/ui-skills", "6973cc6df7772780d31a4891fb60859f53f3e0b2", "skills/animate/SKILL.md") },
+  { id: "ds-landing", name: "Landing page conversion", by: "dawitlabs (ui-skills)", group: "Copy", on: false, licence: "MIT", repo: "dawitlabs/ui-skills", chars: 21075,
+    about: "Hero, social proof, features, pricing and calls to action checked for conversion friction.",
+    link: blob("dawitlabs/ui-skills", "6973cc6df7772780d31a4891fb60859f53f3e0b2", "skills/landing/SKILL.md") },
+  { id: "ds-color", name: "Colour master", by: "dawitlabs (ui-skills)", group: "Direction", on: false, licence: "MIT", repo: "dawitlabs/ui-skills", chars: 15312,
+    about: "Colour balance, hierarchy, harmony, temperature, shadows and hover states.",
+    link: blob("dawitlabs/ui-skills", "6973cc6df7772780d31a4891fb60859f53f3e0b2", "skills/uicolor/SKILL.md") },
+  { id: "ds-principles", name: "UI design principles", by: "dawitlabs (ui-skills)", group: "Direction", on: false, licence: "MIT", repo: "dawitlabs/ui-skills", chars: 32877,
+    about: "A large knowledge base of everyday UI and UX principles. Long, so it is cut at 20,000 characters.",
+    link: blob("dawitlabs/ui-skills", "6973cc6df7772780d31a4891fb60859f53f3e0b2", "skills/ui-design-principles/SKILL.md") },
+  { id: "ds-tokens", name: "Design tokens", by: "dawitlabs (ui-skills)", group: "UI system", on: false, licence: "MIT", repo: "dawitlabs/ui-skills", chars: 16445,
+    about: "No hard-coded colours, spacing, radii or font sizes: everything from a token scale.",
+    link: blob("dawitlabs/ui-skills", "6973cc6df7772780d31a4891fb60859f53f3e0b2", "skills/tokens/SKILL.md") },
+  { id: "nh-design-system", name: "Design system tokens", by: "nicohodt", group: "UI system", on: false, licence: "MIT", repo: "nicohodt/claude-code-ui-ux-skill", chars: 6822,
+    about: "Three-layer tokens (primitive, semantic, component), CSS variables, spacing and type scales.",
+    link: blob("nicohodt/claude-code-ui-ux-skill", "29dc4c56aa862226a6ff053ff4255bbed062af81", ".claude/skills/design-system/SKILL.md") },
+  { id: "rh-page-designer", name: "Page designer", by: "richhemsley3", group: "Direction", on: false, licence: "MIT", repo: "richhemsley3/claude-design-skills", chars: 6121,
+    about: "Plans full page layouts from a design system: regions, hierarchy and states.",
+    link: blob("richhemsley3/claude-design-skills", "1185d0d84974eaed6e927b953243c96754de02b6", "skills/page-designer/SKILL.md") },
+  { id: "rh-critique", name: "Design critique", by: "richhemsley3", group: "Anti-slop", on: false, licence: "MIT", repo: "richhemsley3/claude-design-skills", chars: 22882,
+    about: "Expert UX and UI critique of a screen: what to fix first and why.",
+    link: blob("richhemsley3/claude-design-skills", "1185d0d84974eaed6e927b953243c96754de02b6", "skills/design-critique/SKILL.md") },
+  { id: "rh-information-architect", name: "Information architecture", by: "richhemsley3", group: "UI system", on: false, licence: "MIT", repo: "richhemsley3/claude-design-skills", chars: 5393,
+    about: "Content structure, navigation hierarchy and grouping for the pages of a site.",
+    link: blob("richhemsley3/claude-design-skills", "1185d0d84974eaed6e927b953243c96754de02b6", "skills/information-architect/SKILL.md") },
+  { id: "jr-frontend-designer", name: "Frontend designer", by: "jamesrochabrun", group: "UI system", on: false, licence: "MIT", repo: "jamesrochabrun/skills", chars: 16336,
+    about: "Accessible, responsive and fast components with modern CSS, framework-agnostic.",
+    link: blob("jamesrochabrun/skills", "2482c176372299c92af01f8414a67172f324e8db", "skills/frontend-designer/SKILL.md") },
+  { id: "op-motion-engine", name: "Cinematic motion engine", by: "Opace Digital Agency", group: "Motion", on: false, licence: "MIT", repo: "OpaceDigitalAgency/skills", chars: 11468,
+    about: "Distinctive websites with cinematic scroll reveals, product films and reference-led motion.",
+    link: blob("OpaceDigitalAgency/skills", "7ac89f9ac08da9dc2f95ec5a6c39cc30550e5f44", "skills/ai-ui-ux-motion-engine/SKILL.md") },
   { id: "ui-ux-pro-max", name: "UI/UX Pro Max", by: "nextlevelbuilder", group: "UI system", on: false, licence: "MIT", repo: "nextlevelbuilder/ui-ux-pro-max-skill", chars: 17911,
     about: "UI/UX design intelligence: pages, design systems, accessibility, interaction and responsive layout.",
     link: blob("nextlevelbuilder/ui-ux-pro-max-skill", "8dcc92c1970fa40d204dcdcce42bda9862371501", ".claude/skills/ui-ux-pro-max/SKILL.md") },
 ];
 
-/** How many kits one build may read (every build kit), and the most text they may add together (about 30,000 tokens); each chosen kit gets a fair share. */
-export const MAX_KITS = KITS.filter((k) => k.stage !== "research").length, MAX_KIT_CHARS = 120_000;
+/** How many kits one build may read (every build kit), and the most text they may add together (about 40,000 tokens); each chosen kit gets a fair share. */
+export const MAX_KITS = KITS.filter((k) => k.stage !== "research").length, MAX_KIT_CHARS = 160_000;
 
 /** The built-in standards (no GitHub read), for the quick one-section AI changes (Ask AI, Generate with AI), so they follow the same rules as a build. */
 export const builtInStandards = (): string => {

@@ -135,7 +135,7 @@ Brand colour (use exactly as the accent): ${brief.color}${o.colors?.length ? `\n
   (o.images ?? []).forEach((im, i) => { const p = `images/photo-${i + 1}.${EXT[im.type]}`; files.push({ path: p, content: im.b64, b64: true }); assets.push({ path: p, about: `the client's own photo ("${im.name.replace(/[^\w .-]/g, "").slice(0, 40)}")` }); });
   const wantStock = Math.max(0, 8 - (o.images?.length ?? 0)); const credits: string[] = [];
   if (wantStock) {
-    for (const q of photoQueries(brief.kind)) {   // searches that fit this kind of client; none for sites carried by product screens
+    for (const q of photoQueries(brief.kind, [brief.name, brief.notes, o.existing].filter(Boolean).join(" "))) {   // searches that fit this kind of client; none for sites carried by product screens
       if (credits.length >= wantStock) break;
       try { for (const p of await findStockPhotos(q, 3)) { if (credits.length >= wantStock || files.some((f) => f.content === p.content)) continue; const path = `images/online-${credits.length + 1}.${/\.png$/i.test(p.path) ? "png" : /\.webp$/i.test(p.path) ? "webp" : "jpg"}`; files.push({ path, content: p.content, b64: true }); credits.push(p.credit); assets.push({ path, about: `a free online photo, ${p.credit.split(" by ")[0].replace(/^"|"$/g, "").slice(0, 70)}` }); } } catch { /* the search is a nice-to-have */ }
     }
@@ -212,9 +212,16 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
   const written = new Map<string, { html: string; css: string }>(); let done = 0;
   const writePage = async (p: PlanPage) => {
     const user = `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\n${sectionRulesText(p.sections)}${layoutsFor(p.sections) ? "\n\n" + layoutsFor(p.sections) : ""}\n\nTHIS PAGE: ${p.file} (${p.name}). Purpose: ${p.purpose}. Sections to write:\n${p.sections.map((s) => `- ${s}`).join("\n") || "- choose 3 to 5 sections that fit this page, from the brief"}\n\nPICTURE ASSETS (use only these)\n${assetList}${p.images?.length ? `\nSuggested for this page: ${p.images.join(", ")}` : ""}\n\nTHE SITE'S css/style.css (use these classes):\n${css.length > 36_000 ? css.slice(0, 36_000) + "\n/* … */" : css}\n\nTHE SITE'S HEADER AND FOOTER (for the class names; do not repeat them):\n${header}\n${footer}\n\n${kit.doc}\n\n${PAGE_TASK}\n\nName the file ${p.file}.`;
+    // The page writer SEES the reference: without the pictures it rebuilt "four tilted cards in four colours with a looping line" as a plain
+    // numbered list. The home page gets every desktop frame top to bottom; an inner page gets the top, the middle and the end for the style.
+    const desk = refShots.map((s, i) => ({ s, l: intel.shotLabels?.[i] ?? "" })).filter((x) => !/later|phone/.test(x.l));
+    const pick = p.file === "index.html" ? desk.slice(0, 12) : [desk[0], desk[Math.floor(desk.length / 2)], desk[desk.length - 1]].filter((x, i, a) => x && a.indexOf(x) === i);
+    const pageImgs = pick.map((x) => x.s);
+    const seeNote = pageImgs.length ? `\n\nREFERENCE PICTURES ATTACHED (${pageImgs.length}): the reference's live page in a real browser, in order: ${pick.map((x, i) => `${i + 1}) ${x.l}`).join("; ")}.
+Rebuild each section's COMPOSITION as you see it, not as a plain default: card shapes and edges, a different colour per card when the reference does that, rotations and overlaps, decorative lines and shapes (draw them as inline SVG), full-bleed photos with a card on top, vertical labels, the footer's large name, the striped or framed background. Use the client's words, colours and photos; never the reference's words or pictures. When a picture shows something the plan forgot, build it anyway.` : "";
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        const r = await ask({ system: SYS, messages: [{ role: "user", content: user }], maxTokens: 16000, timeoutMs: 200_000 });
+        const r = await ask({ system: SYS, messages: [{ role: "user", content: user + (attempt < 2 ? seeNote : ""), ...(attempt < 2 && pageImgs.length ? { images: pageImgs } : {}) }], maxTokens: 16000, timeoutMs: 200_000 });
         const got = parseFiles(r.text); const page = got.find((f) => f.path === p.file) ?? got.find((f) => /\.html?$/i.test(f.path)); const extra = got.find((f) => /^css\/.+\.css$/i.test(f.path) && f.path !== "css/style.css");
         if (page && page.content.replace(/<[^>]+>/g, "").trim().length > 80) { written.set(p.file, { html: page.content.replace(/<\/?(html|head|body|main)[^>]*>/gi, ""), css: extra?.content ?? "" }); break; }
       } catch (e) { if (attempt >= 3) notes.push(`The page ${p.name} could not be written (${(e as Error).message.slice(0, 60)}). Add it from the Pages tab.`); else await new Promise((r) => setTimeout(r, 15_000 * (attempt + 1))); }   // the AI service is sometimes busy: wait 15, 30, 45 seconds
@@ -252,7 +259,7 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
   if (intel.scan) { o.onStep?.("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
   { o.onStep?.("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts) }); out = fx.files; notes.push(...fx.notes); }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
-  if (agentEnabled()) { o.onStep?.("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: [...refShots.slice(0, 2), ...screenPics], onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
+  if (agentEnabled()) { o.onStep?.("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: screenPics.slice(0, 3), pages: refShots.filter((_, i) => !/later|phone/.test(intel.shotLabels?.[i] ?? "")), onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
   // the client's colour is the accent, even when the AI chose a different main colour
   if (/^#[0-9a-f]{6}$/i.test(brief.color ?? "")) { const b = enforceBrand(out, brief.color); out = b.files; notes.push(...b.notes); }
   // a picture a page names that is not one of the assets is pointed at an asset that fits, never left broken

@@ -84,7 +84,29 @@ export const MOTION_PLAN = `MOTION PLAN
 Plan how the site moves, from what the reference really does. Density matters: the reference animates almost every line and card (measured: over a thousand elements), so choose reveal AND stagger and plan to put stagger on every list, grid, card row and content block, not only on headings. Pick "motion" modules from the MOTION KIT list for what the design uses: stepper for a step-by-step product story with a sticky list, tabs to switch between product screens, filter for a list people can narrow, counters and bars only for figures the client gave, marquee for a strip of real names, reveal for entrances, parallax for one hero picture, header for a header that reacts. For product screens that move: typing for a chat or assistant screen, flow for a workflow or automation graph, spark for trends in stat cards, dots for a progress meter, orbit for an integrations visual, ruler for use-case tabs, art for a hero background when the reference has drawn art (it showed canvases), menu for a header with sub-menus. The page patterns ui-frame (hairline lines at the page edges), ui-dark (a dark band), ui-mono (small uppercase monospace labels) and ui-tag (a label chip) reproduce what the measurements show: use them where the reference's measured sections alternate light and dark, uses a monospace uppercase label style, or frames the page in lines. Choose libraries only for what the kit cannot do (chart for real charts in a dashboard, splitting for line or word reveals). Every moving part needs a reason; do not choose everything. Where the reference measurements list sections, plan the same number and order of sections that suit the client's content, and say which you left out and why.`;
 
 /** Stock photo searches that fit the kind of client. A church gets church scenes; sites carried by product screens, products or the owner's own work get none (filler photos are what makes them look generic). */
-export const photoQueries = (kind: string | undefined): string[] => {
+export const photoQueries = (kind: string | undefined, clientText = ""): string[] => {
+  const base = photoQueriesForKind(kind); if (!base.length) return base;   // no filler photos for sites carried by product screens
+  return [...new Set([...subjectQueries(clientText), ...base])];
+};
+
+/** Concrete things a photo search can find, read from the client's own words (name, notes, existing text): a café that talks about
+    croissants and espresso gets those photos first, not only generic "restaurant" ones. Most-mentioned first. */
+const SUBJECTS: [RegExp, string][] = [
+  [/\b(espresso|latte|cappuccino|flat white|coffee|barista|roast(?:ery|ed)?)\b/gi, "coffee cup café"], [/\b(croissants?|pastr(?:y|ies)|bakes?|bakery|bread|sourdough|cinnamon rolls?)\b/gi, "croissant bakery"],
+  [/\b(caf[eé]s?|coffee shop|coffeehouse)(?![\w])/gi, "café interior"], [/\bbrunch\b/gi, "brunch plate"], [/\b(cakes?|desserts?)\b/gi, "cake slice"], [/\b(tea|chai)\b/gi, "tea cup"],
+  [/\b(pizza|pizzeria)\b/gi, "pizza"], [/\b(sushi|ramen)\b/gi, "sushi"], [/\bburgers?\b/gi, "burger"], [/\b(wine|winery|vineyard)\b/gi, "wine glass"], [/\bcocktails?\b/gi, "cocktail bar"],
+  [/\b(salon|hair(?:cut|dresser)?|barber)\b/gi, "hair salon"], [/\b(spa|massage)\b/gi, "spa massage"], [/\b(nails?|manicure)\b/gi, "nail salon"], [/\b(yoga|pilates)\b/gi, "yoga class"], [/\b(gym|fitness|workout)\b/gi, "gym workout"],
+  [/\b(dental|dentist|teeth)\b/gi, "dentist"], [/\b(flowers?|florist|bouquet)\b/gi, "flower bouquet"], [/\b(garden(?:ing)?|landscap\w*)\b/gi, "garden"], [/\b(wedding|bride)\b/gi, "wedding"],
+  [/\b(pets?|dogs?|cats?|vet(?:erinary)?)\b/gi, "dog pet"], [/\b(hotel|guest ?house|resort)\b/gi, "hotel room"], [/\b(travel|tours?|trips?)\b/gi, "travel landscape"], [/\b(books?|library|bookshop)\b/gi, "books shelf"],
+  [/\b(music|guitar|piano|concerts?)\b/gi, "live music"], [/\b(dance|ballet)\b/gi, "dance class"], [/\b(furniture|interiors?)\b/gi, "furniture interior"], [/\b(fashion|clothing|boutique)\b/gi, "clothing boutique"],
+  [/\b(jewel(?:le)?ry)\b/gi, "jewellery"], [/\b(mechanic|garage|car repair)\b/gi, "car mechanic"], [/\b(construction|builders?|roofing|plumb\w*)\b/gi, "construction worker"], [/\b(kids|children|nursery|preschool)\b/gi, "children playing"],
+];
+export function subjectQueries(text: string, max = 3): string[] {
+  const t = text.slice(0, 20_000);
+  return SUBJECTS.map(([re, q]) => ({ q, n: (t.match(re) ?? []).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.q);
+}
+
+const photoQueriesForKind = (kind: string | undefined): string[] => {
   const id = siteTypeOf(kind).id; const k = (kind ?? "").replace(/\b(website|site|company|business)\b/gi, "").trim().slice(0, 40);
   switch (id) {
     case "church": return [`${k || "church"} interior`, `${k || "church"} congregation`, `${k || "church"} community gathering`, `${k || "church"} prayer`, `${k || "church"} children`, `${k || "church"} worship`];

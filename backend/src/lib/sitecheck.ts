@@ -66,6 +66,17 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
   add("mq", "Phones", mq || hasCqOrClamp ? "ok" : "warn", "Phone-size layout rules", mq ? `${mq} breakpoint rule(s) found.` : hasCqOrClamp ? "The layout adapts with fluid sizes." : "No rules for small screens were found. The page may look cramped on a phone.");
   // a fixed width or min-width (never a max-width, which can only make a box narrower and never pushes the page sideways)
   const wide = docs.filter(({ f }) => /style=["'][^"']*(?<![\w-])(?:min-)?width\s*:\s*(?:[5-9]\d\d|\d{4,})px/i.test(f.content)).map(({ f }) => f.path);
+  // A row of cards that scrolls sideways with a bare browser scrollbar looks unfinished: it should be the motion kit's carousel (arrows, dots,
+  // swipe). Rows of a table may scroll on a phone; those are left alone.
+  const scrollCls = new Set([...css.matchAll(/\.([\w-]+)\s*\{[^}]*overflow-x\s*:\s*(?:auto|scroll)/gi)].map((m) => m[1]).filter((c) => !/^ui-carousel/.test(c)));
+  const bare = docs.filter(({ f }) => [...f.content.matchAll(/<(div|ul|ol)\b([^>]*)>/gi)].some((m) => {
+    const a = m[2]; if (/data-carousel|ui-carousel/.test(a)) return false;
+    const cls = (a.match(/class=["']([^"']*)["']/i)?.[1] ?? "").split(/\s+/);
+    const inline = /style=["'][^"']*overflow-x\s*:\s*(?:auto|scroll)/i.test(a) && /display\s*:\s*flex/i.test(a);
+    if (!inline && !cls.some((c) => scrollCls.has(c))) return false;
+    return !/<table\b/i.test(f.content.slice(m.index!, m.index! + 600));
+  })).map(({ f }) => f.path);
+  add("carousel", "Phones", bare.length ? "warn" : "ok", "Rows of cards are carousels", bare.length ? `${list(bare)} have a row of cards that scrolls sideways with a bare scrollbar. Make it a carousel: <div class="ui-carousel" data-carousel aria-label="…"><ul class="ui-carousel-track"><li>card</li>…</ul></div> (the motion kit adds arrows, dots and swipe) and remove the row's own overflow-x rule.` : "No bare scrolling rows.");
   add("fixed", "Phones", wide.length ? "warn" : "ok", "No fixed wide boxes", wide.length ? `${list(wide)} set a fixed width over 500px, which can push the page sideways on a phone.` : "No fixed wide boxes found.");
 
   // Animation
@@ -86,7 +97,7 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
   add("brackets", "Content", brackets.length ? "warn" : "ok", "No [placeholders]", brackets.length ? `Text in square brackets on ${list(brackets)}. Replace it with the real detail.` : "No bracketed placeholders.");
   const template = body.filter((b) => /(buy template|made in (framer|webflow)|themeforest|envato|lorem)/i.test(b.text)).map((b) => b.f.path);
   add("template", "Content", template.length ? "fail" : "ok", "Nothing left from a template", template.length ? `Template wording found on ${list(template)}.` : "No template wording found.");
-  const slop = body.filter((b) => /(welcome to|elevate your|unlock the|seamless|journey of|in today's fast)/i.test(b.text)).map((b) => b.f.path);
+  const slop = body.filter((b) => /(welcome to\b|elevate your|unlock the|seamless|journey of|in today's fast)/i.test(b.text)).map((b) => b.f.path);
   add("slop", "Content", slop.length ? "warn" : "ok", "Plain wording", slop.length ? `Stock phrases on ${list(slop)}. “Full check and polish” rewrites them.` : "No stock phrases found.");
 
   // Design and contact: the client's colour is actually used, obvious contrast mistakes, and no reference phone/email/social left behind.

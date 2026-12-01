@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/components/ui";
 import type { DFile } from "@/components/DraftPreview";
 
-export type PageSection = { index: number; tag: string; label: string; kind: string; start: number };
+export type PageSection = { index: number; tag: string; label: string; kind: string; start: number; hash?: string };
 
 /** The blocks of one draft page (header, hero, events, footer…), re-read whenever the files change. Several screens use it:
     the style picker, the insert picker, and the preview's "add a section here" bars. */

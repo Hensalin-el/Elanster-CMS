@@ -26,7 +26,7 @@ function siteFonts(files: DFile[]): string[] {
   return [...seen.values()].slice(0, 10);
 }
 
-type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete";
+type SecAct = "up" | "down" | "duplicate" | "hide" | "show" | "delete" | "copy" | "cut" | "paste";
 export type TopBarProps = {
   draftId: string; files: DFile[]; page: string; sel: Selection | null; secs: PageSection[] | null; published: boolean;
   onApplied: (files: DFile[], textFields: DraftFields) => void; toast: (m: string, err?: boolean) => void;

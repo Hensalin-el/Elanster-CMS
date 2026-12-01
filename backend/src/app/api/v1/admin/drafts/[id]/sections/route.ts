@@ -12,11 +12,15 @@ import { fillContent, siteFacts } from "@/lib/sitecontent";
 type Brief = { brief?: { name?: string; phone?: string; email?: string; address?: string } };
 import { draftFields } from "@/lib/draftfields";
 import { apply as applyMotion } from "@/lib/motionedit";
+import { addKitModules, kitInline, kitNeeds } from "@/lib/motionkit";
 import { commitDraft } from "@/lib/drafthistory";
 import { loadDraft } from "@/lib/draftcache";
 
 type Ctx = { params: Promise<{ id: string }> };
 const find = loadDraft;   // cached: only a changed draft is read again from the database (lib/draftcache.ts)
+/** The motion-kit modules the whole library uses, as one inline stylesheet and script, so the picker's previews move like the added section will. */
+let previewKit: { css: string; js: string } | null = null;
+const kitForPreviews = () => (previewKit ??= kitInline([...new Set(SECTION_LIBRARY.flatMap((t) => t.variants.flatMap((v) => kitNeeds(v.html))))]));
 
 /** What can be inserted: ready-made sections (with their HTML, so the picker can show a live preview of each style) and elements
     (names and the details each asks for; an element's HTML is only built when one is added). */
@@ -27,6 +31,7 @@ export const GET = admin<Ctx>(async (req, c) => {
   return json({
     types: SECTION_LIBRARY.map((t) => ({ key: t.key, label: t.label, cat: t.cat ?? "More", variants: t.variants.map((v, i) => ({ id: v.id, name: v.name, description: v.description, html: fillPhotos(facts ? fillContent(tok ? bindTokens(v.html, tok) : v.html, facts) : v.html, [...photos.slice(i % (photos.length || 1)), ...photos.slice(0, i % (photos.length || 1))]) })) })),
     elements: elementMeta(),
+    kit: kitForPreviews(),
   });
 }, { superOnly: true });
 
@@ -77,10 +82,13 @@ export const PUT = admin<Ctx>(async (req, c) => {
   let nextFiles: DraftFile[] = [...files.map((f) => (f.path === d.file ? { ...f, content: html } : f)), ...extra.map((e) => ({ path: e.path, content: e.content }))];
   // A section from the library comes in animated, like the rest of a finished site: its items slide up one after another as it scrolls
   // into view (the editor's own animation, so the Animation panel can change or remove it). Navbars and footers stay still.
-  if (d.kind === "section" && !SECTION_LIBRARY.find((t) => t.key === d.type)?.place?.match(/header|footer/)) {
+  const needs = kitNeeds(snippet);
+  if (d.kind === "section" && !needs.length && !SECTION_LIBRARY.find((t) => t.key === d.type)?.place?.match(/header|footer/)) {
     const at = html.indexOf(snippet); const idx = at < 0 ? -1 : listSections(html).findIndex((s) => s.start === at);
     if (idx >= 0) { const r = applyMotion(nextFiles, d.file, { section: idx }, "slide-up", { trigger: "scroll", distance: 28, stagger: 90, once: true }, { children: true }); if (r.ok) nextFiles = r.files; }
   }
+  // a section that drives motion-kit modules (word-by-word headings, staggered rows, masks, counters, a carousel...) brings them along, keeping the site's other modules
+  if (needs.length) nextFiles = addKitModules(nextFiles, needs);
   await commitDraft(cur, nextFiles, `Added ${what.toLowerCase()}${where}`);
   return json({ ok: true, files: nextFiles, textFields: draftFields(nextFiles) });
 }, { superOnly: true });

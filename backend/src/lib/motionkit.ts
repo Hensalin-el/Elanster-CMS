@@ -244,6 +244,26 @@ export const KIT: KitModule[] = [
 @keyframes kpl-up{to{transform:translateY(-100%);visibility:hidden}}@keyframes kpl-up2{to{transform:translateY(-100%);visibility:hidden}}
 @keyframes kpl-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){[data-preloader]{display:none}}@media print{[data-preloader]{display:none}}` },
+  // A row of cards that is wider than the screen is a CAROUSEL, never a bare scrolling strip with a browser scrollbar under it.
+  { id: "carousel", use: "a row of cards (quotes, products, posts, team) that slides: arrows, dots, swipe and drag, arrow keys, optional autoplay; no visible scrollbar",
+    doc: `<div class="ui-carousel" data-carousel aria-label="what the row holds"><ul class="ui-carousel-track"><li>card</li><li>card</li>...</ul></div> for ANY row of cards that does not fit the width (quotes, products, posts, team, events). Never write your own overflow-x:auto row: a bare scrollbar under cards looks unfinished. The script adds previous/next buttons and dots, swipe and mouse drag, and arrow keys; data-carousel="auto" also moves on every 5 s (paused on hover and focus, never for reduced motion). Card width: --carousel-item (default min(380px, 85%)); gap: --carousel-gap. Without JavaScript the row still scrolls by touch.`,
+    js: String.raw`function carousel(){each('[data-carousel]',function(c){var t=c.querySelector('.ui-carousel-track')||c.firstElementChild;if(!t||c.querySelector('.ui-carousel-nav'))return;t.classList.add('ui-carousel-track');var items=[].slice.call(t.children);if(items.length<2)return;function mk(tag,cls,label,text){var e=d.createElement(tag);if(cls)e.className=cls;if(label)e.setAttribute('aria-label',label);if(text)e.textContent=text;if(tag==='button')e.type='button';return e;}var nav=mk('div','ui-carousel-nav'),dots=mk('div','ui-carousel-dots','Choose a slide'),arrows=mk('div','ui-carousel-arrows'),prev=mk('button','','Previous','←'),next=mk('button','','Next','→');dots.setAttribute('role','group');arrows.appendChild(prev);arrows.appendChild(next);nav.appendChild(dots);nav.appendChild(arrows);c.appendChild(nav);items.forEach(function(it,i){var b=d.createElement('button');b.type='button';b.setAttribute('aria-label','Slide '+(i+1));b.addEventListener('click',function(){go(i);});dots.appendChild(b);});function step(){return items[1]?Math.max(1,items[1].offsetLeft-items[0].offsetLeft):Math.max(1,t.clientWidth);}function idx(){return Math.round(t.scrollLeft/step());}function go(i){i=Math.max(0,Math.min(items.length-1,i));t.scrollTo({left:items[i].offsetLeft-items[0].offsetLeft,behavior:rm?'auto':'smooth'});}function upd(){var max=t.scrollWidth-t.clientWidth,i=idx();c.classList.toggle('is-static',max<4);prev.disabled=t.scrollLeft<4;next.disabled=t.scrollLeft>max-4;[].forEach.call(dots.children,function(b,k){b.setAttribute('aria-current',k===i?'true':'false');});}prev.addEventListener('click',function(){go(idx()-1);});next.addEventListener('click',function(){go(idx()+1);});var u=0;t.addEventListener('scroll',function(){clearTimeout(u);u=setTimeout(upd,60);},{passive:true});addEventListener('resize',upd);if(!t.hasAttribute('tabindex'))t.setAttribute('tabindex','0');t.addEventListener('keydown',function(e){if(e.key==='ArrowRight'){e.preventDefault();go(idx()+1);}else if(e.key==='ArrowLeft'){e.preventDefault();go(idx()-1);}});var down=false,moved=false,sx=0,sl=0;t.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse'||e.button!==0)return;down=true;moved=false;sx=e.clientX;sl=t.scrollLeft;t.classList.add('is-dragging');});t.addEventListener('pointermove',function(e){if(!down)return;if(Math.abs(e.clientX-sx)>4)moved=true;t.scrollLeft=sl-(e.clientX-sx);});addEventListener('pointerup',function(){if(!down)return;down=false;t.classList.remove('is-dragging');go(idx());});t.addEventListener('click',function(e){if(moved){e.preventDefault();e.stopPropagation();moved=false;}},true);if(c.getAttribute('data-carousel')==='auto'&&!rm){setInterval(function(){if(c.matches(':hover')||c.contains(d.activeElement)||d.hidden)return;var max=t.scrollWidth-t.clientWidth;if(t.scrollLeft>=max-4)go(0);else go(idx()+1);},5000);}upd();});}`,
+    css: String.raw`.ui-carousel{position:relative}
+.ui-carousel-track{display:flex;gap:var(--carousel-gap,18px);overflow-x:auto;scroll-snap-type:x mandatory;list-style:none;margin:0;padding:4px 2px;overscroll-behavior-x:contain}
+.ui-carousel-track>*{flex:0 0 var(--carousel-item,min(380px,85%));scroll-snap-align:start}
+.js .ui-carousel-track{scrollbar-width:none;cursor:grab}.js .ui-carousel-track::-webkit-scrollbar{display:none}.js .ui-carousel-track.is-dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.ui-carousel-track:focus-visible{outline:2px solid var(--accent,#2563eb);outline-offset:4px}
+.ui-carousel-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px}
+.ui-carousel.is-static .ui-carousel-nav{display:none}
+.ui-carousel-dots{display:flex;flex-wrap:wrap}
+.ui-carousel-dots button{width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.ui-carousel-dots button::before{content:"";width:8px;height:8px;border-radius:999px;background:var(--line,#ddd);transition:width .3s,background .3s}
+.ui-carousel-dots button[aria-current=true]::before{width:24px;background:var(--accent,#2563eb)}
+.ui-carousel-arrows{display:flex;gap:8px}
+.ui-carousel-arrows button{width:44px;height:44px;border-radius:999px;border:1px solid var(--line,#ddd);background:var(--bg,#fff);color:var(--ink,#111);font-size:18px;cursor:pointer;transition:background .2s,color .2s,opacity .2s}
+.ui-carousel-arrows button:hover:not(:disabled){background:var(--ink,#111);color:var(--bg,#fff)}
+.ui-carousel-arrows button:disabled{opacity:.35;cursor:default}
+@media (prefers-reduced-motion:reduce){.ui-carousel-dots button::before{transition:none}}` },
 ];
 
 /** The UI building blocks for product mockups: always written when any module is used, because the modules animate these. Plain CSS, the site's own variables. */
@@ -298,7 +318,7 @@ export function buildKit(mods: KitModule[]): { files: DraftFile[]; head: string;
 }
 
 /** The modules a site built from a text brief gets (one AI call writes the whole site, so it is handed a broad set and the unused ones are pruned). */
-export const BRIEF_KIT = ["reveal", "stagger", "header", "counters", "parallax", "marquee", "words", "maskreveal", "tilt", "magnetic", "spotlight", "mesh"];
+export const BRIEF_KIT = ["reveal", "stagger", "header", "counters", "parallax", "marquee", "words", "maskreveal", "tilt", "magnetic", "spotlight", "mesh", "carousel"];
 
 /** Adds the kit to a finished site: writes js/kit.js and css/kit.css (the draft's own copies win if it has them), links them on every page that does
     not link them yet (the stylesheet before the site's own, the script before </body>, paths fitted to the page's folder), then ships only the
@@ -321,6 +341,15 @@ export function shipKit(files: DraftFile[], mods: KitModule[]): { files: DraftFi
   return { files: pr.files, used: mods.map((m) => m.id).filter((id) => !pr.removed.includes(id)), removed: pr.removed };
 }
 
+/** Adds kit modules to a site that may already have the kit, keeping the modules it has (shipKit alone would replace them), then ships only what
+    the pages use. For a section added from the library or a fix that brings a carousel to a site whose kit had none. */
+export function addKitModules(files: DraftFile[], ids: string[]): DraftFile[] {
+  const js = files.find((f) => f.path === "js/kit.js")?.content ?? "";
+  const have = KIT.filter((k) => js.includes("function " + k.id + "(")).map((k) => k.id);
+  if (ids.every((id) => have.includes(id))) return files;
+  return shipKit(files, pickKit([...new Set([...have, ...ids])])).files;
+}
+
 /** What moves on this site already: the kit modules it ships (with how to use each) and the editor's own animations, for an AI that changes the
     site, so a change uses the same motion instead of dropping it or writing a second animation system. Empty when the site has none. */
 export function siteMotionNote(files: DraftFile[]): string {
@@ -341,7 +370,20 @@ export function placeKitHead(head: string, kitHead: string): string {
   return start < 0 ? kitHead + "\n" + head : head.slice(0, start) + kitHead + "\n" + head.slice(start);
 }
 
-const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader" };
+const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader", carousel: "data-carousel" };
+
+/** The kit modules a piece of HTML drives through its data attributes (a stagger needs the reveal module too). */
+export function kitNeeds(html: string): string[] {
+  const ids = KIT.filter((k) => TRIGGERS[k.id] && new RegExp(TRIGGERS[k.id] + "(?=[\\s=>])").test(html)).map((k) => k.id);
+  if (ids.includes("stagger") && !ids.includes("reveal")) ids.push("reveal");
+  return ids;
+}
+
+/** One stylesheet and one script with the given modules, for a preview frame that cannot load the site files by path. */
+export function kitInline(ids: string[]): { css: string; js: string } {
+  const k = buildKit(pickKit(ids)); const f = (p: string) => k.files.find((x) => x.path === p)?.content ?? "";
+  return { css: f("css/kit.css"), js: f("js/kit.js") };
+}
 
 /** After the pages are assembled: ship only the kit modules the pages actually use (a module chosen in the plan but never used is dead JavaScript). */
 export function pruneKit(files: DraftFile[]): { files: DraftFile[]; removed: string[] } {

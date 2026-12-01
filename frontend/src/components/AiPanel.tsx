@@ -12,14 +12,16 @@ type Props = {
   draftId: string; page: string; sel: Selection | null; secs: PageSection[] | null; busy: boolean;
   onApplied: (files: DFile[], textFields: DraftFields) => void; onClearSel: () => void;
   /** A change to the whole website (the slower full rebuild). Returns true when it worked. */
-  wholeSite: (text: string) => Promise<boolean>;
+  wholeSite: (text: string) => Promise<true | string>;
+  /** Plain commands about the selected section ("delete", "hide", "duplicate") are done by the editor itself. */
+  onSectionAction?: (index: number, action: "delete" | "hide" | "show" | "duplicate") => void;
   presets: { label: string; text: string }[];
   onClose?: () => void;
 };
 
 /** The right-hand AI panel, like Wix Harmony's "Aria": it knows what is selected (shown as a chip, which can be removed), so
     "make this shorter" changes the chosen section; with nothing selected the request goes to the whole website. */
-export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draftId, page, sel, secs, busy, onApplied, onClearSel, wholeSite, presets, onClose }, ref) {
+export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draftId, page, sel, secs, busy, onApplied, onClearSel, wholeSite, presets, onClose, onSectionAction }, ref) {
   const [text, setText] = useState(""); const [msgs, setMsgs] = useState<Msg[]>([]); const [work, setWork] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => box.current?.focus(), prefill: (t: string) => { setText(t); box.current?.focus(); } }), []);
@@ -30,6 +32,14 @@ export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draft
     const ask = t.trim(); if (ask.length < 3 || work || busy) return;
     setMsgs((m) => [...m, { who: "you", text: ask }]); setText(""); setWork(true);
     try {
+      // "delete", "remove this", "hide it": plain commands are done at once, without the AI (the same as the section's own buttons)
+      const cmd = /^(delete|remove|hide|show|duplicate|copy)\b(\s+(this|it|that|the)?\s*(section|block|part)?)?\s*[.!]?$/i.exec(ask);
+      if (cmd && sel?.sec && onSectionAction) {
+        const verb = cmd[1].toLowerCase(); const action = verb === "remove" ? "delete" : verb === "copy" ? "duplicate" : (verb as "delete" | "hide" | "show" | "duplicate");
+        onSectionAction(sel.sec.index, action);
+        setMsgs((m) => [...m, { who: "ai", text: `${action === "delete" ? "Deleting" : action === "hide" ? "Hiding" : action === "show" ? "Showing" : "Duplicating"} the “${sec?.label ?? "selected"}” section. Use Undo at the top to go back.` }]);
+        return;
+      }
       if (sel?.sec) {
         // A request about a chosen thing changes the section it is in (the AI rewrites that one section, in the site's own design).
         const focus = sel.kind === "text" && sel.text ? `In the text “${sel.text.slice(0, 200)}”: ${ask}` : sel.kind === "image" ? `About the picture in this section: ${ask}` : ask;
@@ -38,7 +48,7 @@ export const AiPanel = forwardRef<AiPanelHandle, Props>(function AiPanel({ draft
         setMsgs((m) => [...m, { who: "ai", text: `Done: I changed the “${sec?.label ?? "selected"}” section. Use Undo at the top to go back.` }]);
       } else {
         const ok = await wholeSite(ask);
-        setMsgs((m) => [...m, ok ? { who: "ai", text: "Done: the website was changed. Use Undo at the top to go back." } : { who: "ai", text: "That did not work. The reason is shown above the editor.", err: true }]);
+        setMsgs((m) => [...m, ok === true ? { who: "ai", text: "Done: the website was changed. Use Undo at the top to go back." } : { who: "ai", text: `That did not work: ${ok}`, err: true }]);
       }
     } catch (e) { setMsgs((m) => [...m, { who: "ai", text: (e as Error).message, err: true }]); }
     finally { setWork(false); }

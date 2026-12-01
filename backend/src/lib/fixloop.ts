@@ -9,9 +9,10 @@ import { ANTI_SLOP, TESTING } from "./prompts";
    corrected files, and keeps them only when the check really got better. At most two rounds, so it never runs away and never makes a site worse. */
 
 import { preserved } from "./finalverify";
+import { addKitModules } from "./motionkit";
 
 type Brief = NonNullable<Parameters<typeof probeSite>[1]> & { name?: string };
-const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|alt|h1|desc|slop|contrast|brand|brackets|compare-.+)$/;
+const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|carousel|alt|h1|desc|slop|contrast|brand|brackets|compare-.+)$/;
 const MAX_CHARS = 140_000;
 const score = (cs: Check[]) => cs.reduce((n, c) => n + (c.status === "fail" ? 3 : c.status === "warn" ? 1 : 0), 0);
 // libraries are never sent to the AI or changed by it: downloaded vendor files, the motion kit and the editor's animation runtime
@@ -45,5 +46,7 @@ export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: nu
     notes.push(`Fix pass ${round}: checks went from ${score(checks)} to ${score(nextChecks)} problem points (${changed.map((c) => c.path).join(", ")}).`);
     cur = next; checks = nextChecks;
   }
+  // a fix that turned a row into a carousel brings the motion kit's carousel along (the site's other kit modules stay)
+  if (cur.some((f) => !f.b64 && /\.html?$/i.test(f.path) && /data-carousel/.test(f.content))) cur = addKitModules(cur, ["carousel"]);
   return { files: cur, notes };
 }

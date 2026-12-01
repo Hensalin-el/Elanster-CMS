@@ -95,7 +95,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
   const dir = await mkdtemp(join(tmpdir(), "elanstercms-scan-")); await mkdir(join(dir, "p"), { recursive: true });
   const b = await openBrowser(join(dir, "p"), true);
   if (!b) { await rm(dir, { recursive: true, force: true }).catch(() => {}); return { available: false, shots: [], facts: "" }; }
-  const shots: ScanShot[] = []; const cap = o.maxShots ?? 14; const hovers: string[] = []; const motion: string[] = []; const motionRows: MotionRow[] = [];
+  const shots: ScanShot[] = []; const cap = o.maxShots ?? 20; const hovers: string[] = []; const motion: string[] = []; const motionRows: MotionRow[] = [];
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   try {
     const { cdp, sessionId } = b;
@@ -121,7 +121,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
       if (a) { const ch: string[] = []; if (a.bg !== m.bg) ch.push(`background ${hexOf(m.bg)} to ${hexOf(a.bg)}`); if (a.color !== m.color) ch.push(`text ${hexOf(m.color)} to ${hexOf(a.color)}`); if (a.tf !== m.tf) ch.push("it moves or scales"); if (a.sh !== m.sh) ch.push("its shadow changes"); if (a.op !== m.op) ch.push(`opacity ${m.op} to ${a.op}`); if (a.bd !== m.bd) ch.push("its border changes"); hovers.push(`control ${m.i + 1}: ${ch.length ? ch.join(", ") : "no change"}`); }
     }
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }, sessionId);
-    const height = scan?.height ?? 900; const stops = Math.min(o.stops ?? 7, Math.max(1, Math.ceil(height / 900) - 1));
+    const height = scan?.height ?? 900; const stops = Math.min(o.stops ?? 14, Math.max(1, Math.ceil((height - 900) / 820)));   // frames overlap a little, so no strip of the page is ever skipped (a 10 000px page used to lose a third of its sections)
     await shot("desktop, top of the page");
     let extras = Math.max(0, cap - (stops + 2));   // frames beyond one per stop, the top and the phone view: spent only where something really moves
     for (let i = 0; i <= stops; i++) {

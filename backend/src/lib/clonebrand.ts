@@ -72,7 +72,13 @@ export function brandSwap(files: DraftFile[], brief: Brief, o: { refName?: strin
     const walk = (n: AnyNode, inHeader: boolean, first: { v: boolean }) => {
       if (!isEl(n)) return;
       const cls = `${n.attribs.class ?? ""} ${n.attribs.id ?? ""}`;
-      const here = inHeader || n.name === "header" || n.name === "footer" || n.name === "nav" || /\b(nav|navigation|header|footer)\b/i.test(n.attribs["data-framer-name"] ?? "") || LOGO_HINT.test(cls);
+      const label = `${n.attribs.id ?? ""} ${n.attribs["data-framer-name"] ?? ""} ${n.attribs.class ?? ""}`;
+      // Framer uses <header> for the hero band as well as for the site bar. A hero header is content, not chrome: its first picture is the hero photo,
+      // and replacing it with the wordmark leaves white text on a blank background (the hero picture is the page's whole first screen).
+      const heroHeader = /hero|banner|masthead|cover/i.test(label);
+      const hasNav = (el: Element) => { let ok = false; const find = (x: AnyNode) => { if (ok || !isEl(x)) return; if (x.name === "nav") { ok = true; return; } x.children.forEach(find); }; el.children.forEach(find); return ok; };
+      const chromeHeader = n.name === "header" && !heroHeader && (hasNav(n) || /\b(nav|navigation|header|logo)\b/i.test(label));
+      const here = inHeader || n.name === "footer" || n.name === "nav" || chromeHeader || /\b(nav|navigation|header|footer)\b/i.test(n.attribs["data-framer-name"] ?? "") || LOGO_HINT.test(cls);
       if (n.name === "img") {
         const src = n.attribs.src ?? ""; const hint = (LOGO_HINT.test(`${src} ${n.attribs.alt ?? ""} ${cls}`) || ownName(n.attribs.alt ?? "") || (n.parent && isEl(n.parent as AnyNode) && LOGO_HINT.test(`${(n.parent as Element).attribs.class ?? ""}`))) && !inStrip(n);
         if (hint || (here && first.v && !inStrip(n) && !!(n.parent as Element | null) && /^(a|div)$/.test((n.parent as Element).name))) {

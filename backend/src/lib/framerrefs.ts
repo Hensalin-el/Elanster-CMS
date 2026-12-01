@@ -152,7 +152,7 @@ const WEBFLOW: W[] = [
 ];
 
 /* Listings saved by `npm run sync:framer` (real data read from Framer's public pages on the user's own computer). Read once at start. */
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 type Synced = { slug: string; name?: string; creator?: string; description?: string; groups: string[]; free?: boolean; price?: number | null; preview?: string; missing?: boolean };
 export const SYNC_FILE = path.join(process.cwd(), "data", "framer-refs.json");
@@ -219,7 +219,7 @@ function readThemeForestSynced(exclude: Set<string>): Ref[] {
 let cache: { at: number; list: Ref[] } | null = null;
 const mtime = (f: string) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
 export function allRefs(): Ref[] {
-  const m = mtime(SYNC_FILE) + mtime(WEBFLOW_FILE) + mtime(CHURCH_FILE) + mtime(THEMEFOREST_FILE) + mtime(DEMO_FILE);
+  const m = mtime(SYNC_FILE) + mtime(WEBFLOW_FILE) + mtime(CHURCH_FILE) + mtime(THEMEFOREST_FILE) + mtime(DEMO_FILE) + mtime(path.join(process.cwd(), "data", "custom-refs.json"));
   if (cache && cache.at === m) return cache.list;
   const list = (() => {
   const byslug = new Map(FRAMER_REFS.map((r) => [r.slug, r]));
@@ -233,11 +233,30 @@ export function allRefs(): Ref[] {
   const churchRefs = readChurchSynced(webflowRefs);
   const seen = new Set([...webflowRefs, ...churchRefs].map((r) => r.url.replace(/\/$/, "")));
   const links = readDemoLinks();
-  return [...byslug.values(), ...webflowRefs, ...churchRefs, ...readThemeForestSynced(seen)].map((r) => (links[r.slug] ? { ...r, preview: links[r.slug] } : r));
+  return [...readCustomRefs(), ...byslug.values(), ...webflowRefs, ...churchRefs, ...readThemeForestSynced(seen)].map((r) => (links[r.slug] ? { ...r, preview: links[r.slug] } : r));
   })();
   cache = { at: m, list }; return list;
 }
 export const findRef = (slug: string) => allRefs().find((r) => r.slug === slug) ?? null;
+
+/* ANY WEBSITE AS A REFERENCE (data/custom-refs.json): a live address the person pastes, for a design that is not in the gallery (a Framer site
+   someone published, a client's favourite site). Only the address and a name are kept; the build reads the live page like any other reference. */
+const CUSTOM_FILE = path.join(process.cwd(), "data", "custom-refs.json");
+type CustomRow = { slug: string; name: string; url: string; groups: string[]; added: string };
+export function readCustomRefs(): Ref[] {
+  let rows: CustomRow[] = []; try { rows = JSON.parse(readFileSync(CUSTOM_FILE, "utf8")); } catch { /* none yet */ }
+  return rows.map((x) => ({ source: "other" as const, sourceLabel: "Your link", slug: x.slug, name: x.name, creator: null, categories: x.groups, categoryLabels: x.groups.map((c) => LABEL[c] ?? c),
+    url: x.url, preview: x.url, price: null, tags: ["Your link"], status: `Added from a link on ${x.added.slice(0, 10)}`, image: null, description: "A website you added by its address. The build reads the live page." }));
+}
+/** Adds (or finds) a reference for a live website address. The slug comes from the address, so adding the same site twice gives the same reference. */
+export function addCustomRef(url: URL, name: string, groups: string[] = []): Ref {
+  const clean = `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "") || ""}/`;
+  const slug = "link-" + (url.host + url.pathname).toLowerCase().replace(/^www\./, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
+  let rows: CustomRow[] = []; try { rows = JSON.parse(readFileSync(CUSTOM_FILE, "utf8")); } catch { /* none yet */ }
+  if (!rows.some((r) => r.slug === slug)) { rows.push({ slug, name: name.trim().slice(0, 60) || url.host, url: clean, groups: groups.slice(0, 3), added: new Date().toISOString() }); mkdirSync(path.dirname(CUSTOM_FILE), { recursive: true }); writeFileSync(CUSTOM_FILE, JSON.stringify(rows, null, 1)); }
+  cache = null;
+  return findRef(slug)!;
+}
 export function searchRefs(p: { q: string; category: string; source?: string }) {
   const q = p.q.toLowerCase().split(/\s+/).filter(Boolean);
   const REFS = allRefs(); const pool = p.source ? REFS.filter((r) => r.source === p.source) : REFS;
