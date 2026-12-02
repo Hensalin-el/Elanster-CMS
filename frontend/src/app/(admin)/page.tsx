@@ -153,7 +153,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
       <div className="card s4"><h2>My drafts</h2>{list(s.myDrafts, "No drafts. Start a new article or open a page from Content.", "updatedAt", (b) => <Link className="btn sm" href={b.href}>Continue</Link>)}</div>
       <div className="card s4"><h2>Sent for review</h2>{list(s.myReview, "Nothing is waiting. After you send an article or page for review, it shows here until an admin publishes it.", "updatedAt")}</div>
       <div className="card s4"><h2>Recently published</h2>{list(s.recentPublished, "Nothing published yet.", "publishedAt")}</div></div>
-    : sup() ? <DesignHome name={me?.name} designs={designs} drafts={drafts} websites={s.websites} published={s.published} review={s.review} users={s.users} />
+    : sup() ? <DesignHome name={me?.name} designs={designs} drafts={drafts} websites={s.websites} published={s.published} review={s.review} users={s.users} pending={s.pendingUsers} activity={s.activity} />
     : <div className="bento">
       {s.level === "super" && <div className="card s4"><div className="card-h"><h2>Website drafts</h2><Link className="linkish" href="/drafts">See all</Link></div>
         {drafts.length ? drafts.slice(0, 3).map((d) => <div className="row" key={d.id}><div><Link href={`/drafts/${d.id}`}><b>{d.name}</b></Link><small>{d.kind === "ai" ? "Made with AI" : "From a template"} · {fmt(d.updatedAt)}</small></div>
