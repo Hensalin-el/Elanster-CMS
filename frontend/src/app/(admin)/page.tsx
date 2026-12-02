@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { FilePlus2, FileText, Globe2, ShieldCheck, Users, Plus, LayoutTemplate, FolderOpen } from "lucide-react";
 import { CaughtUpArt, QuietArt, PromoArt, WriteArt, PagesArt, LiveArt } from "@/components/Illustrations";
 import { api, fmt, Status, useToast } from "@/components/ui";
+import { DesignHome } from "@/components/DesignHome";
 import { useSite } from "@/components/site";
 
 type Level = "super" | "admin" | "editor";
@@ -105,6 +106,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
   if (!s) return <div className="skel" aria-busy="true"><div /><div /><div /></div>;
   const L = INTRO[s.level];
  const canPub = s.level !== "editor";
+  const sup = (): boolean => s.level === "super";   // a function, so the old role branches below keep their types
   // Send an article back to its writer with a note (the writer sees it on the article and in notifications).
   const sendBack = async () => {
     if (!back || !note.trim()) return; setSending(true);
@@ -124,7 +126,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     ? [["Waiting for review", s.review, <ShieldCheck size={16} key="d" />], ["Live articles", s.published, <FileText size={16} key="c" />], ["Article drafts", s.drafts, <FilePlus2 size={16} key="f" />], ["Pages with changes", s.pageStats.changed, <FileText size={16} key="e" />]]
     : [["My drafts", s.myDrafts.length, <FilePlus2 size={16} key="f" />], ["In review", s.myReview.length, <ShieldCheck size={16} key="d" />], ["Pages I can edit", s.pages, <FileText size={16} key="e" />]];
   return (<div className="dash">
-    <section className="hero2">
+    {!sup() && <section className="hero2">
       <div className="hero2-txt">
         <span className="role-chip">{L.chip}</span>
         <h1>Hi, {me?.name ? me.name.split(" ")[0] : "there"}! <span className="wave" role="img" aria-label="waving hand">👋</span><br />{s.level === "super" ? "What are we building today?" : "What are we publishing today?"}</h1>
@@ -143,7 +145,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
         {live ? <a className="feat-i" href={live} target="_blank" rel="noreferrer"><LiveArt /><b>View live website</b><small>{live.replace(/^https?:\/\//, "").replace(/\/$/, "")}</small></a>
           : <Link className="feat-i" href="/websites"><LiveArt /><b>Your websites</b><small>Addresses and connections</small></Link>}
       </div>}
-    </section>
+    </section>}
     {s.changesRequested.map((b) => <div className="note-banner" key={b.href} role="note"><b>Changes requested on “{b.title}”:</b> {b.reviewNote}<Link className="btn sm" href={b.href}>Open</Link></div>)}
     {s.level !== "super" && s.websites === 0 && <div className="note-banner" role="note"><b>You have no website to work on yet.</b> Ask your Super Admin to tick a website for you under Users.</div>}
     {s.level === "super" && s.pendingUsers > 0 && <div className="note-banner" role="note"><b>{s.pendingUsers} account{s.pendingUsers > 1 ? "s" : ""} waiting for approval.</b><Link className="btn sm" href="/users">Review</Link></div>}
@@ -151,6 +153,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
       <div className="card s4"><h2>My drafts</h2>{list(s.myDrafts, "No drafts. Start a new article or open a page from Content.", "updatedAt", (b) => <Link className="btn sm" href={b.href}>Continue</Link>)}</div>
       <div className="card s4"><h2>Sent for review</h2>{list(s.myReview, "Nothing is waiting. After you send an article or page for review, it shows here until an admin publishes it.", "updatedAt")}</div>
       <div className="card s4"><h2>Recently published</h2>{list(s.recentPublished, "Nothing published yet.", "publishedAt")}</div></div>
+    : sup() ? <DesignHome name={me?.name} designs={designs} drafts={drafts} websites={s.websites} published={s.published} review={s.review} users={s.users} />
     : <div className="bento">
       {s.level === "super" && <div className="card s4"><div className="card-h"><h2>Website drafts</h2><Link className="linkish" href="/drafts">See all</Link></div>
         {drafts.length ? drafts.slice(0, 3).map((d) => <div className="row" key={d.id}><div><Link href={`/drafts/${d.id}`}><b>{d.name}</b></Link><small>{d.kind === "ai" ? "Made with AI" : "From a template"} · {fmt(d.updatedAt)}</small></div>

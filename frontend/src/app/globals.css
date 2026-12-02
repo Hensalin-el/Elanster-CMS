@@ -1039,3 +1039,5 @@ kbd { color: #4b4b52; }
 .dash .promo-btn{background:#fff !important;color:#7a2a5c !important}
 .dash .ring-card{background:#fff !important}
 .dash .hero2 h1 .wave{display:inline-block;background:none;-webkit-text-fill-color:initial;color:initial}
+
+.dash:has(.dh):before{display:none}
