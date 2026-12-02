@@ -27,13 +27,16 @@ const list = (a: string[], n = 4) => a.slice(0, n).join(", ") + (a.length > n ? 
 /** Is this element, or one around it, marked as sample content (data-sample, with its visible Sample tag)? Such a block is an example, not a claim. */
 const inSample = (e: Element): boolean => { for (let p: Element | null = e; p; p = p.parent as Element | null) if (p.attribs && p.attribs["data-sample"] !== undefined) return true; return false; };
 
+/** A wrapper of quotes (class "quotes") whose quotes are marked as sample is not itself a quote to check: each quote inside is checked on its own. */
+const holdsSample = (e: Element): boolean => e.children.some((c) => isEl(c) && (c.attribs["data-sample"] !== undefined || holdsSample(c)));
+
 function pageInfo(files: DraftFile[]) {
   return htmlPages(files).map((f) => {
     const doc = parseDocument(f.content); const forms: { action: string }[] = []; const links: string[] = []; let buttons = 0, idle = 0; const quotes: string[] = [];
     walk(doc.children, (e) => {
       if (e.name === "form") forms.push({ action: (e.attribs.action ?? "").trim() });
       if (e.name === "a" && e.attribs.href !== undefined) links.push(e.attribs.href.trim());
-      if ((e.name === "blockquote" || /testimonial|review|quote/i.test(e.attribs.class ?? "")) && !inSample(e)) quotes.push(flat(textOf(e)).slice(0, 80));
+      if ((e.name === "blockquote" || /testimonial|review|quote/i.test(e.attribs.class ?? "")) && !inSample(e) && !holdsSample(e)) quotes.push(flat(textOf(e)).slice(0, 80));
       if (e.name === "button") {
         buttons++; let inForm = false; for (let p = e.parent as Element | null; p; p = p.parent as Element | null) if (p.name === "form") inForm = true;
         const wired = inForm || e.attribs.onclick || e.attribs["aria-controls"] || e.attribs["aria-expanded"] || e.attribs.id || Object.keys(e.attribs).some((k) => k.startsWith("data-"));

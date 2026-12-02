@@ -121,3 +121,8 @@ test("a quote the client never gave is marked as sample, and then the final chec
   assert.equal(status(finalVerify(m.files, brief), "claims"), "ok");
   assert.equal(markSampleQuotes(m.files, brief).marked, 0);
 });
+
+test("a wrapper of sample-marked quotes is not itself flagged as a quote", () => {
+  const w = [{ path: "index.html", content: page(`<div class="quotes"><figure class="quote" data-sample><span class="sample-tag" data-sample>Sample</span><blockquote>This studio changed our whole business for the better in one summer.</blockquote></figure></div>`) }];
+  assert.equal(status(finalVerify(w, brief), "claims"), "ok");
+});
