@@ -159,14 +159,14 @@ export function slotCheck(bp: Pick<Blueprint, "sections">, c: ClientContent): Sl
 }
 
 /** The section count the client's content can support on the home page (never more than six, the footer not counted). */
-export const supportedSections = (slots: Slot[]) => Math.min(6, slots.filter((s) => s.status !== "missing" && s.kind !== "footer").length);
+export const supportedSections = (slots: Slot[]) => Math.min(14, slots.filter((s) => s.kind !== "footer").length);
 
 /** The slots as the planner reads them. */
 export function slotText(slots: Slot[]): string {
   if (!slots.length) return "";
   const rows = slots.map((s) => `${s.n}. ${s.kind}${s.heading ? ` ("${s.heading}")` : ""}: ${SHOWS[s.kind]} -> ${s.status.toUpperCase()}${s.with ? `: ${s.with}` : s.question ? `: nothing real to put here yet (${s.question})` : ""}`);
   const left = slots.filter((s) => s.status === "missing").length, ok = slots.length - left;
-  return `REFERENCE SLOTS (the reference has ${slots.length} sections, read from its live page in order; ${ok} can be filled or swapped with the client's own content, ${left} cannot):\n${rows.join("\n")}\nHow to use this: keep the reference's order and layout for every FILLED or SWAP slot (a SWAP uses the client's own equivalent named after the colon); a MISSING slot is left out and its question goes in "missing"; invent nothing to fill a slot. The home page can carry up to ${supportedSections(slots)} sections from this list, so use them, and the home page needs AT LEAST 10 sections in all: add sections from the client's own content (each service on its own, times and place, how it works, why choose them, photos, questions with given answers, visit and contact, a closing invitation) after the reference's slots.`;
+  return `REFERENCE SLOTS (the reference has ${slots.length} sections, read from its live page in order; ${ok} can be filled or swapped with the client's own content, ${left} cannot):\n${rows.join("\n")}\nHow to use this: keep the reference's order and layout for every FILLED or SWAP slot (a SWAP uses the client's own equivalent named after the colon); a MISSING slot is STILL BUILT: keep the reference's layout, picture slots and background for it and fill it with clearly marked SAMPLE CONTENT about THIS business (generic and plausible, each block marked data-sample with a small visible "Sample" tag), because the client deletes what they do not want and must never have to ask for a missing section; its question goes in "missing". Never state a made-up fact as real, and never copy the reference's words. Where a slot's description above talks about events, sermons or talks and the business is something else (a software product, a shop), build the same layout with the business's own kind of item instead (a use case, a feature screen, a team role, a customer story). The home page can carry up to ${supportedSections(slots)} sections from this list, so use them, and the home page needs AT LEAST 10 sections in all: add sections from the client's own content (each service on its own, times and place, how it works, why choose them, photos, questions with given answers, visit and contact, a closing invitation) after the reference's slots.`;
 }
 
 /** The questions the client has to answer to get the sections that are still missing, and a one-line summary. */

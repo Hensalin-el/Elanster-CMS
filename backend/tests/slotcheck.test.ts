@@ -37,7 +37,7 @@ test("a thin brief fills what it can, swaps what it can, and says exactly what i
   assert.equal(by("dated-cards").status, "swap"); assert.match(by("dated-cards").with!, /Toddler group/);
   for (const k of ["highlights", "people-cards", "tiles"]) { assert.equal(by(k).status, "missing", k); assert.ok(by(k).question && by(k).question!.endsWith("?"), `${k} has a question`); }
   assert.ok(!s.some((x) => x.status === "missing" && x.with), "a missing slot is never given invented content");
-  assert.equal(supportedSections(s), 4);
+  assert.equal(supportedSections(s), 7);
 });
 
 test("the same weekly times are not used for two different sections", () => {
@@ -45,21 +45,21 @@ test("the same weekly times are not used for two different sections", () => {
   assert.equal(used.length, 1);
 });
 
-test("a rich index fills every section, up to six on the home page, and asks nothing", () => {
+test("a rich index fills every section, every section on the home page, and asks nothing", () => {
   const index = `# PRODUCT INDEX — Hope Fellowship\n\n## 1. Identity\n- Name: Hope Fellowship\n\n## 5. Times and places\n- Sunday: 10:00\n\n## 7. People\n### Ann Reid\n- Role: Pastor\n- One line about them: Leads the Sunday gathering.\n\n## 9. FAQ\n### When do you meet?\nSundays.\n### Is there parking?\nYes.\n\n## 10. Extra content\n- Events: Summer picnic, 14 June, 12:00; Harvest supper, 11 October, 18:00\n- Sermons: Hope in hard times, Ann Reid, 2 November\n- Announcements: Holiday club registration is open\n`;
   const rich = contentFrom({ about: "A friendly neighbourhood church in Leith.", services: "Toddler group\nFood bank\nYouth night", address: "12 Mill Street" }, index);
   assert.ok(rich.events.length >= 2 && rich.talks.length >= 1 && rich.announcements.length >= 1, JSON.stringify(rich));
   const s = slotCheck({ sections: REF }, rich);
   assert.deepEqual(s.map((x) => x.status), ["filled", "filled", "filled", "filled", "filled", "filled", "filled", "filled"]);
-  assert.equal(supportedSections(s), 6);
+  assert.equal(supportedSections(s), 7);
   assert.deepEqual(slotNotes(s).slice(1), []);
 });
 
 test("the plan text lists every slot with its state and tells the planner not to invent", () => {
   const t = slotText(slotCheck({ sections: REF }, SMALL));
   assert.match(t, /^REFERENCE SLOTS \(the reference has 8 sections/);
-  assert.match(t, /MISSING: nothing real to put here yet/); assert.match(t, /SWAP: their regular times/); assert.match(t, /invent nothing/);
-  assert.match(t, /up to 4 sections/);
+  assert.match(t, /MISSING: nothing real to put here yet/); assert.match(t, /SWAP: their regular times/); assert.match(t, /never state a made-up fact/i);
+  assert.match(t, /up to 7 sections/);
   assert.equal(slotText([]), "");
 });
 
