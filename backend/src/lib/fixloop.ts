@@ -31,7 +31,7 @@ const isVendor = (p: string) => /^(js|css)\/vendor\/|^(js\/kit\.js|css\/kit\.css
 export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: number; system?: string; extra?: Check[]; onStep?: (s: string) => void; keep?: RegExp } = {}): Promise<{ files: DraftFile[]; notes: string[] }> {
   // `keep`: checks that must not be "fixed" here, because the design asked for what they flag (the reference's own gradient and glow are not AI slop)
   const probe = (f: DraftFile[]) => probeSite(f, brief).map((c) => (o.keep?.test(c.id) ? { ...c, status: "ok" as const } : c));
-  const notes: string[] = []; let cur = files; let checks = probe(cur);
+  const notes: string[] = []; let cur = files; let checks = probe(cur); const sentBefore = new Set<string>();
   for (let round = 1; round <= (o.rounds ?? 2); round++) {
     const bad = [...checks.filter((c) => c.status !== "ok" && FIXABLE.test(c.id)), ...(round === 1 ? o.extra ?? [] : [])];   // measured differences from the reference join the checks' problems in the first round
     const gapRound = round === 1 && (o.extra?.length ?? 0) > 0;
@@ -40,7 +40,11 @@ export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: nu
     // the style sheet and script always; pages only while the total stays small enough to send
     const text = cur.filter((f) => !f.b64 && !isVendor(f.path));
     const send = text.filter((f) => /\.(css|js)$/i.test(f.path)); let size = send.reduce((n, f) => n + f.content.length, 0);
-    for (const f of text.filter((f) => /\.html?$/i.test(f.path))) { if (size + f.content.length > MAX_CHARS) continue; send.push(f); size += f.content.length; }
+    // pages not sent in an earlier round go first, then the smaller ones, so every page gets a turn and none is silently left out
+    const pages = text.filter((f) => /\.html?$/i.test(f.path)).sort((a, b) => (+sentBefore.has(a.path) - +sentBefore.has(b.path)) || a.content.length - b.content.length);
+    const left: string[] = [];
+    for (const f of pages) { if (size + f.content.length > MAX_CHARS) { left.push(f.path); continue; } send.push(f); sentBefore.add(f.path); size += f.content.length; }
+    if (left.length) notes.push(`Fix pass ${round} could not send these pages (too long together): ${left.join(", ")}; they get priority in the next round.`);
     const user = `The site below was checked. These problems were found:\n${bad.map((c) => `- [${c.id}] ${c.label}: ${c.detail}`).join("\n")}\n\nFix exactly these problems and nothing else.${bad.some((c) => c.id.startsWith("compare-")) ? " Problems whose id starts with compare- are measured differences from the reference: close them only with content the client supplied and with the motion kit's modules (for example data-stagger on lists, grids and content blocks, and the art, typing, flow, spark and dots blocks); never invent a fact to fill a section as if it were real; if the client has nothing for a section, build it anyway with clearly marked sample content (data-sample and a <span class=\"sample-tag\">Sample</span>), never leave a reference section out." : ""} Keep every working feature, the content, the menu, the links, the brand colour and the layout of anything that is not named above. For the AI-look problems, change the design (solid colours, no glows, varied section layouts, plain icons); do not just rename classes. Return ONLY the files you changed, complete, in the same === FILE: path === format.\n\n${TESTING}\n\n${ANTI_SLOP}\n\n${serialize(send.map((f) => ({ path: f.path, content: f.content })))}`;
     let got: { path: string; content: string }[];
     try { got = parseFiles((await askAI({ system: o.system ?? MASTER_SYSTEM, messages: [{ role: "user", content: user }], maxTokens: 30000, timeoutMs: 240_000 })).text); }

@@ -267,10 +267,10 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
     try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? []) : []; } catch { return []; }
   };
   let gapsBefore: Gap[] = [];
-  if (intel.scan) { o.onStep?.("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
-  { o.onStep?.("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts) }); out = fx.files; notes.push(...fx.notes); }
+  if (intel.scan) { step("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
+  { step("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts) }); out = fx.files; notes.push(...fx.notes); }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
-  if (agentEnabled()) { o.onStep?.("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: screenPics.slice(0, 3), pages: refShots.filter((_, i) => !/later|phone/.test(intel.shotLabels?.[i] ?? "")), onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
+  if (agentEnabled()) { step("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: screenPics.slice(0, 3), pages: refShots.filter((_, i) => !/later|phone/.test(intel.shotLabels?.[i] ?? "")), onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
   // the client's colour is the accent, even when the AI chose a different main colour
   if (/^#[0-9a-f]{6}$/i.test(brief.color ?? "")) { const b = enforceBrand(out, brief.color); out = b.files; notes.push(...b.notes); }
   // a picture a page names that is not one of the assets is pointed at an asset that fits, never left broken
@@ -288,12 +288,12 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   if (usage.calls) notes.push(`AI usage for the plan, foundation and pages: ${usage.calls} calls, ${usage.input} input tokens (${usage.cached} read from the provider's cache), ${usage.output} output tokens.${usage.cached === 0 ? " The provider reported no cache reads, so do not count on cheaper repeated calls." : ""}`);
   // a real browser test of the finished site (when this machine has Chrome or Edge); the report says exactly what ran and what did not
   let render: Awaited<ReturnType<typeof renderCheck>> | undefined;
-  try { o.onStep?.("Testing the finished site in a browser"); render = await renderCheck(out, { shots: false }); } catch { render = undefined; }
+  try { step("Testing the finished site in a browser"); render = await renderCheck(out, { shots: false }); } catch { render = undefined; }
   const secs = (a: number, b: number) => Math.round((b - a) / 100) / 10;
   notes.push(`Build time ${secs(t0, Date.now())} s: ${marks.map(([s, t], i) => `${s.replace(/[….]+$/, "")} ${secs(t, marks[i + 1]?.[1] ?? Date.now())} s`).join("; ")}.`);
   // the pages the AI wrote with the kit are USED in a real browser: tabs switch, steps follow the scroll, filters respond, no script errors
   let behaviour: Awaited<ReturnType<typeof behaviourChecks>> | undefined;
-  try { o.onStep?.("Using the built pages in a browser"); behaviour = await behaviourChecks(out); } catch { behaviour = undefined; }
+  try { step("Using the built pages in a browser"); behaviour = await behaviourChecks(out); } catch { behaviour = undefined; }
   for (const c of behaviour?.checks ?? []) if (c.status !== "ok") notes.push(`Built page test: ${c.label}. ${c.detail}`);
   const gapsAfter: Gap[] | undefined = intel.scan ? await measure(out) : undefined;
   if (gapsAfter?.length) notes.push(`Measured differences from the reference after the fix step: ${gapsAfter.map((g) => g.what).join("; ")}.`);

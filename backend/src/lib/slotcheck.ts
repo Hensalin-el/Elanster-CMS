@@ -25,7 +25,7 @@ const SAYS: [SlotKind, RegExp][] = [
   ["testimonials", /testimonial|\bstories\b|\bstory\b|\breviews?\b|what (people|they|clients) say/i],
   ["faq", /\bfaq\b|questions?/i],
   ["pricing", /pricing|\bplans\b|donate|giving|\bgive\b/i],
-  ["contact", /contact|find us|visit us|location|directions|\baddress\b/i],
+  ["contact", /contact|(get|book|request|schedule) (a )?demo|talk to sales|find us|visit us|location|directions|\baddress\b/i],
   ["cta-split", /next step|get started|\bjoin\b|\bready\b|connect with|plan your visit|hesitate/i],
   ["steps", /how it works|\bsteps\b|\bprocess\b/i],
   ["welcome", /welcome|\babout\b|who we are|our story|mission|vision|\bbelie/i],
@@ -56,9 +56,9 @@ const SHOWS: Record<SlotKind, string> = {
 };
 const ASK: Partial<Record<SlotKind, string>> = {
   highlights: "Do you have news or announcements to show at the top of the page (a title and one line each)?",
-  "dated-cards": "Which events are coming up (title, date, time and place for each)?",
-  "people-cards": "Do you have talks, sermons or videos to list (title, speaker, date and a link), or people to introduce (name, role, one line)?",
-  tiles: "Which groups, ministries or services should get their own tile (a name and one line each)?",
+  "dated-cards": "Which events or dates are coming up (title, date, time and place for each)?",
+  "people-cards": "Do you have talks, videos, customer stories or people to list (a title, who it is by or about, a date and a link)?",
+  tiles: "Which groups, services or product areas should get their own tile (a name and one line each)?",
   steps: "What are the steps a new visitor or customer goes through (a title and one line each)?",
   faq: "Which questions do visitors ask you most, and what are the answers?",
   pricing: "Which prices, plans or ways to give do you want to show?",
@@ -208,14 +208,14 @@ export type PageSlot = { name: string; href: string; kind: PageKind; status: "ha
 export function classifyPageName(name: string, href = ""): PageKind {
   const n = name.trim();
   if (/^(home|index|start)$/i.test(n) || href === "/") return "home";
-  if (/home video|video home|alternate home|^(log ?in|sign ?in|cart|checkout|search|privacy|terms|404|style ?guide|licen[sc]es?|changelog|instructions|password)\b/i.test(n)) return "skip";
+  if (/home video|video home|alternate home|^(log ?in|sign ?in|cart|checkout|search|privacy|terms|404|style ?guide|licen[sc]es?|changelog|instructions|password|careers?|jobs|press|newsroom|blog|news|resources|partners?|docs|documentation|status)\b/i.test(n)) return "skip";
   for (const [kind, re] of SAYS) if (re.test(n)) return kind;
   return "other";
 }
 
 const PAGE_ASK: Partial<Record<SlotKind, string>> = {
-  "people-cards": "Which talks, sermons or people should this page list (title or name, speaker or role, date, link)?", "dated-cards": "Which events should this page list (title, date, time, place)?",
-  tiles: "Which groups, ministries or services should this page describe (a name and a short text each)?", pricing: "Which prices, plans or ways to give should this page show?",
+  "people-cards": "Which talks, videos, stories or people should this page list (title or name, role, date, link)?", "dated-cards": "Which events should this page list (title, date, time, place)?",
+  tiles: "Which groups, services or product areas should this page describe (a name and a short text each)?", pricing: "Which prices or plans should this page show?",
   "cta-split": "What should a new visitor do next (the steps, and the main action)?", faq: "Which questions and answers belong on this page?", testimonials: "Which quotes may you publish, and who said them?",
   welcome: "How would you introduce yourself on this page?", contact: "Which phone, email and address should this page show?",
 };
