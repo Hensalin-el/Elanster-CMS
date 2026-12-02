@@ -10,6 +10,9 @@ import { BlogEditor } from "@/components/BlogEditor";
 type Kind = "pages" | "blogs";
 type Row = { id: string; title: string; slug: string; status: string; website: string; websiteId: string; category: string; author: string; updatedAt: string; edited: boolean; note: string; img?: string; changes?: boolean; review?: string; kind?: string };
 type Sort = { key: keyof Row; dir: 1 | -1 };
+type SiteInfo = { id: string; active?: boolean; domain?: string | null; gitRepo?: string | null };
+type PageApi = { id: string; title: string; slug: string; status: string; website?: { name: string } | null; websiteId: string; updatedAt: string; unpublished: boolean; reviewState?: string; fieldCount?: number; editedCount?: number };
+type BlogApi = { id: string; title: string; slug: string; status: string; website?: { name: string } | null; websiteId: string; category?: { name: string } | null; authorName?: string | null; author?: { name: string } | null; updatedAt: string; featuredImage?: { id: string } | null; featuredImageId?: string | null; reviewNote?: string | null; pending?: boolean; pendingState?: string | null };
 
 const LABEL: Record<string, string> = { DRAFT: "Draft", IN_REVIEW: "In review", SCHEDULED: "Scheduled", PUBLISHED: "Live", UNPUBLISHED: "Unpublished" };
 const Chip = ({ r }: { r: Row }) => r.review === "WAITING" ? <span className="badge IN_REVIEW" title="Sent for review, waiting for an admin">{r.kind === "page" || r.status !== "PUBLISHED" ? "Waiting for review" : "Live · changes waiting"}</span>
@@ -26,12 +29,12 @@ function ContentScreen() {
   const [sel, setSel] = useState<Set<string>>(new Set()); const [open, setOpen] = useState<null | { kind: Kind; id: string; title: string; first?: string }>(null);
   const [page, setPage] = useState(1); const [pages, setPages] = useState(1); const [busy, setBusy] = useState(false);
   const loadSeq = useRef(0); const [syncing, setSyncing] = useState(false); const autoSynced = useRef<Set<string>>(new Set());
-  const [sites, setSites] = useState<any[]>([]);
+  const [sites, setSites] = useState<SiteInfo[]>([]);
   // Who may publish where (the server checks again on every action).
   const [roles, setRoles] = useState<{ sup: boolean; map: Record<string, string> }>({ sup: false, map: {} });
   useEffect(() => { api("/api/v1/auth/me").then((m) => setRoles({ sup: m.user.role === "SUPER_ADMIN", map: m.websiteRoles ?? {} })).catch(() => {}); }, []);
   const canPub = (websiteId: string) => roles.sup || roles.map[websiteId] === "WEBSITE_ADMIN";
-  useEffect(() => { api<any[]>("/api/v1/admin/websites").then(setSites).catch(() => {}); }, []);
+  useEffect(() => { api<SiteInfo[]>("/api/v1/admin/websites").then(setSites).catch(() => {}); }, []);
   const syncTarget = () => (site ? sites.find((x) => x.id === site) : sites.filter((x) => x.active && (x.domain || x.gitRepo)).length === 1 ? sites.find((x) => x.active && (x.domain || x.gitRepo)) : null) ?? null;
   /** Framer-style: read the live website and bring in all its pages. */
   const syncPages = async (quiet = false) => {
@@ -49,16 +52,16 @@ function ContentScreen() {
     const seq = ++loadSeq.current;
     try {
       const w = site ? `website=${site}` : "";
-      const [pg, bl] = await Promise.all([api("/api/v1/admin/pages" + (w ? "?" + w : "")), api(`/api/v1/admin/blogs?limit=1${w ? "&" + w : ""}`)]);
+      const [pg, bl] = await Promise.all([api<PageApi[]>("/api/v1/admin/pages" + (w ? "?" + w : "")), api<{ total: number }>(`/api/v1/admin/blogs?limit=1${w ? "&" + w : ""}`)]);
       if (seq !== loadSeq.current) return;
       setCounts({ pages: pg.length, blogs: bl.total });
       if (kind === "pages") {
-        setRows(pg.map((p: any): Row => ({ id: p.id, title: p.title, slug: p.slug, status: p.status, website: p.website?.name ?? "", websiteId: p.websiteId, category: "", author: "", updatedAt: p.updatedAt,
+        setRows(pg.map((p): Row => ({ id: p.id, title: p.title, slug: p.slug, status: p.status, website: p.website?.name ?? "", websiteId: p.websiteId, category: "", author: "", updatedAt: p.updatedAt,
           edited: p.unpublished, review: p.reviewState, kind: "page", note: p.fieldCount ? `${p.editedCount} of ${p.fieldCount} texts edited` : "" }))); setPages(1);
       } else {
         const p = new URLSearchParams({ limit: "20", page: String(page) }); if (site) p.set("website", site); if (q) p.set("q", q); if (status) p.set("status", status);
-        const d = await api("/api/v1/admin/blogs?" + p); if (seq !== loadSeq.current) return;
-        setRows(d.items.map((b: any): Row => ({ id: b.id, title: b.title, slug: b.slug, status: b.status, website: b.website?.name ?? "", websiteId: b.websiteId, category: b.category?.name ?? "", author: b.authorName || b.author?.name || "", updatedAt: b.updatedAt, edited: false, note: "", img: b.featuredImage?.id ? `/api/v1/media/${b.featuredImage.id}` : (b.featuredImageId ? `/api/v1/media/${b.featuredImageId}` : ""), changes: !!b.reviewNote, review: b.pending ? (b.pendingState || "EDITING") : "" })));
+        const d = await api<{ items: BlogApi[]; pages: number }>("/api/v1/admin/blogs?" + p); if (seq !== loadSeq.current) return;
+        setRows(d.items.map((b): Row => ({ id: b.id, title: b.title, slug: b.slug, status: b.status, website: b.website?.name ?? "", websiteId: b.websiteId, category: b.category?.name ?? "", author: b.authorName || b.author?.name || "", updatedAt: b.updatedAt, edited: false, note: "", img: b.featuredImage?.id ? `/api/v1/media/${b.featuredImage.id}` : (b.featuredImageId ? `/api/v1/media/${b.featuredImageId}` : ""), changes: !!b.reviewNote, review: b.pending ? (b.pendingState || "EDITING") : "" })));
         setPages(d.pages);
       }
     } catch (e) { setRows([]); toast((e as Error).message, true); }
@@ -81,13 +84,13 @@ function ContentScreen() {
 
   const shown = useMemo(() => {
     if (!rows) return null; const s = q.trim().toLowerCase();
-    let r = kind === "pages" ? rows.filter((x) => (!s || (x.title + x.slug).toLowerCase().includes(s)) && (!status || x.status === status)) : rows;
+    const r = kind === "pages" ? rows.filter((x) => (!s || (x.title + x.slug).toLowerCase().includes(s)) && (!status || x.status === status)) : rows;
     return [...r].sort((a, b) => { const x = String(a[sort.key] ?? ""), y = String(b[sort.key] ?? ""); return x.localeCompare(y) * sort.dir; });
   }, [rows, q, status, sort, kind]);
   const th = (key: keyof Row, label: string) => (<th aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
     <button className="th-btn" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))}>{label}{sort.key === key && (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button></th>);
   const all = !!shown?.length && shown.every((r) => sel.has(r.id));
-  const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const bulk = async (action: "publish" | "unpublish" | "delete") => {
     const ids = [...sel]; if (!ids.length) return;
     if (action === "delete" && !confirm(`Delete ${ids.length} article${ids.length > 1 ? "s" : ""}? This cannot be undone.`)) return;
@@ -144,7 +147,9 @@ function ContentScreen() {
               {th("title", "Title")}{th("status", "Status")}{!site && kind === "blogs" ? th("website", "Website") : th("slug", "Slug")}{kind === "blogs" ? th("category", "Category") : th("website", "Website")}{kind === "blogs" ? th("author", "Author") : <th>Edits</th>}{th("updatedAt", "Updated")}<th><span className="sr-only">Quick actions</span></th></tr></thead>
               <tbody>{shown.map((r) => (<tr key={r.id} className={(open?.id === r.id ? "on " : "") + (sel.has(r.id) ? "picked" : "")} onClick={() => openRow(r)}>
                 <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.title}`} checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>
-                <td><div className="title-cell">{kind === "blogs" && (r.img ? <img className="thumb" src={r.img} alt="" loading="lazy" /> : <span className="thumb thumb--none" aria-hidden><ImageIcon size={15} /></span>)}<button className="row-title" onClick={(e) => { e.stopPropagation(); openRow(r); }}>{r.title}</button></div></td>
+                <td><div className="title-cell">{kind === "blogs" && (r.img ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- thumbnail of a user-uploaded image served by the CMS API; next/image cannot optimise it
+                  <img className="thumb" src={r.img} alt="" loading="lazy" />) : <span className="thumb thumb--none" aria-hidden><ImageIcon size={15} /></span>)}<button className="row-title" onClick={(e) => { e.stopPropagation(); openRow(r); }}>{r.title}</button></div></td>
                 <td><Chip r={r} /></td>{!site && kind === "blogs" ? <td className="mut">{r.website}</td> : <td><div className="slug-cell" title={"/" + r.slug.replace(/^\//, "")}>/{r.slug.replace(/^\//, "")}</div></td>}
                 <td>{kind === "blogs" ? (r.category || <span className="mut">—</span>) : r.website}</td><td>{kind === "blogs" ? (r.author || <span className="mut">—</span>) : <span className="mut">{r.note || "—"}</span>}</td>
                 <td className="mut nowrap">{fmt(r.updatedAt)}</td>

@@ -4,12 +4,27 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, CircleAlert, GitBranch, KeyRound, Link2, Plus, Power, RefreshCw, Trash2, XCircle } from "lucide-react";
 import { api, fmt, useToast } from "@/components/ui";
 
+type Site = {
+  id: string; name: string; slug: string; active: boolean; domain?: string | null;
+  gitRepo?: string | null; gitBranch?: string | null; gitStatus?: string | null; gitMessage?: string | null; gitAt?: string | null;
+  published: number; drafts: number; keys: number; lastSeen: string | null;
+};
+type Me = { user: { role: string } };
+type AddResult = { domain: string; sync?: { pages?: unknown[]; posts?: { added?: number }; repo?: string; error?: string } };
+type ApiKey = { id: string; label: string; prefix: string; createdAt: string; lastUsedAt?: string | null; active: boolean };
+type GitInfo = {
+  tokenSet?: boolean; enabled?: boolean; status?: string; message?: string; commit?: string; at?: string;
+  copies?: { articles: number; pages: number; examples?: string[] };
+};
+
 export default function Websites() {
-  const [sites, setSites] = useState<any[] | null>(null); const [me, setMe] = useState<any>(null);
-  const [add, setAdd] = useState(false); const [keysFor, setKeysFor] = useState<any>(null); const [checkFor, setCheckFor] = useState<any>(null); const [gitFor, setGitFor] = useState<any>(null);
+  const [sites, setSites] = useState<Site[] | null>(null); const [me, setMe] = useState<Me | null>(null);
+  const [add, setAdd] = useState(false); const [keysFor, setKeysFor] = useState<Site | null>(null); const [checkFor, setCheckFor] = useState<Site | null>(null); const [gitFor, setGitFor] = useState<Site | null>(null);
+  // "now" for the connection badges: taken each time the list loads, never during render
+  const [now, setNow] = useState(() => Date.now());
   const { toast, el } = useToast();
-  const load = useCallback(() => api("/api/v1/admin/websites").then(setSites).catch((e) => toast(e.message, true)), []); // eslint-disable-line
-  useEffect(() => { load(); api("/api/v1/auth/me").then(setMe); }, [load]);
+  const load = useCallback(() => api<Site[]>("/api/v1/admin/websites").then((x) => { setSites(x); setNow(Date.now()); }).catch((e) => toast(e.message, true)), []); // eslint-disable-line
+  useEffect(() => { load(); api<Me>("/api/v1/auth/me").then(setMe); }, [load]);
   const isSuper = me?.user.role === "SUPER_ADMIN";
   return (<>
     <div className="head"><div><h1>Websites</h1><p>Each website is connected by its GitHub repository. Publish writes the changes there.</p></div>
@@ -26,7 +41,7 @@ export default function Websites() {
           <td>{s.domain ? <a className="mut" href={s.domain} target="_blank" rel="noreferrer">{s.domain.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a> : <span className="mut">Not set</span>}
             {s.gitRepo && <small className="mut" style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}><GitBranch size={12} aria-hidden /> {s.gitRepo}{s.gitBranch && s.gitBranch !== "main" ? ` · ${s.gitBranch}` : ""}</small>}</td>
           <td className="num">{s.published}</td><td className="num">{s.drafts}</td>
-          <td><Conn s={s} onCheck={() => (s.gitRepo ? setGitFor(s) : setCheckFor(s))} /></td>
+          <td><Conn s={s} now={now} onCheck={() => (s.gitRepo ? setGitFor(s) : setCheckFor(s))} /></td>
           <td style={{ textAlign: "right" }}>{isSuper && <div className="acts">
             <button className="icon-btn" title="Set website address" aria-label={`Set address for ${s.name}`} onClick={setAddress}><Link2 size={15} /></button>
             {s.gitRepo ? <button className="icon-btn" title="Read again from GitHub (after someone changed the code)" aria-label={`Read ${s.name} again from GitHub`} onClick={readGit}><RefreshCw size={15} /></button>
@@ -37,7 +52,7 @@ export default function Websites() {
             <button className="icon-btn danger-ic" title="Remove website" aria-label={`Remove ${s.name}`} onClick={async () => { if (!confirm(`Remove “${s.name}” from the CMS? Its articles and pages are hidden with it.`)) return; try { await api(`/api/v1/admin/websites/${s.id}`, { method: "DELETE" }); toast("Website removed"); load(); } catch (e) { toast((e as Error).message, true); } }}><Trash2 size={15} /></button>
           </div>}</td>
         </tr>); })}</tbody></table></div>}
-    {add && <AddSite onClose={() => setAdd(false)} onDone={(r: any) => { setAdd(false); toast(r?.sync?.pages ? `Website connected · ${r.sync.pages.length} pages${r.sync.posts?.added ? ` and ${r.sync.posts.added} articles` : ""} read from ${r.sync.repo ?? r.domain.replace(/^https?:\/\//, "")}` : r?.sync?.error ? `Website added. Pages not read: ${r.sync.error}` : "Website added"); load(); }} />}
+    {add && <AddSite onClose={() => setAdd(false)} onDone={(r) => { setAdd(false); toast(r?.sync?.pages ? `Website connected · ${r.sync.pages.length} pages${r.sync.posts?.added ? ` and ${r.sync.posts.added} articles` : ""} read from ${r.sync.repo ?? r.domain.replace(/^https?:\/\//, "")}` : r?.sync?.error ? `Website added. Pages not read: ${r.sync.error}` : "Website added"); load(); }} />}
     {checkFor && <CheckPanel site={checkFor} onClose={() => { setCheckFor(null); load(); }} />}
     {gitFor && <GitPanel site={gitFor} onClose={() => { setGitFor(null); load(); }} toast={toast} />}
     {keysFor && <Keys site={keysFor} onClose={() => setKeysFor(null)} toast={toast} />}
@@ -45,19 +60,19 @@ export default function Websites() {
   </>);
 }
 
-function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (r: any) => void }) {
+function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (r: AddResult) => void }) {
   const [name, setName] = useState(""); const [repo, setRepo] = useState(""); const [branch, setBranch] = useState("main"); const [domain, setDomain] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (<div className="modal" onClick={onClose}><form onClick={(e) => e.stopPropagation()} onSubmit={async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
-    try { onDone(await api("/api/v1/admin/websites", { method: "POST", body: { name, gitRepo: repo, gitBranch: branch || "main", domain } })); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}
+    try { onDone(await api<AddResult>("/api/v1/admin/websites", { method: "POST", body: { name, gitRepo: repo, gitBranch: branch || "main", domain } })); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}
     style={{ background: "var(--card)", borderRadius: 20, padding: 24, width: "min(560px,100%)" }}>
     <h2>Add website</h2>
-    <p className="mut" style={{ marginTop: -4 }}>Connect the website's GitHub repository. The CMS reads its pages and blog from GitHub, and Publish writes the changes back there (Vercel then puts them live). Nothing is added to the website's code.</p>
+    <p className="mut" style={{ marginTop: -4 }}>Connect the website&apos;s GitHub repository. The CMS reads its pages and blog from GitHub, and Publish writes the changes back there (Vercel then puts them live). Nothing is added to the website&apos;s code.</p>
     <div className="field"><label htmlFor="n">Name</label><input id="n" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="We Are Zion" /></div>
-    <div className="field"><label htmlFor="r">GitHub repository</label><input id="r" type="text" required value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Hensalin/my-website" autoComplete="off" spellCheck={false} /><small>owner/name, or paste the github.com link. The server's GitHub token must be allowed to read and write it.</small></div>
+    <div className="field"><label htmlFor="r">GitHub repository</label><input id="r" type="text" required value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Hensalin/my-website" autoComplete="off" spellCheck={false} /><small>owner/name, or paste the github.com link. The server&apos;s GitHub token must be allowed to read and write it.</small></div>
     <div className="field"><label htmlFor="b">Branch</label><input id="b" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" spellCheck={false} /></div>
-    <div className="field"><label htmlFor="d">Live address <span className="mut">(optional)</span></label><input id="d" type="text" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="https://my-website.vercel.app" /><small>Only for the "Open website" links.</small></div>
+    <div className="field"><label htmlFor="d">Live address <span className="mut">(optional)</span></label><input id="d" type="text" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="https://my-website.vercel.app" /><small>Only for the &quot;Open website&quot; links.</small></div>
     {err && <p className="err-text">{err}</p>}
     <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn dark" disabled={busy}>{busy ? "Reading GitHub…" : "Connect"}</button></div>
   </form></div>);
@@ -65,8 +80,8 @@ function AddSite({ onClose, onDone }: { onClose: () => void; onDone: (r: any) =>
 
 const cmsPublicUrl = () => process.env.NEXT_PUBLIC_CMS_API_URL || "https://elanster-cms-five.vercel.app"; // always the live CMS address, a website cannot reach localhost
 const sharedSnippet = (key: string) => `<script src="${cmsPublicUrl()}/cms.js" data-key="${key}" defer></script>`;
-function Keys({ site, onClose, toast }: { site: any; onClose: () => void; toast: (m: string, e?: boolean) => void }) {
-  const [keys, setKeys] = useState<any[]>([]); const [fresh, setFresh] = useState(""); const [label, setLabel] = useState("Website");
+function Keys({ site, onClose, toast }: { site: Site; onClose: () => void; toast: (m: string, e?: boolean) => void }) {
+  const [keys, setKeys] = useState<ApiKey[]>([]); const [fresh, setFresh] = useState(""); const [label, setLabel] = useState("Website");
   const load = useCallback(() => api(`/api/v1/admin/websites/${site.id}/api-keys`).then(setKeys), [site.id]);
   useEffect(() => { load(); }, [load]);
   return (<div className="modal" onClick={onClose}><div onClick={(e) => e.stopPropagation()}>
@@ -75,7 +90,7 @@ function Keys({ site, onClose, toast }: { site: any; onClose: () => void; toast:
     {fresh && <div style={{ marginBottom: 14 }}><p><b>Your website script. Copy it now, it will not be shown again.</b></p>
       <p style={{ color: "var(--muted)" }}>Paste this line inside the <code>&lt;head&gt;</code> of your pages (just before <code>&lt;/head&gt;</code>), then push. It runs on every page where it is pasted.</p>
       <div className="keybox" style={{ wordBreak: "break-all" }}>{sharedSnippet(fresh)}</div>
-      <button className="btn sm dark" style={{ marginTop: 8 }} onClick={async () => { (await copyText(sharedSnippet(fresh))) ? toast("Script copied") : toast("Could not copy. Select the script and press Ctrl+C.", true); }}>Copy script</button></div>}
+      <button className="btn sm dark" style={{ marginTop: 8 }} onClick={async () => { if (await copyText(sharedSnippet(fresh))) toast("Script copied"); else toast("Could not copy. Select the script and press Ctrl+C.", true); }}>Copy script</button></div>}
     <div style={{ display: "flex", gap: 8, marginBottom: 14 }}><input type="text" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Key label" />
       <button className="btn dark" onClick={async () => { try { const r = await api(`/api/v1/admin/websites/${site.id}/api-keys`, { method: "POST", body: { label } }); setFresh(r.key); load(); } catch (e) { toast((e as Error).message, true); } }}>Create key</button></div>
     {keys.map((k) => (<div className="row" key={k.id}><div><b>{k.label}</b> <code>{k.prefix}…</code><small>Created {fmt(k.createdAt)} · last used {fmt(k.lastUsedAt)}</small></div>
@@ -87,24 +102,27 @@ function Keys({ site, onClose, toast }: { site: any; onClose: () => void; toast:
 const ago = (d: string) => { const m = Math.round((Date.now() - +new Date(d)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
 /** Friendly connection status from the website's key use: connected / waiting / not connected / off. */
-function Conn({ s, onCheck }: { s: any; onCheck: () => void }) {
-  const fresh = s.lastSeen && Date.now() - +new Date(s.lastSeen) < 7 * 864e5;
+function Conn({ s, now, onCheck }: { s: Site; now: number; onCheck: () => void }) {
+  const seen = s.lastSeen;
+  const fresh = seen && now - +new Date(seen) < 7 * 864e5;
   // Connected by GitHub: the status is the last read / publish with GitHub (no keys involved).
   if (s.active && s.gitRepo) {
     const [c, l] = s.gitStatus === "FAILED" ? ["UNPUBLISHED", "Needs attention"] : s.gitStatus === "WARN" ? ["IN_REVIEW", "Warning"] : s.gitStatus === "RUNNING" ? ["IN_REVIEW", "Publishing…"] : ["PUBLISHED", "GitHub"];
     return (<button className="conn" onClick={onCheck} title={s.gitMessage || "Git publishing"}><span className={"badge " + c}>{l}</span><small>{s.gitAt ? `Last run ${ago(s.gitAt)}` : "Connected"}</small></button>);
   }
   const [cls, label, sub] = !s.active ? ["OFF", "Off", "Turned off in the CMS"]
-    : fresh ? ["PUBLISHED", "Connected", `Website read content ${ago(s.lastSeen)}`]
+    : fresh ? ["PUBLISHED", "Connected", `Website read content ${ago(seen)}`]
     : s.keys > 0 ? ["IN_REVIEW", "Waiting for website", s.lastSeen ? `Last seen ${ago(s.lastSeen)}` : "Key made, not used yet"]
     : ["OFF", "Not connected", "No key yet"];
   return (<button className="conn" onClick={onCheck} title="Check connection"><span className={"badge " + cls}>{label}</span><small>{sub}</small></button>);
 }
 
-function CheckPanel({ site, onClose }: { site: any; onClose: () => void }) {
+function CheckPanel({ site, onClose }: { site: Site; onClose: () => void }) {
   const [checks, setChecks] = useState<{ ok: boolean; label: string; hint?: string }[] | null>(null); const [err, setErr] = useState("");
-  const run = useCallback(() => { setChecks(null); setErr(""); api(`/api/v1/admin/websites/${site.id}/check`).then(setChecks).catch((e) => setErr(e.message)); }, [site.id]);
-  useEffect(() => { run(); }, [run]);
+  const fetchChecks = useCallback(() => { api(`/api/v1/admin/websites/${site.id}/check`).then(setChecks).catch((e) => setErr(e.message)); }, [site.id]);
+  // "Check again": clear the old result first; on open the state already starts empty
+  const run = () => { setChecks(null); setErr(""); fetchChecks(); };
+  useEffect(() => { fetchChecks(); }, [fetchChecks]);
   const must = checks?.filter((c) => !(c.hint ?? "").startsWith("Optional")) ?? [];
   const allOk = !!checks && must.length > 0 && must.every((c) => c.ok);
   return (<div className="modal" onClick={onClose}><div onClick={(e) => e.stopPropagation()} className="check-panel">
@@ -121,30 +139,31 @@ function CheckPanel({ site, onClose }: { site: any; onClose: () => void }) {
   </div></div>);
 }
 
-function GitPanel({ site, onClose, toast }: { site: any; onClose: () => void; toast: (m: string, e?: boolean) => void }) {
-  const [g, setG] = useState<any>(null); const [repo, setRepo] = useState(site.gitRepo || ""); const [branch, setBranch] = useState(site.gitBranch || "main");
+function GitPanel({ site, onClose, toast }: { site: Site; onClose: () => void; toast: (m: string, e?: boolean) => void }) {
+  const [g, setG] = useState<GitInfo | null>(null); const [repo, setRepo] = useState(site.gitRepo || ""); const [branch, setBranch] = useState(site.gitBranch || "main");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const load = useCallback(() => api(`/api/v1/admin/websites/${site.id}/git`).then((x) => { setG(x); }).catch((e) => setErr(e.message)), [site.id]);
   useEffect(() => { load(); }, [load]);
   const save = async () => { setBusy(true); setErr(""); try { await api(`/api/v1/admin/websites/${site.id}`, { method: "PUT", body: { gitRepo: repo.trim(), gitBranch: branch.trim() || "main" } }); toast(repo.trim() ? "Git publishing saved" : "Git publishing turned off"); load(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
-  const publish = async (file?: string) => { setBusy(true); setErr(""); try { const r = await api(`/api/v1/admin/websites/${site.id}/git`, { method: "POST", body: file ? { action: "take_over", file } : { action: "publish" } }); setG((o: any) => ({ ...o, ...r })); toast(r.message, r.status === "FAILED"); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const publish = async (file?: string) => { setBusy(true); setErr(""); try { const r = await api(`/api/v1/admin/websites/${site.id}/git`, { method: "POST", body: file ? { action: "take_over", file } : { action: "publish" } }); setG((o) => ({ ...o, ...r })); toast(r.message, r.status === "FAILED"); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const copies = g?.copies;
   const files = (g?.status === "WARN" ? String(g.message || "").split(" · ") : []).map((m) => /^(.+?\.html): changed in Git/.exec(m)?.[1]).filter(Boolean) as string[];
   return (<div className="modal" onClick={onClose}><div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Git publishing for ${site.name}`} style={{ background: "var(--card)", borderRadius: 20, padding: 24, width: "min(560px,100%)", maxHeight: "90vh", overflow: "auto" }}>
     <h2>Git publishing — {site.name}</h2>
-    <p style={{ color: "var(--muted)" }}>When you press <b>Publish</b>, the CMS writes the changed texts, pictures and article pages into this website's real files on GitHub. Vercel then rebuilds the website. The website keeps working even if the CMS is down.</p>
+    <p style={{ color: "var(--muted)" }}>When you press <b>Publish</b>, the CMS writes the changed texts, pictures and article pages into this website&apos;s real files on GitHub. Vercel then rebuilds the website. The website keeps working even if the CMS is down.</p>
     {g && !g.tokenSet && <p className="err-text" role="alert"><b>The GitHub token is not set on the server.</b> Add <code>GITHUB_TOKEN</code> in Vercel → the <b>elanster-cms</b> project → Settings → Environment Variables, then redeploy.</p>}
     <div className="field"><label htmlFor="gr">GitHub repository</label><input id="gr" type="text" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Hensalin/elanster_website-demo" /></div>
     <div className="field"><label htmlFor="gb">Branch</label><input id="gb" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" /></div>
-    <p style={{ color: "var(--muted)", fontSize: 13 }}>Leave the repository empty to turn Git publishing off. The CMS only ever writes the website's pages, its article pages (in the <code>blog/</code> or <code>blogs/</code> folder), uploaded pictures and a block in <code>sitemap.xml</code>. It never touches anything else.</p>
+    <p style={{ color: "var(--muted)", fontSize: 13 }}>Leave the repository empty to turn Git publishing off. The CMS only ever writes the website&apos;s pages, its article pages (in the <code>blog/</code> or <code>blogs/</code> folder), uploaded pictures and a block in <code>sitemap.xml</code>. It never touches anything else.</p>
     {g && g.enabled && <div className="tip" style={{ marginTop: 10 }}>
       <b>Status: {g.status === "OK" ? "Up to date" : g.status === "WARN" ? "Needs a look" : g.status === "FAILED" ? "Failed" : g.status === "RUNNING" ? "Publishing…" : "Not published yet"}</b>
       {g.message && <div style={{ marginTop: 4 }}>{g.message}</div>}
       {g.commit && <div className="mut" style={{ marginTop: 4, fontSize: 12 }}>Last commit {String(g.commit).slice(0, 7)}{g.at ? " · " + fmt(g.at) : ""}</div>}
     </div>}
-    {g?.copies && (g.copies.articles > 0 || g.copies.pages > 0) && <div className="tip" role="alert" style={{ marginTop: 10, borderColor: "#c2410c" }}>
-      <b>{g.copies.articles} copied article{g.copies.articles === 1 ? "" : "s"}{g.copies.pages ? ` and ${g.copies.pages} copied page${g.copies.pages === 1 ? "" : "s"}` : ""} found.</b> An older sync brought the CMS's own article pages back in as new articles (for example <code>{g.copies.examples?.[0]}</code>). The real articles are not touched.
+    {copies && (copies.articles > 0 || copies.pages > 0) && <div className="tip" role="alert" style={{ marginTop: 10, borderColor: "#c2410c" }}>
+      <b>{copies.articles} copied article{copies.articles === 1 ? "" : "s"}{copies.pages ? ` and ${copies.pages} copied page${copies.pages === 1 ? "" : "s"}` : ""} found.</b> An older sync brought the CMS&apos;s own article pages back in as new articles (for example <code>{copies.examples?.[0]}</code>). The real articles are not touched.
       <div style={{ marginTop: 8 }}><button className="btn sm dark" disabled={busy} onClick={async () => {
-        if (!confirm(`Hide ${g.copies.articles} copied article(s)${g.copies.pages ? ` and ${g.copies.pages} page(s)` : ""}? They are hidden, not erased, and their files are removed from GitHub.`)) return;
+        if (!confirm(`Hide ${copies.articles} copied article(s)${copies.pages ? ` and ${copies.pages} page(s)` : ""}? They are hidden, not erased, and their files are removed from GitHub.`)) return;
         setBusy(true); setErr(""); try { const r = await api(`/api/v1/admin/websites/${site.id}/git`, { method: "POST", body: { action: "remove_copies" } }); setG(r); toast(`Hid ${r.removed.articles} copied article(s)${r.removed.pages ? ` and ${r.removed.pages} page(s)` : ""}`); } catch (e) { setErr((e as Error).message); } setBusy(false);
       }}>Remove the copies</button></div>
     </div>}

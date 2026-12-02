@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Trash2, UserX, X } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import { api, fmt, useToast } from "@/components/ui";
 
 type P = { id: string; name: string; email: string; role: string; active: boolean; createdAt: string; sites: { websiteId: string; role: string }[] };
@@ -53,6 +53,6 @@ function Manage({ p, sites, onClose, onSave }: { p: P; sites: W[]; onClose: () =
       <div><b>Password</b><p className="mut" style={{ margin: "4px 0 8px", fontSize: 13 }}>Forgot their password? Give them a temporary one. They change it under My account after signing in.</p>
         {temp ? <><div className="keybox">{temp}</div><small className="mut">Shown only once. Send it to {p.name} privately.</small></> : <button className="btn sm" onClick={resetPw}>Give a temporary password</button>}
         {err && <p className="err-text">{err}</p>}</div>
-      <button className="btn dark" disabled={noSite} onClick={() => onSave(p.id, { role, active, sites: role === "SUPER_ADMIN" ? [] : Object.entries(sel).map(([websiteId, r]) => ({ websiteId, role: role === "WEBSITE_ADMIN" ? "WEBSITE_ADMIN" : "EDITOR" })) }, "Saved")}>Save</button>
+      <button className="btn dark" disabled={noSite} onClick={() => onSave(p.id, { role, active, sites: role === "SUPER_ADMIN" ? [] : Object.entries(sel).map(([websiteId]) => ({ websiteId, role: role === "WEBSITE_ADMIN" ? "WEBSITE_ADMIN" : "EDITOR" })) }, "Saved")}>Save</button>
     </div></aside></>);
 }

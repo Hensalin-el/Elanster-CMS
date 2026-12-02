@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ExternalLink, Loader2, X } from "lucide-react";
 import { api } from "@/components/ui";
 
@@ -12,9 +12,18 @@ const VERCEL_SECONDS = 25;
 /** Call after a successful publish. `path` = page file (e.g. "services.html"), `article` = article slug. */
 export function announcePublish(d: Detail) { window.dispatchEvent(new CustomEvent<Detail>("cms-publish", { detail: d })); }
 
+type RowState = "done" | "now" | "wait" | "bad";
+function Row({ state, title, sub }: { state: RowState; title: string; sub?: string }) {
+  return (
+    <li className={"pp-row pp-" + state}><span className="pp-ic">{state === "done" ? <Check size={13} /> : state === "now" ? <Loader2 size={13} className="spin" /> : state === "bad" ? <X size={13} /> : null}</span>
+      <div><b>{title}</b>{sub && <small>{sub}</small>}</div></li>);
+}
+
 export default function PublishProgress() {
   const [job, setJob] = useState<(Detail & { started: number }) | null>(null);
-  const [phase, setPhase] = useState<Phase>("github"); const [msg, setMsg] = useState(""); const [left, setLeft] = useState(VERCEL_SECONDS);
+  const [stage, setPhase] = useState<Phase>("github"); const [msg, setMsg] = useState(""); const [left, setLeft] = useState(VERCEL_SECONDS);
+  // Step 3 ends when the Vercel countdown reaches 0: from then on it counts as "live".
+  const phase: Phase = stage === "vercel" && left <= 0 ? "live" : stage;
   const [url, setUrl] = useState(""); const [slow, setSlow] = useState(false); const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -32,7 +41,10 @@ export default function PublishProgress() {
       try {
         const s = await api<{ enabled: boolean; status: string; message: string; at: string | null; domain: string; articleDir: string }>(`/api/v1/admin/websites/${job.websiteId}/publish-status`);
         const base = (s.domain || "").replace(/\/$/, "");
-        if (base) setUrl(base + "/" + (job.article ? `${s.articleDir}/${job.article}.html` : job.path && job.path !== "index.html" ? job.path : ""));
+        if (base) {
+          const page = base + "/" + (job.article ? `${s.articleDir}/${job.article}.html` : job.path && job.path !== "index.html" ? job.path : "");
+          setUrl(page + (page.includes("?") ? "&" : "?") + "v=" + Date.now()); // cache-buster so the browser shows the new version
+        }
         if (!s.enabled) { setPhase("direct"); return; }
         const fresh = s.at && +new Date(s.at) >= job.started - 3000 && s.status !== "RUNNING";
         if (fresh) {
@@ -52,7 +64,6 @@ export default function PublishProgress() {
   // Step 3: Vercel builds (about 20 seconds)
   useEffect(() => {
     if (phase !== "vercel") return;
-    if (left <= 0) { setPhase("live"); return; }
     const t = setTimeout(() => setLeft((n) => n - 1), 1000); return () => clearTimeout(t);
   }, [phase, left]);
 
@@ -86,11 +97,8 @@ export default function PublishProgress() {
       setJob({ ...job, started }); setMsg(""); setSlow(false); setPhase("github");
     } catch (e) { setPhase("error"); setMsg((e as Error).message); } finally { setBusy(false); }
   };
-  const Row = ({ state, title, sub }: { state: "done" | "now" | "wait" | "bad"; title: string; sub?: string }) => (
-    <li className={"pp-row pp-" + state}><span className="pp-ic">{state === "done" ? <Check size={13} /> : state === "now" ? <Loader2 size={13} className="spin" /> : state === "bad" ? <X size={13} /> : null}</span>
-      <div><b>{title}</b>{sub && <small>{sub}</small>}</div></li>);
   const pct = phase === "vercel" ? Math.round(((VERCEL_SECONDS - left) / VERCEL_SECONDS) * 100) : done(["live", "same"]) ? 100 : 0;
-  const open = url ? <a className="btn sm dark" href={url + (url.includes("?") ? "&" : "?") + "v=" + Date.now()} target="_blank" rel="noreferrer"><ExternalLink size={13} /> View on website</a> : null;
+  const open = url ? <a className="btn sm dark" href={url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> View on website</a> : null;
 
   return (<div className="pp" role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
     <div className="pp-head"><b>{phase === "live" || phase === "same" ? "All done!" : phase === "error" ? "Something went wrong" : phase === "outside" ? "One more step" : phase === "direct" ? "All done!" : "Publishing your changes…"}</b>
@@ -109,14 +117,12 @@ export default function PublishProgress() {
 }
 
 /** True while a publish of this website is still on its way (the Publish button waits until it is done). */
+// window.__cmsPublishing holds the website being published ("" when none) and is set right before each "cms-publishing" event.
+const onPublishing = (cb: () => void) => { window.addEventListener("cms-publishing", cb); return () => window.removeEventListener("cms-publishing", cb); };
 export function usePublishing(websiteId?: string) {
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!websiteId) return;
-    const w = window as unknown as { __cmsPublishing?: string };
-    setBusy(w.__cmsPublishing === websiteId);
-    const on = (e: Event) => { const d = (e as CustomEvent<{ websiteId: string; busy: boolean }>).detail; setBusy(d.busy && d.websiteId === websiteId); };
-    window.addEventListener("cms-publishing", on); return () => window.removeEventListener("cms-publishing", on);
-  }, [websiteId]);
-  return busy;
+  return useSyncExternalStore(
+    onPublishing,
+    () => !!websiteId && (window as unknown as { __cmsPublishing?: string }).__cmsPublishing === websiteId,
+    () => false,
+  );
 }

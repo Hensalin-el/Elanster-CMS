@@ -22,9 +22,11 @@ export function LivePreview({ r, big }: { r: Ref; big?: boolean }) {
   useEffect(() => { if (near && !useThumb && url === undefined) api<{ url: string | null; embeddable: boolean }>(`/api/v1/admin/inspiration/${r.slug}/preview`).then((x) => { setUrl(x.url); setEmbeddable(x.embeddable !== false); }).catch(() => { setUrl(null); setEmbeddable(false); }); }, [near, useThumb, url, r.slug]);
   const scale = w / 1280;
   return (<div ref={box} className="mk-thumb" style={{ aspectRatio: big ? "16 / 10" : undefined }}>
-    {useThumb ? <img src={r.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setThumbOk(false)}
+    {useThumb ? (
+      // eslint-disable-next-line @next/next/no-img-element -- remote marketplace screenshot (any host, no-referrer), not optimisable by next/image
+      <img src={r.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setThumbOk(false)}
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" }} />
-      : <>{(!ready || !embeddable) && <div style={{ position: "absolute", inset: 0 }}><Placeholder r={r} big={big} /></div>}
+    ) : <>{(!ready || !embeddable) && <div style={{ position: "absolute", inset: 0 }}><Placeholder r={r} big={big} /></div>}
         {near && url && embeddable && <iframe src={url} title={`${r.name} live preview`} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups"
           className={ready ? "on" : ""} onLoad={() => setReady(true)} style={{ transform: `scale(${scale})`, pointerEvents: "none" }} tabIndex={-1} />}
         {url && !embeddable && <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}

@@ -33,6 +33,7 @@ export function FullPreview({ r, onClose }: { r: Ref; onClose: () => void }) {
         : live ? <iframe src={live} title={`${r.name} live preview`} sandbox="allow-scripts allow-popups allow-forms"
             style={{ width: W[dev], maxWidth: "100%", height: "100%", border: 0, background: "#fff", borderRadius: dev === "desktop" ? 0 : 12, transition: "width .3s" }} />
         : r.thumb && r.source !== "framer" ? <div style={{ overflow: "auto", width: "100%", display: "grid", justifyItems: "center", alignContent: "start", gap: 14, padding: 20 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- remote marketplace screenshot (any host, no-referrer), not optimisable by next/image */}
           <img src={r.thumb} alt={`${r.name} preview image from ${srcName(r)}`} referrerPolicy="no-referrer" style={{ width: "min(1200px, 100%)", height: "auto", borderRadius: 12, border: "1px solid var(--line)" }} />
           <p className="mut" style={{ margin: 0, textAlign: "center" }}>{url && !embeddable ? "This marketplace demo opens on the creator's site." : "This site will not show inside another website."}{" "}
             {url ? <a className="btn dark" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Open the live website</a> : <a href={r.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>Open the original listing</a>}</p></div>

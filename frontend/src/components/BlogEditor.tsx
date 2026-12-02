@@ -90,11 +90,11 @@ export function BlogEditor({ id, embedded, onCreated, onBack, onChanged }: { id:
     window.addEventListener("keydown", k); window.addEventListener("beforeunload", u);
     const t = dirty && !locked && (status !== "PUBLISHED" || suggest) && f.title.trim() ? setTimeout(() => { save(true); }, 5000) : undefined;
   return () => { window.removeEventListener("keydown", k); window.removeEventListener("beforeunload", u); if (t) clearTimeout(t); };
-  }); // eslint-disable-line
+  });
 
   // Closing the panel never loses work: unsaved drafts are saved on the way out.
   const exitSave = useRef<() => void>(() => {});
-  exitSave.current = () => { if (dirty && !locked && (status !== "PUBLISHED" || suggest) && f.title.trim()) save(true); };
+  useEffect(() => { exitSave.current = () => { if (dirty && !locked && (status !== "PUBLISHED" || suggest) && f.title.trim()) save(true); }; });
   useEffect(() => () => exitSave.current(), []);
   const addCat = async () => {
     const name = (newCat ?? "").trim(); if (!name) { setNewCat(null); return; }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Pencil } from "lucide-react";
 import { api } from "@/components/ui";
 import type { DFile } from "@/components/DraftPreview";
@@ -16,16 +16,25 @@ function kindLabel(tag: string) {
 /** Click-editable text for an unpublished draft (Phase A of docs/ai-editor-roadmap.md): the same scan and the same
     splice engine the published-page editor uses, run straight against the draft's own files. There is no separate
     draft/published layer here — a saved change is the draft's new text, immediately. */
+/** The saved text of every field, by key. */
+function originals(textFields: DraftFields) {
+  const o: Record<string, string> = {}; for (const f of textFields.global) o[f.key] = f.text; for (const p of textFields.files) for (const f of p.fields) o[f.key] = f.text;
+  return o;
+}
+
 export function DraftTextEditor({ draftId, textFields, activePath, onSaved }: { draftId: string; textFields: DraftFields; activePath: string; onSaved: (files: DFile[], textFields: DraftFields) => void }) {
-  const [vals, setVals] = useState<Record<string, string>>({});
+  const [vals, setVals] = useState<Record<string, string>>(() => originals(textFields));
   const [saving, setSaving] = useState(false); const [saved, setSaved] = useState(""); const [err, setErr] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const orig = useRef<Record<string, string>>({});
-
-  useEffect(() => {
-    const o: Record<string, string> = {}; for (const f of textFields.global) o[f.key] = f.text; for (const p of textFields.files) for (const f of p.fields) o[f.key] = f.text;
-    orig.current = o; setVals((v) => ({ ...o, ...Object.fromEntries(Object.entries(v).filter(([k]) => k in o)) }));
-  }, [textFields]);
+  const o = useMemo(() => originals(textFields), [textFields]);
+  useEffect(() => { orig.current = o; }, [o]);
+  // New fields from the server: keep what is typed for fields that still exist (adjusted while rendering, when `textFields` changes).
+  const [seenFields, setSeenFields] = useState(textFields);
+  if (seenFields !== textFields) {
+    setSeenFields(textFields);
+    setVals((v) => ({ ...o, ...Object.fromEntries(Object.entries(v).filter(([k]) => k in o)) }));
+  }
 
   const save = async (pending: Record<string, string>) => {
     const changed = Object.fromEntries(Object.entries(pending).filter(([k, v]) => v !== orig.current[k]));

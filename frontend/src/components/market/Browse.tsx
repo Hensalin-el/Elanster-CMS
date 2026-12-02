@@ -15,14 +15,16 @@ export function Browse({ initial = {}, title, intro, lockCategory }: { initial?:
   const { toast, el } = useToast(); const grid = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState(initial.q ?? ""); const [dq, setDq] = useState(initial.q ?? ""); const [category, setCategory] = useState(initial.category ?? "");
   const [style, setStyle] = useState(""); const [price, setPrice] = useState(initial.price ?? "all"); const [sort, setSort] = useState(initial.sort ?? "trending");
-  const [page, setPage] = useState(1); const [res, setRes] = useState<Res | null>(null); const [busy, setBusy] = useState(false); const [quick, setQuick] = useState<Card | null>(null);
+  const [page, setPage] = useState(1); const [res, setRes] = useState<Res | null>(null); const [doneQuery, setDoneQuery] = useState<string | null>(null); const [quick, setQuick] = useState<Card | null>(null);
   useEffect(() => { const t = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  const query = String(new URLSearchParams({ q: dq, category, style, price, sort, page: String(page), limit: "24" }));
+  const busy = doneQuery !== query; // busy until the request for the current filters has finished
   useEffect(() => {
-    let live = true; setBusy(true);
-    api(`/api/v1/admin/templates?${new URLSearchParams({ q: dq, category, style, price, sort, page: String(page), limit: "24" })}`)
-      .then((r) => live && setRes(r)).catch((e) => toast(e.message, true)).finally(() => live && setBusy(false));
+    let live = true;
+    api(`/api/v1/admin/templates?${query}`)
+      .then((r: Res) => { if (live) setRes(r); }).catch((e) => toast(e.message, true)).finally(() => { if (live) setDoneQuery(query); });
     return () => { live = false; };
-  }, [dq, category, style, price, sort, page]); // eslint-disable-line
+  }, [query]); // eslint-disable-line
   useReveal(grid, res?.items.map((i) => i.slug).join());
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
   const pages = res ? Math.max(1, Math.ceil(res.total / 24)) : 1;

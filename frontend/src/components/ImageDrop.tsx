@@ -20,7 +20,9 @@ export function ImageDrop({ websiteId, value, onChange, label = "Featured image"
       onClick={() => !value && !disabled && input.current?.click()} onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !value) { e.preventDefault(); input.current?.click(); } }}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); up(e.dataTransfer.files?.[0]); }}
       onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); up(f); } }}>
-      {value ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/v1/media/${value}`} alt="" />
+      {value ? <>
+        {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded media served by the CMS API, not optimisable by next/image */}
+        <img src={`/api/v1/media/${value}`} alt="" />
         {!disabled && <div className="idrop-tools"><button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); input.current?.click(); }}>Replace</button>
           <button type="button" className="icon-btn" aria-label="Remove image" onClick={(e) => { e.stopPropagation(); onChange(""); }}><X size={14} /></button></div>}</>
       : <div className="idrop-empty">{busy ? <b>{busy}</b> : <><ImagePlus size={26} /><b>Drop an image here, paste it, or click to upload</b><small>{hint}. Big photos are made smaller automatically.</small></>}</div>}

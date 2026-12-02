@@ -1,14 +1,19 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { FilePlus2, FileText, Globe2, ShieldCheck, Users, Activity, Plus, LayoutTemplate, Sparkles, FolderOpen } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { FilePlus2, FileText, Globe2, ShieldCheck, Users, Plus, LayoutTemplate, FolderOpen } from "lucide-react";
 import { CaughtUpArt, QuietArt, PromoArt, WriteArt, PagesArt, LiveArt } from "@/components/Illustrations";
 import { api, fmt, Status, useToast } from "@/components/ui";
 import { useSite } from "@/components/site";
 
 type Level = "super" | "admin" | "editor";
+/** An article or page in the dashboard lists (the stats route tags each with kind and href). */
+type Item = { id: string; kind: string; href: string; title: string; status: string; website?: { name: string } | null; author?: { name: string } | null; updatedAt?: string | null; publishedAt?: string | null };
+type ActivityRow = { id: string; summary: string | null; createdAt: string; user?: { name: string } | null };
+type Draft = { id: string; name: string; kind: string; updatedAt: string; websiteId: string | null };
+type Website = { id: string; active: boolean; domain?: string | null; gitRepo?: string | null; gitStatus?: string | null; lastSeen?: string | null };
 type Stats = { level: Level; websites: number; published: number; drafts: number; review: number; pages: number; users: number; pageStats: { live: number; changed: number; waiting: number };
-  reviewQueue: any[]; pendingUsers: number; changesRequested: { id: string; title: string; reviewNote: string; href: string }[]; myDrafts: any[]; myReview: any[]; recentUpdated: any[]; recentPublished: any[]; activity: any[] };
+  reviewQueue: Item[]; pendingUsers: number; changesRequested: { id: string; title: string; reviewNote: string; href: string }[]; myDrafts: Item[]; myReview: Item[]; recentUpdated: Item[]; recentPublished: Item[]; activity: ActivityRow[] };
 
 const INTRO: Record<Level, { title: string; text: string; chip: string }> = {
   super: { title: "Dashboard", chip: "Super Admin", text: "Start a new website from a template or with AI, keep it as a draft, and publish when it is ready." },
@@ -17,16 +22,21 @@ const INTRO: Record<Level, { title: string; text: string; chip: string }> = {
 };
 
 
+const REDUCE_MOTION = "(prefers-reduced-motion: reduce)";
+const onReduceMotion = (cb: () => void) => { const m = window.matchMedia(REDUCE_MOTION); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
+const reduceMotionNow = () => window.matchMedia(REDUCE_MOTION).matches;
+
 /** A number that counts up from 0 when the dashboard opens (shows the final number at once if motion is reduced). */
 function CountUp({ to }: { to: number }) {
   const [n, setN] = useState(0);
+  const reduce = useSyncExternalStore(onReduceMotion, reduceMotionNow, () => false);
   useEffect(() => {
-    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setN(to); return; }
+    if (reduce) return;
     let raf = 0; const t0 = performance.now(), dur = 900;
     const tick = (t: number) => { const k = Math.min(1, (t - t0) / dur); setN(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
-  }, [to]);
-  return <>{n}</>;
+  }, [to, reduce]);
+  return <>{reduce ? to : n}</>;
 }
 
 function Ring({ pct, color }: { pct: number; color: string }) {
@@ -73,8 +83,6 @@ function WeekCard({ items, tall }: { items: WeekItem[]; tall?: boolean }) {
   </div>);
 }
 
-const greet = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
-
 export default function Dashboard() {
   const [health, setHealth] = useState<{ canConnect: boolean | string; problem: string | null; sessionSecretSet: boolean } | null>(null);
   useEffect(() => { fetch("/api/v1/health").then((r) => r.json()).then(setHealth).catch(() => {}); }, []);
@@ -82,15 +90,15 @@ export default function Dashboard() {
   const [site] = useSite();
   const load = () => api<Stats>("/api/v1/admin/stats" + (site ? `?website=${site}` : "")).then(setS).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [site]); // eslint-disable-line
-  const [designs, setDesigns] = useState(0); const [drafts, setDrafts] = useState<{ id: string; name: string; kind: string; updatedAt: string; websiteId: string | null }[]>([]);
-  useEffect(() => { api<any>("/api/v1/admin/inspiration").then((r) => setDesigns(r.all ?? 0)).catch(() => {});
-    api<any[]>("/api/v1/admin/drafts").then(setDrafts).catch(() => {}); }, []);
+  const [designs, setDesigns] = useState(0); const [drafts, setDrafts] = useState<Draft[]>([]);
+  useEffect(() => { api<{ all?: number }>("/api/v1/admin/inspiration").then((r) => setDesigns(r.all ?? 0)).catch(() => {});
+    api<Draft[]>("/api/v1/admin/drafts").then(setDrafts).catch(() => {}); }, []);
 const [back, setBack] = useState<{ id: string; title: string; by?: string } | null>(null); const [note, setNote] = useState(""); const [sending, setSending] = useState(false);
   const [me, setMe] = useState<{ name: string } | null>(null); const [live, setLive] = useState(""); const [linked, setLinked] = useState<boolean | null>(null); const [viaGit, setViaGit] = useState(false);
-  useEffect(() => { api("/api/v1/auth/me").then((r) => setMe(r.user)).catch(() => {});
+  useEffect(() => { api<{ user: { name: string } }>("/api/v1/auth/me").then((r) => setMe(r.user)).catch(() => {});
     // Connected = the website is linked to its GitHub repo (and the last publish did not fail),
     // or (old key-based sites) the live website read content with its key in the last 7 days.
-    api<any[]>("/api/v1/admin/websites").then((w) => { const a = w.find((x) => x.id === site) ?? w.find((x) => x.active && (x.domain || x.gitRepo)); setLive(a?.domain ?? "");
+    api<Website[]>("/api/v1/admin/websites").then((w) => { const a = w.find((x) => x.id === site) ?? w.find((x) => x.active && (x.domain || x.gitRepo)); setLive(a?.domain ?? "");
       const git = !!a && a.active && !!a.gitRepo; setViaGit(git);
       setLinked(git ? a.gitStatus !== "FAILED" : !!a && a.active && !!a.lastSeen && Date.now() - +new Date(a.lastSeen) < 7 * 864e5); }).catch(() => {}); }, [site]);
   if (err) return <p className="err-text" role="alert">{err}</p>;
@@ -107,7 +115,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     if (action === "unpublish" && !confirm("Take this article off the website? It goes back to draft.")) return;
     try { await api(`/api/v1/admin/blogs/${id}/publish`, { method: "POST", body: { action } }); toast(action === "publish" ? "Published" : "Sent back to draft"); load(); } catch (e) { toast((e as Error).message, true); }
   };
-  const list = (rows: any[], empty: string, date: "updatedAt" | "publishedAt", extra?: (b: any) => React.ReactNode) => rows.length ? rows.map((b) => (
+  const list = (rows: Item[], empty: string, date: "updatedAt" | "publishedAt", extra?: (b: Item) => React.ReactNode) => rows.length ? rows.map((b) => (
     <div className="row" key={b.kind + b.id}><div><Link href={b.href ?? `/content?open=blogs:${b.id}`}><b>{b.title}</b></Link><small>{b.website?.name}{b.author?.name ? ` · ${b.author.name}` : ""} · {fmt(b[date])}</small></div>{extra ? extra(b) : <Status s={b.status} />}</div>
   )) : <div className="empty-art">{empty.startsWith("All caught up") ? <CaughtUpArt /> : <QuietArt />}<p>{empty}</p></div>;
   const stats: [string, number, React.ReactNode][] = s.level === "super"
@@ -154,8 +162,8 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
           <button className="btn sm orange" disabled={!canPub} onClick={() => act(b.id, "publish")}>Publish</button></span>)}</div>}
       <div className="card s4 flat"><div className="card-h"><h2>Recently published</h2><Link className="linkish" href="/content">See all</Link></div>
         {list(s.recentPublished.slice(0, 3), "Nothing published yet.", "publishedAt", (b) => <button className="btn sm" onClick={() => act(b.id, "unpublish")}>Unpublish</button>)}</div>
-      <WeekCard items={[...s.recentPublished.map((b: any) => ({ id: b.id, title: b.title, when: b.publishedAt, kind: "Published", href: b.href, site: b.website?.name })),
-        ...s.reviewQueue.map((b: any) => ({ id: b.kind + b.id, title: b.title, when: b.updatedAt, kind: "Sent for review", href: b.href, site: b.website?.name }))].filter((x) => x.when)} />
+      <WeekCard items={[...s.recentPublished.map((b) => ({ id: b.id, title: b.title, when: b.publishedAt ?? "", kind: "Published", href: b.href, site: b.website?.name })),
+        ...s.reviewQueue.map((b) => ({ id: b.kind + b.id, title: b.title, when: b.updatedAt ?? "", kind: "Sent for review", href: b.href, site: b.website?.name }))].filter((x) => x.when)} />
       <div className="card s5 flat"><div className="card-h"><h2>{s.level === "super" ? "Recent activity" : "Activity on your websites"}</h2><Link className="linkish" href="/activity">Open log</Link></div>
         {s.activity.length ? <ul className="feed">{s.activity.slice(0, 4).map((a) => <li key={a.id}><span className="feed-av" aria-hidden>{(a.user?.name ?? "S").slice(0, 1)}</span>
           <span className="feed-t">{a.summary ? a.summary[0].toUpperCase() + a.summary.slice(1) : ""}<small>{a.user?.name ?? "System"}</small></span><span className="feed-d">{fmt(a.createdAt)}</span></li>)}</ul>

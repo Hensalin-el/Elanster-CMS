@@ -20,7 +20,7 @@ export function SyncBar() {
   return (<div className="card" style={{ margin: "0 0 18px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
     <div style={{ flex: 1, minWidth: 240 }}>
       {s.running ? <><b>Loading Framer designs… {s.saved} saved so far</b><br /><small className="mut">This takes 30 to 60 minutes. You can keep working; new designs appear as they arrive. {s.log.at(-1)}</small></>
-        : <><b>{s.saved ? `${s.saved} extra Framer designs loaded.` : "Load up to 2,000 Framer designs"}</b><br /><small className="mut">Reads Framer's public marketplace pages (name, creator, category, live preview). No template files are copied.</small></>}
+        : <><b>{s.saved ? `${s.saved} extra Framer designs loaded.` : "Load up to 2,000 Framer designs"}</b><br /><small className="mut">Reads Framer&apos;s public marketplace pages (name, creator, category, live preview). No template files are copied.</small></>}
       {err && <p className="err-text" role="alert" style={{ margin: "6px 0 0" }}>{err}</p>}
     </div>
     {!s.running && <button className="btn dark" onClick={start}><Download size={15} /> {s.saved ? "Continue loading" : "Load 2,000 designs"}</button>}

@@ -3,39 +3,45 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, fmt, Status, useToast } from "@/components/ui";
 
+type Site = { id: string; name: string; domain?: string | null };
+type Row = { id: string; title: string; slug: string; website?: { name: string } | null; status: string; unpublished?: boolean; editedCount: number; fieldCount: number; publishedAt?: string | null };
+type Check = { ok: boolean; label: string; hint?: string };
+
 export default function Pages() {
-  const [sites, setSites] = useState<any[]>([]); const [site, setSite] = useState("");
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [sites, setSites] = useState<Site[]>([]); const [site, setSite] = useState("");
+  const [rows, setRows] = useState<Row[] | null>(null);
   const { toast, el } = useToast(); const file = useRef<HTMLInputElement>(null);
-  const [done, setDone] = useState(false); const [checks, setChecks] = useState<any[] | null>(null); const [open, setOpen] = useState(false); const [addr, setAddr] = useState(""); const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    try { setRows(await api("/api/v1/admin/pages" + (site ? "?website=" + site : ""))); } catch (e) { toast((e as Error).message, true); }
-  }, [site]); // eslint-disable-line
-  useEffect(() => { api("/api/v1/admin/websites").then((s) => { setSites(s); }); }, []);
+  const [done, setDone] = useState(false); const [checks, setChecks] = useState<Check[] | null>(null); const [open, setOpen] = useState(false); const [addr, setAddr] = useState(""); const [busy, setBusy] = useState(false);
+  const load = useCallback(() =>
+    api<Row[]>("/api/v1/admin/pages" + (site ? "?website=" + site : "")).then(setRows).catch((e) => { toast((e as Error).message, true); })
+  , [site]); // eslint-disable-line
+  useEffect(() => { api<Site[]>("/api/v1/admin/websites").then((s) => { setSites(s); }); }, []);
   // Connecting a website is for Super Admins; importing and checking for anyone who publishes. Editors only edit page texts.
   const [me, setMe] = useState<{ sup: boolean; admin: boolean }>({ sup: false, admin: false });
-  useEffect(() => { api("/api/v1/auth/me").then((m) => setMe({ sup: m.user.role === "SUPER_ADMIN", admin: m.user.role === "SUPER_ADMIN" || Object.values(m.websiteRoles ?? {}).includes("WEBSITE_ADMIN") })).catch(() => {}); }, []);
+  useEffect(() => { api<{ user: { role: string }; websiteRoles?: Record<string, string> }>("/api/v1/auth/me").then((m) => setMe({ sup: m.user.role === "SUPER_ADMIN", admin: m.user.role === "SUPER_ADMIN" || Object.values(m.websiteRoles ?? {}).includes("WEBSITE_ADMIN") })).catch(() => {}); }, []);
   useEffect(() => { load(); }, [load]);
   // The wizard works on the chosen website; its address is filled in from what the CMS already knows.
-  useEffect(() => { const t = sites.find((x) => x.id === site) ?? (sites.length === 1 ? sites[0] : null); setAddr(t?.domain ?? ""); }, [site, sites]);
+  // Refilled during render whenever the website or the list changes; the person can still edit it afterwards.
+  const [addrFor, setAddrFor] = useState({ site, sites });
+  if (addrFor.site !== site || addrFor.sites !== sites) { setAddrFor({ site, sites }); const t = sites.find((x) => x.id === site) ?? (sites.length === 1 ? sites[0] : null); setAddr(t?.domain ?? ""); }
   const connect = async () => {
     const target = site || (sites.length === 1 ? sites[0].id : ""); if (!target) return toast("Choose the website first (in the wizard)", true);
     setBusy(true);
     try {
       // Saving the address reads the website and brings in its pages straight away.
-      const w = await api(`/api/v1/admin/websites/${target}`, { method: "PUT", body: { domain: addr.trim() } });
+      const w = await api<{ sync?: { error?: string; pages?: unknown[] } }>(`/api/v1/admin/websites/${target}`, { method: "PUT", body: { domain: addr.trim() } });
       if (w.sync?.error) throw new Error(w.sync.error);
       toast(`Connected. ${w.sync?.pages?.length ?? 0} page(s) found on the website`); setDone(true); load();
     } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
   };
   const check = async () => {
     const target = site || (sites.length === 1 ? sites[0].id : ""); if (!target) return toast("Choose a website first", true);
-    setChecks([]); try { setChecks(await api(`/api/v1/admin/websites/${target}/check`)); } catch (e) { setChecks(null); toast((e as Error).message, true); }
+    setChecks([]); try { setChecks(await api<Check[]>(`/api/v1/admin/websites/${target}/check`)); } catch (e) { setChecks(null); toast((e as Error).message, true); }
   };
   const download = async () => {
     const target = site || (sites.length === 1 ? sites[0].id : ""); if (!target) return toast("Choose a website first", true);
     try {
-      const r = await api(`/api/v1/admin/websites/${target}/connection-file`, { method: "POST" });
+      const r = await api<{ content: string; filename: string }>(`/api/v1/admin/websites/${target}/connection-file`, { method: "POST" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.content], { type: "text/javascript" })); a.download = r.filename; a.click();
       toast("Downloaded cms-config.js");
     } catch (e) { toast((e as Error).message, true); }
@@ -44,7 +50,7 @@ export default function Pages() {
     const target = site || (sites.length === 1 ? sites[0].id : ""); if (!target) return toast("Choose a website first", true);
     if (!target) return toast("Add a website first", true);
     try {
-      const r = await api(`/api/v1/admin/websites/${target}/import-pages`, { method: "POST", body: JSON.parse(await f.text()) });
+      const r = await api<{ created: number; updated: number }>(`/api/v1/admin/websites/${target}/import-pages`, { method: "POST", body: JSON.parse(await f.text()) });
       toast(`Imported: ${r.created} new page(s), ${r.updated} refreshed`); load();
     } catch (e) { toast("Import failed: " + (e as Error).message, true); }
   };

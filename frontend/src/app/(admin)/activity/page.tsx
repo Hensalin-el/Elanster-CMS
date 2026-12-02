@@ -16,6 +16,7 @@ export default function Activity() {
   const [site] = useSite(); const [rows, setRows] = useState<A[] | null>(null); const [q, setQ] = useState(""); const [days, setDays] = useState("30"); const [err, setErr] = useState("");
   const qs = () => { const p = new URLSearchParams(); if (site) p.set("website", site); if (q) p.set("q", q); if (days) p.set("days", days); return p; };
   useEffect(() => { setRows(null); const t = setTimeout(() => api<A[]>("/api/v1/admin/activity?" + qs()).then(setRows).catch((e) => { setErr(e.message); setRows([]); }), q ? 250 : 0); return () => clearTimeout(t); }, [site, q, days]); // eslint-disable-line
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full navigation to an API download, not a page
   const csv = () => { const p = qs(); p.set("format", "csv"); window.location.href = "/api/v1/admin/activity?" + p; };
   const groups: [string, A[]][] = [];
   for (const a of rows ?? []) { const d = dayOf(new Date(a.createdAt)); const g = groups[groups.length - 1]; if (g && g[0] === d) g[1].push(a); else groups.push([d, [a]]); }

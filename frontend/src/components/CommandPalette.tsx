@@ -4,14 +4,19 @@ import { useRouter } from "next/navigation";
 import { FileText, Newspaper, LayoutDashboard, Globe, Plus, LogOut, Search, Link2, History, Tags, UserCog, Users } from "lucide-react";
 import { api } from "./ui";
 
+type PageHit = { id: string; title: string; slug: string; website?: { name: string } | null };
+type BlogHit = { id: string; title: string };
 type Cmd = { id: string; label: string; hint?: string; icon: React.ReactNode; run: () => void };
 
 /** Ctrl+K: jump to any screen, article or page, or start something new. */
 export function CommandPalette({ open, onClose, isSuper }: { open: boolean; onClose: () => void; isSuper: boolean }) {
   const router = useRouter(); const [q, setQ] = useState(""); const [i, setI] = useState(0);
-  const [items, setItems] = useState<{ pages: any[]; blogs: any[] }>({ pages: [], blogs: [] }); const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setQ(""); setI(0); setTimeout(() => input.current?.focus(), 20); api("/api/v1/admin/pages").then((p) => setItems((x) => ({ ...x, pages: p }))).catch(() => {}); } }, [open]);
-  useEffect(() => { if (!open || q.trim().length < 2) return; const t = setTimeout(() => api("/api/v1/admin/blogs?limit=6&q=" + encodeURIComponent(q.trim())).then((d) => setItems((x) => ({ ...x, blogs: d.items }))).catch(() => {}), 200); return () => clearTimeout(t); }, [q, open]);
+  const [items, setItems] = useState<{ pages: PageHit[]; blogs: BlogHit[] }>({ pages: [], blogs: [] }); const input = useRef<HTMLInputElement>(null);
+  // Each time the palette opens it starts empty (reset while rendering, when `open` changes).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) { setWasOpen(open); if (open) { setQ(""); setI(0); } }
+  useEffect(() => { if (open) { setTimeout(() => input.current?.focus(), 20); api("/api/v1/admin/pages").then((p: PageHit[]) => setItems((x) => ({ ...x, pages: p }))).catch(() => {}); } }, [open]);
+  useEffect(() => { if (!open || q.trim().length < 2) return; const t = setTimeout(() => api("/api/v1/admin/blogs?limit=6&q=" + encodeURIComponent(q.trim())).then((d: { items: BlogHit[] }) => setItems((x) => ({ ...x, blogs: d.items }))).catch(() => {}), 200); return () => clearTimeout(t); }, [q, open]);
   const go = (href: string) => () => { onClose(); router.push(href); };
   const cmds = useMemo<Cmd[]>(() => {
     const base: Cmd[] = [
@@ -32,7 +37,6 @@ export function CommandPalette({ open, onClose, isSuper }: { open: boolean; onCl
     ];
     return [...found, ...base.filter((c) => !s || c.label.toLowerCase().includes(s))];
   }, [q, items, isSuper]); // eslint-disable-line
-  useEffect(() => setI(0), [q]);
   if (!open) return null;
   return (<div className="cp-back" onMouseDown={onClose}>
     <div className="cp" role="dialog" aria-modal="true" aria-label="Quick actions" onMouseDown={(e) => e.stopPropagation()}
@@ -42,7 +46,7 @@ export function CommandPalette({ open, onClose, isSuper }: { open: boolean; onCl
         if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
         if (e.key === "Enter") { e.preventDefault(); cmds[i]?.run(); }
       }}>
-      <div className="cp-in"><Search size={16} aria-hidden /><input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pages and articles, or type a command…" aria-label="Search" /><kbd>Esc</kbd></div>
+      <div className="cp-in"><Search size={16} aria-hidden /><input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setI(0); }} placeholder="Search pages and articles, or type a command…" aria-label="Search" /><kbd>Esc</kbd></div>
       <ul role="listbox" aria-label="Results">
         {cmds.length ? cmds.map((c, n) => (<li key={c.id} role="option" aria-selected={n === i} className={n === i ? "on" : ""} onMouseEnter={() => setI(n)} onClick={c.run}>
           <span className="ic">{c.icon}</span><span className="lb">{c.label}</span>{c.hint && <small>{c.hint}</small>}</li>)) : <li className="none">Nothing found. Try a different word.</li>}

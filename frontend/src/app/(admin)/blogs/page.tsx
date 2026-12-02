@@ -3,8 +3,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, fmt, Status, STATUS_LABEL, useToast } from "@/components/ui";
 
+type Site = { id: string; name: string };
+type BlogRow = {
+  id: string; title: string; slug: string; status: string; updatedAt?: string | null; publishedAt?: string | null;
+  website?: { name: string } | null; category?: { name: string } | null; author?: { name: string } | null;
+};
+type BlogPage = { items: BlogRow[]; total: number; page: number; pages: number };
+
 export default function Blogs() {
-  const [sites, setSites] = useState<any[]>([]); const [data, setData] = useState<any>(null);
+  const [sites, setSites] = useState<Site[]>([]); const [data, setData] = useState<BlogPage | null>(null);
   const [q, setQ] = useState(""); const [site, setSite] = useState(""); const [status, setStatus] = useState(""); const [page, setPage] = useState(1);
   const { toast, el } = useToast();
   const load = useCallback(async () => {
@@ -26,7 +33,7 @@ export default function Blogs() {
     {!data ? <p>Loading…</p> : !data.items.length ? <div className="empty">{q || site || status ? "No articles match these filters." : "No articles yet. Create your first one."}</div> :
       <div className="card" style={{ padding: 0, overflowX: "auto" }}><table>
         <thead><tr><th>Article</th><th>Website</th><th>Category</th><th>Author</th><th>Status</th><th>Updated</th><th>Published</th><th></th></tr></thead>
-        <tbody>{data.items.map((b: any) => (<tr key={b.id}>
+        <tbody>{data.items.map((b) => (<tr key={b.id}>
           <td><Link href={`/blogs/${b.id}`}><b>{b.title}</b></Link><br /><small style={{ color: "var(--muted)" }}>/{b.slug}</small></td>
           <td>{b.website?.name}</td><td>{b.category?.name ?? "—"}</td><td>{b.author?.name ?? "—"}</td><td><Status s={b.status} /></td>
           <td>{fmt(b.updatedAt)}</td><td>{fmt(b.publishedAt)}</td>

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 
 /** fetch wrapper: sends the login cookie, throws a readable Error on failure. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON boundary of the app: ~290 untyped call sites rely on this default; pass api<T>() for a typed result
 export async function api<T = any>(url: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(url, {
     method: opts.method ?? "GET", credentials: "same-origin",

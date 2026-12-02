@@ -5,7 +5,7 @@ import { api, useToast } from "@/components/ui";
 import { uploadImage, type MediaItem } from "@/components/MediaPicker";
 
 export default function Media() {
-  const [sites, setSites] = useState<any[]>([]); const [site, setSite] = useState("");
+  const [sites, setSites] = useState<{ id: string; name: string }[]>([]); const [site, setSite] = useState("");
   const [items, setItems] = useState<MediaItem[] | null>(null); const [busy, setBusy] = useState(false);
   const { toast, el } = useToast(); const input = useRef<HTMLInputElement>(null);
   useEffect(() => { api("/api/v1/admin/websites").then((s) => { setSites(s); setSite(s[0]?.id ?? ""); }); }, []);
@@ -32,7 +32,7 @@ export default function Media() {
           <p style={{ margin: "8px 4px 2px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.originalName}</p>
           <small style={{ color: "var(--muted)", margin: "0 4px", display: "block" }}>{Math.round(m.size / 1024)} KB · {m.altText ? "has alt text" : "no alt text"}</small>
           <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            <button className="btn sm" onClick={async () => { (await copyText(new URL(m.url, location.origin).href)) ? toast("Link copied") : toast("Could not copy the link", true); }}>Copy link</button>
+            <button className="btn sm" onClick={async () => { if (await copyText(new URL(m.url, location.origin).href)) toast("Link copied"); else toast("Could not copy the link", true); }}>Copy link</button>
             <button className="btn sm" onClick={() => alt(m)}>Alt text</button><button className="btn sm danger" onClick={() => del(m)}>Delete</button></div></div>)}
       </div>}
     {el}

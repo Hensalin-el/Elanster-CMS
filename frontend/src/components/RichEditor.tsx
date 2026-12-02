@@ -28,7 +28,8 @@ function Btn({ on, label, run, title, disabled }: { on?: boolean; label: React.R
 
 export function RichEditor({ value, onChange, websiteId }: { value: string; onChange: (html: string) => void; websiteId?: string }) {
   const [pick, setPick] = useState(false); const [link, setLink] = useState<null | string>(null); const [msg, setMsg] = useState("");
-  const site = useRef(websiteId); site.current = websiteId;
+  const site = useRef(websiteId);
+  useEffect(() => { site.current = websiteId; }, [websiteId]);
   const editorRef = useRef<Editor | null>(null);
 
   const insertUploaded = async (file: File, pos?: number) => {
@@ -59,7 +60,7 @@ export function RichEditor({ value, onChange, websiteId }: { value: string; onCh
       },
     },
   });
-  editorRef.current = editor;
+  useEffect(() => { editorRef.current = editor; }, [editor]);
   useEffect(() => { if (editor && value !== editor.getHTML() && !editor.isFocused) editor.commands.setContent(value, { emitUpdate: false }); }, [value, editor]);
 
   const st = useEditorState({
@@ -82,7 +83,7 @@ export function RichEditor({ value, onChange, websiteId }: { value: string; onCh
 
   return (<div className="rte">
     <div className="tt-bar" role="toolbar" aria-label="Formatting">
-      <select className="tt-sel" title="Text style" aria-label="Text style" value={heading} onChange={(e) => { const v = e.target.value; v === "p" ? c().setParagraph().run() : c().toggleHeading({ level: Number(v) as 2 | 3 | 4 }).run(); }}>
+      <select className="tt-sel" title="Text style" aria-label="Text style" value={heading} onChange={(e) => { const v = e.target.value; if (v === "p") c().setParagraph().run(); else c().toggleHeading({ level: Number(v) as 2 | 3 | 4 }).run(); }}>
         <option value="p">Paragraph</option><option value="2">Heading</option><option value="3">Subheading</option><option value="4">Small heading</option>
       </select>
       <span className="tt-sep" />
@@ -112,8 +113,8 @@ export function RichEditor({ value, onChange, websiteId }: { value: string; onCh
     </div>
     {link !== null && <div className="tt-sub">
       <input type="text" autoFocus placeholder="Paste or type the link address, e.g. https://…" value={link} onChange={(e) => setLink(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const u = link.trim(); u ? c().extendMarkRange("link").setLink({ href: u }).run() : c().unsetLink().run(); setLink(null); } if (e.key === "Escape") setLink(null); }} />
-      <button type="button" className="btn orange" onClick={() => { const u = (link || "").trim(); u ? c().extendMarkRange("link").setLink({ href: u }).run() : c().unsetLink().run(); setLink(null); }}>Apply</button>
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const u = link.trim(); if (u) c().extendMarkRange("link").setLink({ href: u }).run(); else c().unsetLink().run(); setLink(null); } if (e.key === "Escape") setLink(null); }} />
+      <button type="button" className="btn orange" onClick={() => { const u = (link || "").trim(); if (u) c().extendMarkRange("link").setLink({ href: u }).run(); else c().unsetLink().run(); setLink(null); }}>Apply</button>
       {st.link && <button type="button" className="btn" onClick={() => { c().extendMarkRange("link").unsetLink().run(); setLink(null); }}>Remove link</button>}
       <button type="button" className="btn" onClick={() => setLink(null)}>Cancel</button>
     </div>}
