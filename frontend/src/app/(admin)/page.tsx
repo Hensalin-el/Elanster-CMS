@@ -5,7 +5,7 @@ import { FilePlus2, FileText, Globe2, ShieldCheck, Users, Plus, LayoutTemplate, 
 import { CaughtUpArt, QuietArt, PromoArt, WriteArt, PagesArt, LiveArt } from "@/components/Illustrations";
 import { api, fmt, Status, useToast } from "@/components/ui";
 import { useSite } from "@/components/site";
-import SitesHome from "@/components/SitesHome";
+import { RecentDesigns } from "@/components/SitesHome";
 
 type Level = "super" | "admin" | "editor";
 /** An article or page in the dashboard lists (the stats route tags each with kind and href). */
@@ -106,7 +106,6 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
   if (!s) return <div className="skel" aria-busy="true"><div /><div /><div /></div>;
   const L = INTRO[s.level];
  const canPub = s.level !== "editor";
-  const studio = (): boolean => s.level === "super";   // the site studio home replaces the dashboard for the Super Admin (a function, so the old role branches below keep their types)
   // Send an article back to its writer with a note (the writer sees it on the article and in notifications).
   const sendBack = async () => {
     if (!back || !note.trim()) return; setSending(true);
@@ -126,7 +125,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     ? [["Waiting for review", s.review, <ShieldCheck size={16} key="d" />], ["Live articles", s.published, <FileText size={16} key="c" />], ["Article drafts", s.drafts, <FilePlus2 size={16} key="f" />], ["Pages with changes", s.pageStats.changed, <FileText size={16} key="e" />]]
     : [["My drafts", s.myDrafts.length, <FilePlus2 size={16} key="f" />], ["In review", s.myReview.length, <ShieldCheck size={16} key="d" />], ["Pages I can edit", s.pages, <FileText size={16} key="e" />]];
   return (<div className="dash">
-    {!studio() && <section className="hero2">
+    <section className="hero2">
       <div className="hero2-txt">
         <span className="role-chip">{L.chip}</span>
         <h1>Hi, {me?.name ? me.name.split(" ")[0] : "there"}! <span className="wave" role="img" aria-label="waving hand">👋</span><br />{s.level === "super" ? "What are we building today?" : "What are we publishing today?"}</h1>
@@ -145,22 +144,16 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
         {live ? <a className="feat-i" href={live} target="_blank" rel="noreferrer"><LiveArt /><b>View live website</b><small>{live.replace(/^https?:\/\//, "").replace(/\/$/, "")}</small></a>
           : <Link className="feat-i" href="/websites"><LiveArt /><b>Your websites</b><small>Addresses and connections</small></Link>}
       </div>}
-    </section>}
+    </section>
     {s.changesRequested.map((b) => <div className="note-banner" key={b.href} role="note"><b>Changes requested on “{b.title}”:</b> {b.reviewNote}<Link className="btn sm" href={b.href}>Open</Link></div>)}
     {s.level !== "super" && s.websites === 0 && <div className="note-banner" role="note"><b>You have no website to work on yet.</b> Ask your Super Admin to tick a website for you under Users.</div>}
     {s.level === "super" && s.pendingUsers > 0 && <div className="note-banner" role="note"><b>{s.pendingUsers} account{s.pendingUsers > 1 ? "s" : ""} waiting for approval.</b><Link className="btn sm" href="/users">Review</Link></div>}
-    {studio() ? <SitesHome name={me?.name} activity={s.activity} canPublish={canPub} onPublish={(id) => act(id, "publish")} onUnpublish={(id) => act(id, "unpublish")} onSendBack={(b) => { setNote(""); setBack(b); }}
-      calendar={<WeekCard items={[...s.recentPublished.map((b) => ({ id: b.id, title: b.title, when: b.publishedAt ?? "", kind: "Published", href: b.href, site: b.website?.name })), ...s.reviewQueue.map((b) => ({ id: b.kind + b.id, title: b.title, when: b.updatedAt ?? "", kind: "Sent for review", href: b.href, site: b.website?.name }))].filter((x) => x.when)} />}
-      content={{ review: s.reviewQueue, updated: s.recentUpdated, published: s.recentPublished, counts: { published: s.published, drafts: s.drafts, review: s.review, pages: s.pages } }} />
-    : s.level === "editor" ? <div className="bento">
+    {s.level === "super" && <RecentDesigns />}
+    {s.level === "editor" ? <div className="bento">
       <div className="card s4"><h2>My drafts</h2>{list(s.myDrafts, "No drafts. Start a new article or open a page from Content.", "updatedAt", (b) => <Link className="btn sm" href={b.href}>Continue</Link>)}</div>
       <div className="card s4"><h2>Sent for review</h2>{list(s.myReview, "Nothing is waiting. After you send an article or page for review, it shows here until an admin publishes it.", "updatedAt")}</div>
       <div className="card s4"><h2>Recently published</h2>{list(s.recentPublished, "Nothing published yet.", "publishedAt")}</div></div>
     : <div className="bento">
-      {s.level === "super" && <div className="card s4"><div className="card-h"><h2>Website drafts</h2><Link className="linkish" href="/drafts">See all</Link></div>
-        {drafts.length ? drafts.slice(0, 3).map((d) => <div className="row" key={d.id}><div><Link href={`/drafts/${d.id}`}><b>{d.name}</b></Link><small>{d.kind === "ai" ? "Made with AI" : "From a template"} · {fmt(d.updatedAt)}</small></div>
-          {d.websiteId ? <span className="badge PUBLISHED">Published</span> : <Link className="btn sm orange" href={`/drafts/${d.id}`}>Open</Link>}</div>)
-          : <div className="empty-art"><QuietArt /><p>No website drafts yet. Pick a template or create one with AI.</p><div style={{ display: "flex", gap: 8, justifyContent: "center" }}><Link className="btn sm dark" href="/templates">Browse templates</Link><Link className="btn sm" href="/ai">Create with AI</Link></div></div>}</div>}
       {s.level !== "super" && <div className="card s4"><div className="card-h"><h2>Needs your review {s.review > 0 && <span className="count-pill">{s.review}</span>}</h2><Link className="linkish" href="/content">See all</Link></div>
         {list(s.reviewQueue.slice(0, 3), "All caught up. Nothing is waiting for review.", "updatedAt", (b) => b.kind === "page" ? <Link className="btn sm orange" href={b.href}>Review</Link> : <span className="rv-acts">
           <button className="btn sm" disabled={!canPub} title="Send it back to the writer with a note" onClick={() => { setNote(""); setBack({ id: b.id, title: b.title, by: b.author?.name }); }}>Send back</button>

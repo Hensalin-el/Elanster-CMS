@@ -180,3 +180,31 @@ export default function SitesHome({ name, activity, content, canPublish, onPubli
       </div></section>}
   </div>);
 }
+
+/* The "recent designs" row of the old dashboard, drawn like the canvas of a design tool: frames on a dotted board, each a live picture of a website
+   with its name written above it like a file label. The first frame starts a new design. */
+const RD_CSS = `
+.rd{border:1px solid var(--line);border-radius:22px;padding:20px 22px 24px;margin-bottom:18px;background-color:var(--panel);background-image:radial-gradient(circle,rgba(120,120,140,.28) 1.2px,transparent 1.4px);background-size:22px 22px}
+.rd-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.rd-h h2{margin:0;font-size:18px}.rd-h>div{display:flex;gap:8px;flex-wrap:wrap}
+.rd-row{display:flex;gap:20px;overflow-x:auto;padding:4px 2px 10px}
+.rd-f{flex:0 0 min(320px,78%);display:grid;gap:8px;color:var(--ink);text-decoration:none}
+.rd-f>small{display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--ink)}
+.rd-f>small span{color:var(--muted);font-weight:500;white-space:nowrap}
+.rd-f .sh-shot{border-radius:6px;box-shadow:0 6px 20px -8px rgba(0,0,0,.28)}
+.rd-new{flex:0 0 min(220px,60%);aspect-ratio:16/10;align-self:start;margin-top:26px;display:grid;place-content:center;justify-items:center;gap:8px;border:2px dashed var(--line);border-radius:6px;background:var(--card);text-align:center}
+.rd-new .plus{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--orange,#f26f2c);color:#fff}
+`;
+export function RecentDesigns() {
+  const [rows, setRows] = useState<Draft[] | null>(null);
+  useEffect(() => { api<Draft[]>("/api/v1/admin/drafts").then(setRows).catch(() => setRows([])); }, []);
+  return (<section className="rd" aria-label="Recent designs"><style>{SITES_CSS}{RD_CSS}</style>
+    <div className="rd-h"><h2>Recent designs</h2><div><Link className="btn sm" href="/templates"><LayoutTemplate size={14} aria-hidden="true" /> From a template</Link><Link className="btn sm dark" href="/ai"><Sparkles size={14} aria-hidden="true" /> With AI</Link><Link className="btn sm" href="/drafts">Open all</Link></div></div>
+    <div className="rd-row">
+      <Link className="rd-new" href="/ai" aria-label="Start a new design"><span className="plus"><Plus size={20} aria-hidden="true" /></span><b>New design</b></Link>
+      {rows === null ? [0, 1, 2].map((i) => <div key={i} className="rd-f"><small>&nbsp;</small><div className="sh-shot" style={{ aspectRatio: "16 / 10" }} /></div>)
+        : rows.slice(0, 8).map((d) => <Link key={d.id} className="rd-f" href={`/drafts/${d.id}`} aria-label={`Edit ${d.name}`}><small>{d.name}<span>{d.websiteId ? "Published" : "In progress"}</span></small><Shot id={d.id} v={d.updatedAt} /></Link>)}
+    </div>
+    {rows !== null && !rows.length && <p className="mut" style={{ margin: 0 }}>No designs yet. Start one with AI or from a template.</p>}
+  </section>);
+}
