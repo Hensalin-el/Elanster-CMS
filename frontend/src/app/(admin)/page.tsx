@@ -5,7 +5,7 @@ import { FilePlus2, FileText, Globe2, ShieldCheck, Users, Plus, LayoutTemplate, 
 import { CaughtUpArt, QuietArt, PromoArt, WriteArt, PagesArt, LiveArt } from "@/components/Illustrations";
 import { api, fmt, Status, useToast } from "@/components/ui";
 import { useSite } from "@/components/site";
-import { DesignWall } from "@/components/DesignWall";
+import { FlowHome } from "@/components/FlowHome";
 
 type Level = "super" | "admin" | "editor";
 /** An article or page in the dashboard lists (the stats route tags each with kind and href). */
@@ -95,7 +95,6 @@ export default function Dashboard() {
   useEffect(() => { api<{ all?: number }>("/api/v1/admin/inspiration").then((r) => setDesigns(r.all ?? 0)).catch(() => {});
     api<Draft[]>("/api/v1/admin/drafts").then(setDrafts).catch(() => {}); }, []);
 const [back, setBack] = useState<{ id: string; title: string; by?: string } | null>(null); const [note, setNote] = useState(""); const [sending, setSending] = useState(false);
-  const [view, setView] = useState<"build" | "content" | "publish">("build");
   const [me, setMe] = useState<{ name: string } | null>(null); const [live, setLive] = useState(""); const [linked, setLinked] = useState<boolean | null>(null); const [viaGit, setViaGit] = useState(false);
   useEffect(() => { api<{ user: { name: string } }>("/api/v1/auth/me").then((r) => setMe(r.user)).catch(() => {});
     // Connected = the website is linked to its GitHub repo (and the last publish did not fail),
@@ -128,7 +127,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     : [["My drafts", s.myDrafts.length, <FilePlus2 size={16} key="f" />], ["In review", s.myReview.length, <ShieldCheck size={16} key="d" />], ["Pages I can edit", s.pages, <FileText size={16} key="e" />]];
   const Trio = (sup() ? "div" : Fragment) as React.ElementType;
   return (<div className="dash">
-    <section className="hero2">
+    {!sup() && <section className="hero2">
       <div className="hero2-txt">
         <span className="role-chip">{L.chip}</span>
         <h1>Hi, {me?.name ? me.name.split(" ")[0] : "there"}! <span className="wave" role="img" aria-label="waving hand">👋</span><br />{s.level === "super" ? "What are we building today?" : "What are we publishing today?"}</h1>
@@ -147,7 +146,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
         {live ? <a className="feat-i" href={live} target="_blank" rel="noreferrer"><LiveArt /><b>View live website</b><small>{live.replace(/^https?:\/\//, "").replace(/\/$/, "")}</small></a>
           : <Link className="feat-i" href="/websites"><LiveArt /><b>Your websites</b><small>Addresses and connections</small></Link>}
       </div>}
-    </section>
+    </section>}
     {s.changesRequested.map((b) => <div className="note-banner" key={b.href} role="note"><b>Changes requested on “{b.title}”:</b> {b.reviewNote}<Link className="btn sm" href={b.href}>Open</Link></div>)}
     {s.level !== "super" && s.websites === 0 && <div className="note-banner" role="note"><b>You have no website to work on yet.</b> Ask your Super Admin to tick a website for you under Users.</div>}
     {s.level === "super" && s.pendingUsers > 0 && <div className="note-banner" role="note"><b>{s.pendingUsers} account{s.pendingUsers > 1 ? "s" : ""} waiting for approval.</b><Link className="btn sm" href="/users">Review</Link></div>}
@@ -155,31 +154,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
       <div className="card s4"><h2>My drafts</h2>{list(s.myDrafts, "No drafts. Start a new article or open a page from Content.", "updatedAt", (b) => <Link className="btn sm" href={b.href}>Continue</Link>)}</div>
       <div className="card s4"><h2>Sent for review</h2>{list(s.myReview, "Nothing is waiting. After you send an article or page for review, it shows here until an admin publishes it.", "updatedAt")}</div>
       <div className="card s4"><h2>Recently published</h2>{list(s.recentPublished, "Nothing published yet.", "publishedAt")}</div></div>
-    : sup() ? <div className="hv">
-      <div className="hv-tabs" role="tablist" aria-label="Home sections">
-        {([["build", "Build websites"], ["content", "Manage content"], ["publish", "Publish & connect"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}{k === "content" && s.review > 0 && <span className="count-pill">{s.review}</span>}</button>)}
-      </div>
-      {view === "build" ? <DesignWall />
-      : view === "content" ? <div className="hv-grid">
-        <div className="card"><div className="card-h"><h2>Needs your review {s.review > 0 && <span className="count-pill">{s.review}</span>}</h2><Link className="linkish" href="/content">See all</Link></div>
-          {list(s.reviewQueue.slice(0, 4), "All caught up. Nothing is waiting for review.", "updatedAt", (b) => b.kind === "page" ? <Link className="btn sm orange" href={b.href}>Review</Link> : <button className="btn sm orange" onClick={() => act(b.id, "publish")}>Publish</button>)}</div>
-        <div className="card"><div className="card-h"><h2>Recently published</h2><Link className="linkish" href="/content">See all</Link></div>
-          {list(s.recentPublished.slice(0, 4), "Nothing published yet.", "publishedAt", (b) => <button className="btn sm" onClick={() => act(b.id, "unpublish")}>Unpublish</button>)}</div>
-        <div className="card"><div className="card-h"><h2>Write and edit</h2></div>
-          <p className="mut" style={{ margin: "0 0 12px", fontSize: 13.5 }}>{s.published} live articles · {s.drafts} drafts · {s.pages} website pages you can edit.</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Link className="btn dark" href="/content?new=1"><Plus size={14} aria-hidden="true" /> New article</Link><Link className="btn" href="/content">Open content</Link><Link className="btn" href="/categories">Categories</Link></div></div>
-      </div>
-      : <div className="hv-grid">
-        <div className="card site-card"><div className="card-h"><h2>Connection</h2>{live && (linked ? <span className="badge PUBLISHED">{viaGit ? "Connected · GitHub" : "Connected"}</span> : <span className="badge IN_REVIEW">{viaGit ? "Publishing failed" : "Not connected yet"}</span>)}</div>
-          <p className="mut" style={{ margin: "0 0 12px", fontSize: 13.5 }}>{live ? live.replace(/^https?:\/\//, "").replace(/\/$/, "") : "No website address set yet."}</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{live && <a className="btn" href={live} target="_blank" rel="noreferrer">Open website</a>}<Link className="btn dark" href="/websites">Manage websites</Link></div>
-          {health?.problem && <p className="err-text" style={{ marginTop: 10 }}>{health.problem}</p>}</div>
-        <div className="card"><div className="card-h"><h2>Drafts to publish</h2><Link className="linkish" href="/drafts">Open all</Link></div>
-          {drafts.length ? drafts.slice(0, 4).map((d) => <div className="row" key={d.id}><div><Link href={`/drafts/${d.id}`}><b>{d.name}</b></Link><small>{d.websiteId ? "Published" : "In progress"} · {fmt(d.updatedAt)}</small></div><Link className="btn sm" href={`/drafts/${d.id}`}>Open</Link></div>) : <div className="empty-art"><QuietArt /><p>No drafts yet.</p></div>}</div>
-        <div className="card flat"><div className="card-h"><h2>Recent activity</h2><Link className="linkish" href="/activity">Open log</Link></div>
-          {s.activity.length ? <ul className="feed">{s.activity.slice(0, 4).map((a) => <li key={a.id}><span className="feed-av" aria-hidden>{(a.user?.name ?? "S").slice(0, 1)}</span><span className="feed-t">{a.summary ? a.summary[0].toUpperCase() + a.summary.slice(1) : ""}<small>{a.user?.name ?? "System"}</small></span><span className="feed-d">{fmt(a.createdAt)}</span></li>)}</ul> : <div className="empty-art"><QuietArt /><p>No activity yet.</p></div>}</div>
-      </div>}
-    </div>
+    : sup() ? <FlowHome name={me?.name} designs={designs} drafts={drafts} live={live} linked={linked} viaGit={viaGit} websites={s.websites} published={s.published} review={s.review} articleDrafts={s.drafts} pages={s.pages} users={s.users} activity={s.activity} />
     : <div className="bento">
       {s.level !== "super" && <div className="card s4"><div className="card-h"><h2>Needs your review {s.review > 0 && <span className="count-pill">{s.review}</span>}</h2><Link className="linkish" href="/content">See all</Link></div>
         {list(s.reviewQueue.slice(0, 3), "All caught up. Nothing is waiting for review.", "updatedAt", (b) => b.kind === "page" ? <Link className="btn sm orange" href={b.href}>Review</Link> : <span className="rv-acts">
