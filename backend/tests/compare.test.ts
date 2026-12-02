@@ -58,3 +58,17 @@ test("the fix step is told the measured gaps and may keep a pass that closes the
     assert.ok(r.files.find((f) => f.path === "index.html")!.content.includes("data-stagger"), "a pass that addresses the gap is kept even though the file checks were already clean");
   } finally { globalThis.fetch = real; }
 });
+
+test("the comparison sees missing panels, a missing opening animation and smaller card headings", () => {
+  const ref = scan({ panels: 5, h3: 28 });
+  const mine = scan({ panels: 1, h3: 18 });
+  const ids = compareScans(ref, mine, [], [], { refPreloader: true, minePreloader: false }).map((g) => g.id);
+  assert.ok(ids.includes("panels") && ids.includes("preloader") && ids.includes("card-heading"), ids.join(","));
+  // equal looks, no alarm
+  const quiet = compareScans(scan({ panels: 4, h3: 24 }), scan({ panels: 4, h3: 25 }), [], [], { refPreloader: true, minePreloader: true });
+  assert.deepEqual(quiet.map((g) => g.id), []);
+  // a reference without these things asks for nothing
+  assert.deepEqual(compareScans(scan(), scan({ panels: 3, h3: 30 })).map((g) => g.id), []);
+  // the serious ones go to the fix step as problems
+  assert.ok(gapChecks(compareScans(ref, mine, [], [], { refPreloader: true })).some((c) => c.id === "compare-panels"));
+});

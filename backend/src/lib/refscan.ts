@@ -13,10 +13,10 @@ import { motionScript, type CapturedMotion } from "./refmotion";
 
 export type ScanShot = { type: "image/jpeg"; b64: string; label: string };
 export type MotionRow = { pct: number; moving: number; canvases: number; running: number };
-export type ScanResult = { available: boolean; shots: ScanShot[]; facts: string; error?: string; /** the measurements behind the facts, for comparing two pages */ scan?: Scan; motionRows?: MotionRow[]; /** the REAL motion (timings, easings, keyframes, GSAP, measured hovers): refmotion.ts motionThemeFrom() turns it into a theme */ motionCapture?: CapturedMotion };
+export type ScanResult = { available: boolean; shots: ScanShot[]; facts: string; error?: string; /** an opening layer (preloader) was seen */ preloader?: boolean; /** the measurements behind the facts, for comparing two pages */ scan?: Scan; motionRows?: MotionRow[]; /** the REAL motion (timings, easings, keyframes, GSAP, measured hovers): refmotion.ts motionThemeFrom() turns it into a theme */ motionCapture?: CapturedMotion };
 type Fam = { family: string; count: number; upper: number; size: string; weight: string; tracking: string };
 type Block = { y: number; h: number; bg: string; dark: boolean; headings: number; buttons: number; images: number; svgs: number; canvases: number; videos: number; cols: number; sticky: number };
-export type Scan = { styled: number; anim: number; trans: number; pictures: number; videos: number; families: Fam[]; h1?: { size: string; weight: string; tracking: string; family: string }; body?: { size: string; family: string }; blocks: Block[]; canvases: { y: number; w: number; h: number }[]; height: number; sticky: number; fixed: number };
+export type Scan = { styled: number; anim: number; trans: number; pictures: number; videos: number; families: Fam[]; h1?: { size: string; weight: string; tracking: string; family: string }; body?: { size: string; family: string }; blocks: Block[]; canvases: { y: number; w: number; h: number }[]; height: number; sticky: number; fixed: number; /** large rounded panels with a dark, image, gradient or grain ground (the product screens usually sit on these) */ panels?: number; /** the median size of the card headings (h3), in px */ h3?: number };
 
 const SCAN = `(function(){
 function cs(e){return getComputedStyle(e);}
@@ -41,6 +41,8 @@ for(var n=0;n<chosen.length&&n<24;n++){var b=chosen[n],el2=b.el,bg=bgOf(el2),st=
  var ws=[].slice.call(el2.children).map(function(k){return Math.round(k.getBoundingClientRect().width);}).filter(function(w){return w>40;});if(ws.length>1)cols=ws.length;
  out.blocks.push({y:Math.round(b.top),h:Math.round(b.h),bg:hex(bg),dark:lum(bg)<0.35,headings:el2.querySelectorAll('h1,h2,h3').length,buttons:el2.querySelectorAll('button,a[role=button],[class*=button],[class*=btn]').length,images:el2.querySelectorAll('img,picture').length,svgs:el2.querySelectorAll('svg').length,canvases:el2.querySelectorAll('canvas').length,videos:el2.querySelectorAll('video').length,cols:cols,sticky:st});}
 out.styled+=document.querySelectorAll('[data-reveal],[data-aos],[data-animate],[data-framer-appear-id],[class*="reveal"]').length;var cv=document.querySelectorAll('canvas');for(var v=0;v<cv.length&&v<24;v++){var cr=cv[v].getBoundingClientRect();if(cr.width>60&&cr.height>60)out.canvases.push({y:Math.round(cr.top+scrollY),w:Math.round(cr.width),h:Math.round(cr.height)});}
+var pn=0;for(var p1=0;p1<all.length&&p1<6000;p1++){var pe=all[p1],pr=pe.getBoundingClientRect();if(pr.width>=innerWidth*0.4&&pr.width<innerWidth*0.97&&pr.height>=240&&pr.height<=1400){var ps=cs(pe),br=parseFloat(ps.borderTopLeftRadius)||0,bi=ps.backgroundImage&&ps.backgroundImage!=='none',bcol=ps.backgroundColor,dk=bcol&&bcol!=='rgba(0, 0, 0, 0)'&&lum(bcol)<0.35;if(br>=8&&(bi||dk))pn++;}}
+out.panels=pn;var hh=document.querySelectorAll('h3'),h3s=[];for(var h4=0;h4<hh.length&&h4<200;h4++){var hr=hh[h4].getBoundingClientRect();if(hr.width>2&&hr.height>2)h3s.push(parseFloat(cs(hh[h4]).fontSize)||0);}h3s.sort(function(a,b){return a-b;});out.h3=h3s.length?h3s[Math.floor(h3s.length/2)]:0;
 return out;})()`;
 
 const SAMPLE = `(function(){var r=[],all=document.querySelectorAll('body *');for(var i=0;i<all.length&&r.length<400;i++){var e=all[i],b=e.getBoundingClientRect();if(b.bottom<0||b.top>innerHeight||b.width<4||b.height<4)continue;var s=getComputedStyle(e);r.push(s.transform+'|'+s.opacity+'|'+(s.translate||''));}
@@ -141,7 +143,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     const captured = await evalv<CapturedMotion | null>(motionScript("final")).catch(() => null);
     if (captured) captured.hovers = hovers;
     await open(390, 844); await shot("phone, top of the page", true);
-    return { available: true, shots, facts: scan ? [scanFacts(scan, hovers, motion), preload].filter(Boolean).join("\n") : "", scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
+    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload].filter(Boolean).join("\n") : "", scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
   } catch (e) { return { available: true, shots, facts: "", error: (e as Error).message }; }
   finally { await b.close(); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }

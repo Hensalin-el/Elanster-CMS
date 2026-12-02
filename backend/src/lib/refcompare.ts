@@ -12,7 +12,7 @@ const isLabel = (f: Scan["families"][number]) => /mono|code|courier|consolas/i.t
 const sum = (rows: MotionRow[], k: "moving") => rows.reduce((n, r) => n + r[k], 0);
 const px = (s?: string) => parseFloat(s ?? "") || 0;
 
-export function compareScans(ref: Scan, mine: Scan, refRows: MotionRow[] = [], mineRows: MotionRow[] = []): Gap[] {
+export function compareScans(ref: Scan, mine: Scan, refRows: MotionRow[] = [], mineRows: MotionRow[] = [], o: { refPreloader?: boolean; minePreloader?: boolean } = {}): Gap[] {
   const g: Gap[] = [];
   const add = (x: Gap) => g.push(x);
 
@@ -40,6 +40,13 @@ export function compareScans(ref: Scan, mine: Scan, refRows: MotionRow[] = [], m
   const rm = sum(refRows, "moving"), mm = sum(mineRows, "moving");
   if (rm >= 20 && mm < rm * 0.25) add({ id: "scroll-motion", severity: "medium", what: "Less happens on screen while scrolling", ref: `${rm} elements moving across the sampled positions`, mine: `${mm}`, fix: "Make more elements respond to scroll: reveals, the sticky step list, bars and lines that draw when seen." });
   if (ref.sticky > 0 && mine.sticky === 0) add({ id: "sticky", severity: "medium", what: "Nothing sticks while scrolling", ref: `${ref.sticky} sticky part(s)`, mine: "none", fix: "Use the step list (kit module stepper) or a sticky header." });
+
+  // the look the numbers above do not show: panels behind the product screens, the opening layer and the size of card headings
+  const rp = ref.panels ?? 0, mp = mine.panels ?? 0;
+  if (rp >= 2 && mp < rp * 0.5) add({ id: "panels", severity: "medium", what: "Fewer dark or textured panels behind the product screens", ref: `${rp} large rounded panels with a dark, gradient or grain ground`, mine: `${mp}`, fix: "Put more of the product screens and cards on large rounded panels with the reference's kind of ground: a dark colour, or grain over two or three colour fields (the hero panel's recipe: a noise layer plus radial gradients), also in the middle of the page, not only in the hero." });
+  if (o.refPreloader && !o.minePreloader) add({ id: "preloader", severity: "medium", what: "No opening animation", ref: "a full-screen layer plays when the page opens", mine: "none", fix: "Add the motion kit's preloader module (data-preloader) with the business name, as the reference opens with its name." });
+  const rh = ref.h3 ?? 0, mh = mine.h3 ?? 0;
+  if (rh >= 16 && mh && Math.abs(rh - mh) / rh > 0.25) add({ id: "card-heading", severity: "medium", what: mh < rh ? "Card headings are smaller than the reference's" : "Card headings are larger than the reference's", ref: `${Math.round(rh)}px`, mine: `${Math.round(mh)}px`, fix: `Set card headings (h3) to about ${Math.round(rh)}px, with the card's picture or screen as large as the reference's.` });
 
   // pictures
   if (ref.pictures >= 8 && mine.pictures === 0) add({ id: "pictures", severity: "low", what: "No photographs or pictures", ref: `${ref.pictures} pictures`, mine: "none", fix: "Ask the client for photographs (team, customers, product in use). Do not use stock photos of people as the client's own." });
