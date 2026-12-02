@@ -88,7 +88,17 @@ export function moveElement(files: DraftFile[], page: string, path: number[], ta
   return { ok: true, files: files.map((x) => (x === f ? { ...x, content: out } : x)) };
 }
 
-const CONTAINERS = new Set(["div", "section", "article", "aside", "main", "header", "footer", "figure", "li", "ul", "ol", "nav", "form", "p", "span", "a", "label", "blockquote", "td", "th"]);
+const CONTAINERS = new Set(["div", "section", "article", "aside", "main", "header", "footer", "figure", "li", "ul", "ol", "nav", "form", "p", "span", "a", "label", "blockquote", "td", "th", "button", "h1", "h2", "h3", "h4", "h5", "h6", "summary"]);
+/** Boxes that hold a line of text: an icon dropped into one becomes part of the line (a button's arrow, a heading's star). */
+const TEXTY = new Set(["a", "button", "p", "span", "label", "li", "summary", "h1", "h2", "h3", "h4", "h5", "h6"]);
+/** An icon (an <svg> with no size of its own) dropped into text is sized to the text, sits on its baseline and keeps a small gap, so it does not cover the words. */
+export function fitIcon(raw: string): string {
+  const m = raw.match(/^<svg\b[^>]*>/i); if (!m) return raw; const tag = m[0];
+  if (/\swidth\s*=/i.test(tag) || /\sstyle\s*=\s*["'][^"']*\bwidth\s*:/i.test(tag)) return raw;
+  const css = "width:1.1em;height:1.1em;flex:none;vertical-align:-.18em;margin-inline-start:.45em";
+  const next = /\sstyle\s*=\s*["']/i.test(tag) ? tag.replace(/(\sstyle\s*=\s*)(["'])/i, (_a, p: string, q: string) => `${p}${q}${css};`) : tag.replace(/^<svg/i, `<svg style="${css}"`);
+  return next + raw.slice(tag.length);
+}
 
 /** Moves an element into another container anywhere on the same page (a picture dragged out of one section into a box of another):
     it becomes the `at`-th element child of the container (at the end when `at` is past the last child). A container inside the moved
@@ -109,7 +119,7 @@ export function moveElementInto(files: DraftFile[], page: string, path: number[]
     const close = html.lastIndexOf("</", t.end - 1); if (close < t.start) return { ok: false, error: "It cannot be put inside that." }; ins = close;
   }
   if (ins > r.start && ins < r.end) return { ok: false, error: "It cannot be put inside itself." };
-  const raw = html.slice(r.start, r.end);
+  const raw0 = html.slice(r.start, r.end); const raw = r.el.name === "svg" && TEXTY.has(t.el.name) ? fitIcon(raw0) : raw0;
   const out = ins <= r.start ? html.slice(0, ins) + raw + html.slice(ins, r.start) + html.slice(r.end) : html.slice(0, r.start) + html.slice(r.end, ins) + raw + html.slice(ins);
   return out === html ? { ok: true, files } : { ok: true, files: files.map((x) => (x === f ? { ...x, content: out } : x)) };
 }

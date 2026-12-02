@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DraftFile } from "../src/db/schema";
 import { listSections, pasteSection } from "../src/lib/sectionstyles";
-import { moveElementInto } from "../src/lib/elementremove";
+import { moveElementInto, fitIcon } from "../src/lib/elementremove";
 
 const page = (body: string) => `<!doctype html><html><head><title>x</title></head><body>${body}</body></html>`;
 const A = page(`<header><nav><a href="a">A</a></nav></header><main><section id="one"><h2>One</h2></section><section id="two"><h2>Two</h2></section><section id="three"><h2>Three</h2></section></main><footer><p>F</p></footer>`);
@@ -53,4 +53,18 @@ test("an element can be moved into a box of another section", () => {
   assert.ok(end.ok); assert.match(of(end.files, "index.html"), /<p>Line<\/p><img src="p.jpg" alt="P"><\/div>/);
   const self = moveElementInto(fs, "index.html", [0, 0], ["main", "section"], [0, 0, 0], ["main", "section", "div"], 0);
   assert.ok(!self.ok, "never into itself");
+});
+
+test("an icon dropped into a button is sized to the text and sits after it", () => {
+  const html = page(`<main><section><div class="a"><svg viewBox="0 0 48 48"><path d="M1 1"/></svg></div><div class="b"><a class="pill" href="x.html">Our story</a></div></section></main>`);
+  const fs = [{ path: "index.html", content: html }] as DraftFile[];
+  // svg: body>main>section>div[0]>svg ; target: body>main>section>div[1]>a
+  const r = moveElementInto(fs, "index.html", [0, 0, 0, 0], ["main", "section", "div", "svg"], [0, 0, 1, 0], ["main", "section", "div", "a"], 99);
+  assert.ok(r.ok, r.ok ? "" : r.error); const out = of(r.files, "index.html");
+  assert.match(out, /<a class="pill" href="x.html">Our story<svg style="width:1.1em;height:1.1em;[^"]*" viewBox="0 0 48 48"><path d="M1 1"\/><\/svg><\/a>/);
+  assert.match(out, /<div class="a"><\/div>/);
+});
+test("an icon that already has a size keeps it", () => {
+  assert.equal(fitIcon('<svg width="40" viewBox="0 0 1 1"></svg>'), '<svg width="40" viewBox="0 0 1 1"></svg>');
+  assert.match(fitIcon('<svg style="color:red" viewBox="0 0 1 1"></svg>'), /^<svg style="width:1.1em;[^"]*;color:red"/);
 });
