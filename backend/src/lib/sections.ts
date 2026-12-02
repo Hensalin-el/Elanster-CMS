@@ -13,6 +13,8 @@ import { PACK_D } from "./sectionpack-d";
 import { PACK_E } from "./sectionpack-e";
 import { PACK_F } from "./sectionpack-f";
 import { PACK_G } from "./sectionpack-g";
+import { PACK_SAAS } from "./sectionpack-saas";
+import { PACK_H } from "./sectionpack-h";
 
 export type SectionVariant = { id: string; name: string; description: string; html: string };
 /** `place`: where it goes when the person does not pick a spot: "header" and "footer" replace the page's own (one step in History), "top" goes at the start of the main area. */
@@ -650,6 +652,7 @@ const BASE_LIBRARY: SectionType[] = [
   { key: "restaurant", label: "Restaurant", variants: RESTAURANT, cat: "Restaurant" },
   { key: "resume", label: "Resume", variants: RESUME, cat: "Resume" },
   { key: "pricing", label: "Pricing", variants: PRICING, cat: "Pricing" },
+  { key: "saas", label: "Software & product", variants: PACK_SAAS, cat: "Software & Product" },
   { key: "navbar", label: "Navbar", variants: NAVBAR, place: "header", cat: "Header & Footer" },
   { key: "footer", label: "Footer", variants: FOOTER, place: "footer", cat: "Header & Footer" },
 ];
@@ -690,7 +693,7 @@ export function withMotion(v: SectionVariant, n: number): SectionVariant {
   if (!grids) html = /<div style="max-width/.test(html) ? html.replace(/<div style="max-width/, `<div data-reveal="${kind}" style="max-width`) : html.replace(/(<section[^>]*>[\s\S]*?<)(div|blockquote|figure)(\s|>)/, `$1$2 data-reveal="${kind}"$3`);
   return html === v.html ? v : { ...v, html };
 }
-const PACKS: Record<string, SectionVariant[]>[] = [PACK_A, PACK_B, PACK_C, PACK_D, PACK_E, PACK_F, PACK_G];
+const PACKS: Record<string, SectionVariant[]>[] = [PACK_A, PACK_B, PACK_C, PACK_D, PACK_E, PACK_F, PACK_G, PACK_H];
 const withPack = (t: SectionType): SectionType => {
   if (t.place === "header" || t.place === "footer") return t;
   const extra = PACKS.flatMap((p) => p[t.key] ?? []);

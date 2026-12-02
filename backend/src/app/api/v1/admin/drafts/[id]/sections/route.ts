@@ -2,12 +2,14 @@ import { z } from "zod";
 import type { DraftFile } from "@/db/schema";
 import { admin, fail, json } from "@/lib/http";
 import { SECTION_LIBRARY, findVariant } from "@/lib/sections";
+import { ICONS } from "@/lib/iconset";
+import { ICONS_MORE } from "@/lib/iconlib";
 import { ELEMENT_LIBRARY, elementMeta, renderElement } from "@/lib/elements";
 import { insertAt, insertSection, placeSection } from "@/lib/sectioninsert";
 import { repairPage } from "@/lib/sectionfix";
 import { listSections } from "@/lib/sectionstyles";
 import { bindTokens, siteTokens } from "@/lib/sitetokens";
-import { fillPhotos, sitePhotos } from "@/lib/sitephotos";
+import { artFrames, fillPhotos, siteAccent, sitePhotos } from "@/lib/sitephotos";
 import { fillContent, siteFacts } from "@/lib/sitecontent";
 type Brief = { brief?: { name?: string; phone?: string; email?: string; address?: string } };
 import { draftFields } from "@/lib/draftfields";
@@ -29,8 +31,10 @@ export const GET = admin<Ctx>(async (req, c) => {
   const page = new URL(req.url).searchParams.get("page") ?? ""; const cur = await find((await c.params).id);
   const files = (cur?.files ?? []) as DraftFile[]; const tok = cur && page ? siteTokens(files, page) : null; const photos = cur && page ? sitePhotos(files, page).slice(0, 6) : []; /* the picker shows them from small copies it makes of the draft's own files */ const facts = cur && page ? siteFacts(files, page, (cur.source as Brief | null)?.brief) : null;
   return json({
-    types: SECTION_LIBRARY.map((t) => ({ key: t.key, label: t.label, cat: t.cat ?? "More", variants: t.variants.map((v, i) => ({ id: v.id, name: v.name, description: v.description, html: fillPhotos(facts ? fillContent(tok ? bindTokens(v.html, tok) : v.html, facts) : v.html, [...photos.slice(i % (photos.length || 1)), ...photos.slice(0, i % (photos.length || 1))]) })) })),
+    types: SECTION_LIBRARY.map((t) => ({ key: t.key, label: t.label, cat: t.cat ?? "More", variants: t.variants.map((v, i) => ({ id: v.id, name: v.name, description: v.description, html: artFrames(fillPhotos(facts ? fillContent(tok ? bindTokens(v.html, tok) : v.html, facts) : v.html, [...photos.slice(i % (photos.length || 1)), ...photos.slice(0, i % (photos.length || 1))]), siteAccent(files), (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`) })) })),
     elements: elementMeta(),
+    icons: { ...ICONS, ...ICONS_MORE },
+    photos,
     kit: kitForPreviews(),
   });
 }, { superOnly: true });
@@ -38,7 +42,7 @@ export const GET = admin<Ctx>(async (req, c) => {
 const body = z.object({
   file: z.string().min(1).max(200), kind: z.enum(["section", "element"]).default("section"),
   type: z.string().min(1).max(40), variant: z.string().min(1).max(10),
-  params: z.record(z.string().max(40), z.string().max(400)).default({}),
+  params: z.record(z.string().max(40), z.string().max(1500)).default({}),
   after: z.number().int().min(0).max(300).optional(),   // index of the section (from drafts/[id]/styles GET) to insert after; left out = end of the page
 });
 /** Adds one section or element to a draft page: right after the chosen section, or at the end of the page's main area. One step in History. */
@@ -60,6 +64,10 @@ export const PUT = admin<Ctx>(async (req, c) => {
 
   snippet = bindTokens(snippet, siteTokens(files, d.file));
   if (d.kind === "section") snippet = fillContent(fillPhotos(snippet, sitePhotos(files, d.file)), siteFacts(files, d.file, (cur.source as Brief | null)?.brief));   // this site's photos, name, contact details and pages   // the site's own photos in the new block's picture frames   // the block uses this site's own colour variables, not our blue fallbacks
+  if (d.kind === "section") {
+    const taken = new Set(files.map((f) => f.path)); let k = 1; const up = "../".repeat(d.file.split("/").length - 1);
+    snippet = artFrames(snippet, siteAccent(files), (svg) => { while (taken.has(`images/art-${k}.svg`)) k++; const path = `images/art-${k}.svg`; taken.add(path); extra = [...extra, { path, content: svg }]; return up + path; });
+  }
   let html: string; let where = "";
   if (d.after !== undefined) {
     const sec = listSections(file.content)[d.after]; if (!sec) return fail("That place on the page was not found. Reload and try again.", 404);
@@ -93,3 +101,20 @@ export const PUT = admin<Ctx>(async (req, c) => {
   return json({ ok: true, files: nextFiles, textFields: draftFields(nextFiles) });
 }, { superOnly: true });
 
+
+/** Gives every empty picture frame on every page a drawn picture (a real file, so it can be selected and replaced). One step in History. */
+export const POST = admin<Ctx>(async (_req, c) => {
+  const cur = await find((await c.params).id); if (!cur) return fail("Not found", 404);
+  const files = cur.files as DraftFile[]; const taken = new Set(files.map((f) => f.path)); let k = 1; let count = 0; const added: DraftFile[] = [];
+  const acc = siteAccent(files);
+  const next = files.map((f) => {
+    if (f.b64 || !/\.html?$/i.test(f.path)) return f;
+    const up = "../".repeat(f.path.split("/").length - 1);
+    const html = artFrames(f.content, acc, (svg) => { while (taken.has(`images/art-${k}.svg`)) k++; const path = `images/art-${k}.svg`; taken.add(path); added.push({ path, content: svg }); count++; return up + path; });
+    return html === f.content ? f : { ...f, content: html };
+  });
+  if (!count) return json({ ok: true, count: 0, files, textFields: draftFields(files) });
+  const all = [...next, ...added];
+  await commitDraft(cur, all, `Filled ${count} empty picture${count === 1 ? "" : "s"} with drawn pictures`);
+  return json({ ok: true, count, files: all, textFields: draftFields(all) });
+}, { superOnly: true });

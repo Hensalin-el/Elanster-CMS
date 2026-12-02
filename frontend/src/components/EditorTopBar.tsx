@@ -107,7 +107,7 @@ export function EditorTopBar(p: TopBarProps) {
 
     {sel && !wholeSection && sel.kind === "image" && <>
       {sep}
-      <button type="button" className="etb-t" onClick={() => sel.src && p.chooseImage(sel.src)}><Upload size={15} /> Replace Image</button>
+      <button type="button" className="etb-t" onClick={() => p.chooseImage(sel.src ?? "")}><Upload size={15} /> Replace Image</button>
       <span style={{ position: "relative" }}><button type="button" className="etb-t" aria-expanded={pop === "alt"} onClick={() => setPop(pop === "alt" ? "" : "alt")}><ImageIcon size={15} /> Description</button>
         {pop === "alt" && <AltPop initial={sel.attrs?.alt ?? ""} onSave={(alt) => { setPop(""); if (alt !== (sel.attrs?.alt ?? "")) void put({ op: "attrs", path: sel.path, tags: sel.tags, attrs: { alt } }, "Description saved"); }} />}</span>
     </>}

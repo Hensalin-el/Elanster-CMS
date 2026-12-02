@@ -97,6 +97,11 @@ export default function DraftPage() {
       api(`/api/v1/admin/drafts/${id}/element`, { method: "PUT", body: { op: "style", page, path: m.path, tags: m.tags, props: { [m.prop]: m.value, ...(m.fit ? { objectFit: m.fit } : {}) } } })
         .then((r) => { onClickSaved(r.files, r.textFields); toast("Picture adjusted"); }).catch((e) => toast((e as Error).message));
     }
+    else if (m.type === "geom") {
+      // an icon or vector resized or moved with its handles (or the arrow keys): saved as inline width/height/left/top, one History step
+      api(`/api/v1/admin/drafts/${id}/geometry`, { method: "PUT", body: { page, path: m.path, tags: m.tags, props: m.props } })
+        .then((r) => { onClickSaved(r.files, r.textFields); toast("Vector adjusted"); }).catch((e) => toast((e as Error).message));
+    }
     else if (m.type === "secAction") secAct(m.index, m.action);
     else if (m.type === "select") setSel(m);
     else if (m.type === "deselect") setSel(null);
@@ -165,7 +170,7 @@ background:conic-gradient(from 210deg,#f26f2c,#ff9a5a,#e8501a,#f26f2c);box-shado
     </button>}
     <div className={d.kind === "ai" ? "ed3 rail-only" + (aiOpen ? "" : " no-ai") : "ed2"}>
       <div className="ed-page">
-        <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags } : null} />
+        <Preview ref={prev} files={d.files} page={page} setPage={goPage} editable={d.kind === "ai"} onEdit={onPreviewEdit} sections={secs} highlight={sel ? { path: sel.path, tags: sel.tags, kind: sel.kind } : null} />
       </div>
       <div className="ed-tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {d.kind === "template" ? <div className="card"><h2 style={{ marginTop: 0 }}>Customise <small className="mut" style={{ fontWeight: 400 }}>{saved}</small></h2>

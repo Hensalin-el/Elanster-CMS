@@ -22,7 +22,7 @@ import { assertPublicUrl } from "./netguard";
 
 type Qa = {
   url: string; width: number; overflow: boolean; scrollWidth: number; wide: string[];
-  brokenImages: string[]; contrast: { text: string; ratio: number; need: number; color: string; bg: string }[];
+  brokenImages: string[]; softImages: string[]; contrast: { text: string; ratio: number; need: number; color: string; bg: string }[];
   errors: string[]; textLength: number; missingAlt: number;
 };
 export type RenderShot = { page: string; width: number; bytes: number; file?: string; dataUrl?: string };
@@ -87,11 +87,12 @@ const QA_EXPR = `(function(){
   function ratio(a,b){ var l1 = lum(a), l2 = lum(b); return (Math.max(l1,l2) + 0.05) / (Math.min(l1,l2) + 0.05); }
   function overPicture(e, r){ var x = r.left + r.width / 2, y = r.top + r.height / 2; if (x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight) { var st = document.elementsFromPoint(x, y); for (var i = 0; i < st.length; i++) { var n = st[i]; if (n === e || e.contains(n) || n.contains(e)) continue; if (/^(IMG|VIDEO|CANVAS|PICTURE)$/.test(n.tagName)) return true; var b = getComputedStyle(n).backgroundImage; if (b && b !== 'none' && b.indexOf('url(') >= 0) return true; } } var up = e; for (var k = 0; up && k < 5; k++, up = up.parentElement) { var bi = getComputedStyle(up).backgroundImage; if (bi && bi.indexOf('url(') >= 0) return true; var pics = up.querySelectorAll('img,video,picture,canvas'); for (var j = 0; j < pics.length; j++) { var q = pics[j]; var pr = q.getBoundingClientRect(); if (pr.left < r.right && pr.right > r.left && pr.top < r.bottom && pr.bottom > r.top) return true; } } return false; }
   function bg(start){ var el = start, steps = 0; while (el && steps++ < 24) { var cs = getComputedStyle(el); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; var c = parse(cs.backgroundColor); if (c && c.a > 0.95) return c; el = el.parentElement; } return { r: 255, g: 255, b: 255, a: 1 }; }
-  var out = { url: location.pathname, width: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth + 1, scrollWidth: document.documentElement.scrollWidth, wide: [], brokenImages: [], contrast: [], errors: errs.slice(0,10), textLength: document.body && document.body.innerText ? document.body.innerText.trim().length : 0, missingAlt: 0 };
+  var out = { url: location.pathname, width: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth + 1, scrollWidth: document.documentElement.scrollWidth, wide: [], brokenImages: [], softImages: [], contrast: [], errors: errs.slice(0,10), textLength: document.body && document.body.innerText ? document.body.innerText.trim().length : 0, missingAlt: 0 };
   var all = document.querySelectorAll('*');
   for (var i = 0; i < all.length; i++) { var el = all[i], r = el.getBoundingClientRect(); if (r.width > innerWidth + 2 && r.height > 2 && getComputedStyle(el).position !== 'fixed') { out.wide.push(el.tagName.toLowerCase() + '.' + String(el.className || '').slice(0,40)); if (out.wide.length >= 6) break; } }
   var imgs = document.querySelectorAll('img');
-  for (var j = 0; j < imgs.length; j++) { var im = imgs[j]; if (im.complete && im.naturalWidth === 0) out.brokenImages.push(im.getAttribute('src') || ''); if (!im.hasAttribute('alt')) out.missingAlt++; }
+  for (var j = 0; j < imgs.length; j++) { var im = imgs[j]; if (im.complete && im.naturalWidth === 0) out.brokenImages.push(im.getAttribute('src') || ''); if (!im.hasAttribute('alt')) out.missingAlt++; var bw = im.getBoundingClientRect().width, nw = im.naturalWidth; if (bw >= 500 && nw > 0 && nw < bw * 0.7) out.softImages.push((im.getAttribute('src') || '') + ' (' + nw + 'px wide, shown ' + Math.round(bw) + 'px)'); }
+  var bgs = document.querySelectorAll('[style*="url("]'); for (var k = 0; k < bgs.length && k < 60; k++) { var be = bgs[k], bu = getComputedStyle(be).backgroundImage.match(/url\\(["']?([^"')]+)/); var br = be.getBoundingClientRect(); if (bu && br.width >= 500 && !/^data:/.test(bu[1])) { var bi = new Image(); bi.src = bu[1]; if (bi.complete && bi.naturalWidth > 0 && bi.naturalWidth < br.width * 0.7) out.softImages.push(bu[1].split('/').pop() + ' (' + bi.naturalWidth + 'px wide, shown ' + Math.round(br.width) + 'px)'); } }
   var els = document.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,a,button,span,label,td,th,small,strong,em');
   for (var k = 0; k < els.length; k++) { var e = els[k], t = (e.innerText || '').trim(); if (!t || t.length > 220) continue; var cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue; var er = e.getBoundingClientRect(); if (er.width < 2 || er.height < 2) continue; var fg = parse(cs.color); if (!fg || fg.a < 0.9) continue; if (overPicture(e, er)) continue; var back = bg(e); if (!back) continue; var cr = ratio(fg,back), size = parseFloat(cs.fontSize) || 16, weight = parseInt(cs.fontWeight,10) || 400; var need = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5; if (cr < need - 0.05) { out.contrast.push({ text: t.slice(0,60), ratio: Math.round(cr * 100) / 100, need: need, color: cs.color, bg: 'rgb(' + back.r + ',' + back.g + ',' + back.b + ')' }); if (out.contrast.length >= 12) break; } }
   return out;
@@ -300,6 +301,9 @@ export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: b
     const broken = qa.flatMap((q) => q.brokenImages.map((src) => ({ src, q })));
     checks.push({ id: "render-images", group: "Rendered", status: broken.length ? "warn" : "ok", label: "Pictures load",
       detail: broken.length ? `${list(broken.map((b) => `${label(b.q)}: ${b.src || "(no address)"}`))}. A picture that fails in the browser is usually a wrong path or a blocked host.` : "Every picture loaded in the browser." });
+    const soft = qa.filter((q) => q.width >= 1000).flatMap((q) => (q.softImages ?? []).map((src) => ({ src, q })));
+    checks.push({ id: "render-sharp", group: "Rendered", status: soft.length ? "warn" : "ok", label: "Pictures are sharp enough",
+      detail: soft.length ? `${list(soft.map((b) => b.src))}. A small picture stretched across the page looks blurry: use a larger picture (at least as wide as the area it fills) or show it in a smaller frame.` : "No picture is stretched far beyond its size." });
     const errors = qa.flatMap((q) => q.errors.filter(Boolean).map((e) => ({ e, q })));
     checks.push({ id: "render-errors", group: "Rendered", status: errors.length ? "warn" : "ok", label: "Scripts run without errors",
       detail: errors.length ? `${list(errors.map((x) => `${label(x.q)}: ${x.e}`))}. A blocked external script or a copied template script is the usual cause.` : "No page errors or console errors were reported." });

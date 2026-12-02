@@ -24,7 +24,7 @@ const all = (n: AnyNode[], name: string, out: Element[] = []): Element[] => { fo
 const textOf = (n: AnyNode): string => (n.type === "text" ? (n as unknown as { data: string }).data : isEl(n) && !/^(script|style|svg)$/.test(n.name) ? n.children.map(textOf).join(" ") : "");
 const list = (a: string[], n = 4) => a.slice(0, n).join(", ") + (a.length > n ? ` and ${a.length - n} more` : "");
 
-export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color" | "phone" | "email" | "whatsapp" | "address" | "social">>): Check[] {
+export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color" | "phone" | "email" | "whatsapp" | "address" | "social" | "kind">>): Check[] {
   const out: Check[] = []; const pages = htmlPages(files); const have = new Set(files.map((f) => f.path));
   const add = (id: string, group: Check["group"], status: Check["status"], label: string, detail: string) => out.push({ id, group, status, label, detail });
   const docs = pages.map((f) => ({ f, doc: parseDocument(f.content) }));
@@ -116,6 +116,16 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
   add("contrast", "Design", contrast.length ? "warn" : "ok", "Text contrast",
     contrast.length ? `${contrast.length} rule(s) put text below the readable contrast (${list(contrast.map((c) => `${c.selector} ${c.ratio}:1`), 3)}). Light text on a light surface or dark on dark is the usual cause.` : "No obvious low-contrast text colours were found in the styles.");
   if (brief) { const c = contactCheck(files, brief); add("contacts", "Content", c.status, "Contact links are yours", c.detail); }
+  // A software site must show its product, say what it costs, give a way to try it, and show proof. Missing pieces are named in plain words.
+  if (brief?.kind && /saas|software|\bapp\b|platform|technology|\btech\b|startup|\bai\b/i.test(brief.kind)) {
+    const home = pages.find((f) => /^index\.html?$/i.test(f.path))?.content ?? ""; const every = pages.map((f) => f.content).join("\n");
+    const miss: string[] = [];
+    if (!/(role="img"[^>]*aria-label="[^"]*(chart|dashboard|screen|product|app)|data-sample|<img\b[^>]*(screenshot|dashboard|product|interface|app-|ui-))/i.test(home)) miss.push("the home page does not show the product (add a Software & product section, or a real screenshot)");
+    if (!/pricing|\bplans?\b|per month|\/ ?mo\b/i.test(every)) miss.push("no pricing or plans anywhere");
+    if (!/(free trial|start free|get started|book a demo|request a demo|try it|sign up)/i.test(home)) miss.push("the home page has no way to try it (a demo or free-trial button)");
+    if (!/(trusted by|customers|integrat|works with|testimonial|case stud)/i.test(home)) miss.push("no proof on the home page (customers, integrations or results)");
+    add("software", "Content", miss.length ? "warn" : "ok", "A software site shows its product", miss.length ? `Gaps: ${miss.join("; ")}.` : "The product, a way to try it, pricing and proof are all there.");
+  }
   out.push(...designChecks(files));   // the "AI look" signs: gradient text, glows, floating shapes, one card grid repeated, pills above headings, emoji icons
   out.push(...sectionChecks(files));  // the section rules that can be tested in code: navbar, hero, FAQ buttons, footer, vague buttons
   return out;

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Sparkles, Headphones, Image as ImageIcon, LayoutTemplate, Minus, MousePointerClick, Music, Plus, Podcast, Search, Share2, SquarePlay, Video, MoveVertical, Clapperboard, Film, type LucideIcon } from "lucide-react";
+import { Eye, Sparkles, Headphones, Image as ImageIcon, LayoutTemplate, Minus, MousePointerClick, Music, Plus, Podcast, Search, Share2, SquarePlay, Video, MoveVertical, Clapperboard, Film, Smile, MapPin, FormInput, GalleryHorizontal, type LucideIcon } from "lucide-react";
 import { api, useToast } from "@/components/ui";
 import { dataUrl, type DFile } from "@/components/DraftPreview";
 import type { DraftFields } from "@/components/DraftTextEditor";
@@ -9,13 +9,13 @@ import { Thumb } from "@/components/Thumb";
 
 type Variant = { id: string; name: string; description: string; html?: string };
 type SectionType = { key: string; label: string; cat?: string; variants: Variant[] };
-type Field = { key: string; label: string; type: "text" | "url" | "select"; placeholder?: string; options?: string[]; default?: string };
+type Field = { key: string; label: string; type: "text" | "url" | "urls" | "select" | "icon"; placeholder?: string; options?: string[]; default?: string };
 type ElementType = SectionType & { category: string; hint: string; fields: Field[] };
-type Meta = { types: SectionType[]; elements: ElementType[]; kit?: { css: string; js: string } };
+type Meta = { types: SectionType[]; elements: ElementType[]; icons?: Record<string, string>; photos?: string[]; kit?: { css: string; js: string } };
 type Sel = { kind: "cat"; key: string } | { kind: "sec"; key: string } | { kind: "grp"; key: string };
 
-const CATS = ["Media", "Social", "Buttons", "Utility"];
-const ICON: Record<string, LucideIcon> = { image: ImageIcon, youtube: SquarePlay, vimeo: Video, spotify: Music, soundcloud: Headphones, applemusic: Music, podcasts: Podcast, instagram: Clapperboard, tiktok: Film, social: Share2, button: MousePointerClick, divider: Minus, spacer: MoveVertical };
+const CATS = ["Media", "Social", "Buttons", "Icons", "Maps", "Forms", "Utility"];
+const ICON: Record<string, LucideIcon> = { image: ImageIcon, youtube: SquarePlay, vimeo: Video, spotify: Music, soundcloud: Headphones, applemusic: Music, podcasts: Podcast, instagram: Clapperboard, tiktok: Film, social: Share2, icon: Smile, map: MapPin, form: FormInput, videos: GalleryHorizontal, feed: GalleryHorizontal, reels: Clapperboard, ytgallery: SquarePlay, button: MousePointerClick, divider: Minus, spacer: MoveVertical };
 
 /** Every stylesheet the page links to, so each section style is previewed in the site's own colours, fonts and spacing. */
 function siteCss(files: DFile[], page: string): string {
@@ -32,13 +32,14 @@ function siteCss(files: DFile[], page: string): string {
 
 /** Small copies (480px wide JPEG) of the draft's own photos, so a preview frame can show them: the frame cannot open the draft's files by path,
     and the full files are far too big to repeat in every preview. Keyed by the path as a page at `page` would write it. */
-function usePreviewPhotos(files: DFile[], page: string): Record<string, string> {
+function usePreviewPhotos(files: DFile[], page: string, wanted?: string[]): Record<string, string> {
   const [map, setMap] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true; const up = "../".repeat(page.split("/").length - 1);
     // photographs before PNGs (a PNG is often a graphic or a picture with words in it)
     const all = files.filter((f) => f.b64 && /\.(jpe?g|png|webp|avif)$/i.test(f.path) && !/logo|icon|favicon/i.test(f.path));
-    const pics = [...all.filter((f) => !/\.png$/i.test(f.path)), ...all.filter((f) => /\.png$/i.test(f.path))].slice(0, 6);
+    const fresh = wanted?.length ? all.filter((f) => wanted.includes(up + f.path)) : [];   // exactly the pictures the previews use, so none is left blank
+    const pics = fresh.length ? fresh : [...all.filter((f) => !/\.png$/i.test(f.path)), ...all.filter((f) => /\.png$/i.test(f.path))].slice(0, 6);
     (async () => {
       const out: Record<string, string> = {};
       for (const f of pics) {
@@ -52,7 +53,7 @@ function usePreviewPhotos(files: DFile[], page: string): Record<string, string> 
       if (live) setMap(out);
     })();
     return () => { live = false; };
-  }, [files, page]);
+  }, [files, page, wanted]);
   return map;
 }
 
@@ -88,7 +89,7 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
   useEffect(() => { api(`/api/v1/admin/drafts/${draftId}/sections?page=${encodeURIComponent(activePath)}`).then((r: Meta) => setMeta(r)).catch((e) => setErr(e.message)); }, [draftId, activePath]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const css = useMemo(() => siteCss(files, activePath), [files, activePath]);
-  const photos = usePreviewPhotos(files, activePath);
+  const photos = usePreviewPhotos(files, activePath, meta?.photos);
 
   const add = async (kind: "section" | "element", type: string, variant: string, params: Record<string, string>) => {
     setErr(""); setBusy(variant);
@@ -98,6 +99,14 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   };
 
+  const fillArt = async () => {
+    setErr(""); setBusy("art");
+    try {
+      const r = await api(`/api/v1/admin/drafts/${draftId}/sections`, { method: "POST" });
+      if (!r.count) { toast("There are no empty pictures on the site."); setBusy(null); return; }
+      onAdded(r.files, r.textFields); toast(`Filled ${r.count} empty picture${r.count === 1 ? "" : "s"}. Click one in the preview to replace it.`); onClose();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+  };
   const generate = async () => {
     setErr(""); setBusy("gen");
     try {
@@ -131,7 +140,8 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
     <div className="card" style={{ width: "min(1040px, 100%)", height: "min(780px, 94vh)", display: "flex", flexDirection: "column", padding: 0, overflow: "hidden", borderRadius: 18 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 20px 6px", flexWrap: "wrap" }}>
         <h2 id="ins-h" style={{ margin: 0, fontSize: 18 }}>{sel.kind === "cat" ? "Add Elements" : "Add Section"}</h2>
-        <button type="button" className="btn sm" onClick={() => { setGen((g) => !g); setErr(""); }} aria-expanded={gen} style={{ color: "var(--orange)", marginLeft: "auto", border: 0, background: "none" }}><Sparkles size={14} aria-hidden="true" /> Generate with AI</button>
+        <button type="button" className="btn sm" disabled={!!busy} onClick={fillArt} title="Puts a drawn picture in every empty grey picture frame so you can click it and replace it" style={{ marginLeft: "auto" }}>{busy === "art" ? "Filling…" : "Fill empty pictures"}</button>
+        <button type="button" className="btn sm" onClick={() => { setGen((g) => !g); setErr(""); }} aria-expanded={gen} style={{ color: "var(--orange)", border: 0, background: "none" }}><Sparkles size={14} aria-hidden="true" /> Generate with AI</button>
         <button type="button" onClick={onClose} autoFocus aria-label="Close" style={{ width: 32, height: 32, borderRadius: "50%", border: 0, background: "var(--soft, #f3f4f6)", color: "var(--ink)", cursor: "pointer", fontSize: 15 }}>✕</button>
       </div>
       <label className="mut" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "0 20px 10px", borderBottom: "1px solid var(--line)" }}>Adds to {activePath},
@@ -164,12 +174,16 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
               <h3 style={{ margin: "0 0 4px" }}>{el0.label}</h3>{el0.hint && <p className="mut" style={{ margin: "0 0 12px", fontSize: 13 }}>{el0.hint}</p>}
               {el0.fields.length > 0 && <div style={{ display: "grid", gap: 8, marginBottom: 14, maxWidth: 520 }}>{el0.fields.map((f) => (<div className="field" key={el0.key + f.key} style={{ margin: 0 }}>
                 <label htmlFor={`f-${el0.key}-${f.key}`}>{f.label}</label>
-                {f.type === "select"
-                  ? <select id={`f-${el0.key}-${f.key}`} value={vals[el0.key]?.[f.key] ?? f.default ?? f.options?.[0]} onChange={(e) => setVal(el0.key, f.key, e.target.value)}>{f.options?.map((o) => <option key={o} value={o}>{o[0].toUpperCase() + o.slice(1)}</option>)}</select>
+                {f.type === "icon"
+                  ? <IconPicker icons={meta.icons ?? {}} value={vals[el0.key]?.[f.key] ?? f.default ?? ""} onPick={(name) => setVal(el0.key, f.key, name)} />
+                : f.type === "urls"
+                  ? <textarea id={`f-${el0.key}-${f.key}`} rows={4} maxLength={1200} spellCheck={false} autoComplete="off" value={vals[el0.key]?.[f.key] ?? f.default ?? ""} placeholder={f.placeholder} onChange={(e) => setVal(el0.key, f.key, e.target.value)} />
+                : f.type === "select"
+                  ?<select id={`f-${el0.key}-${f.key}`} value={vals[el0.key]?.[f.key] ?? f.default ?? f.options?.[0]} onChange={(e) => setVal(el0.key, f.key, e.target.value)}>{f.options?.map((o) => <option key={o} value={o}>{o[0].toUpperCase() + o.slice(1)}</option>)}</select>
                   : <input id={`f-${el0.key}-${f.key}`} type={f.type === "url" ? "url" : "text"} inputMode={f.type === "url" ? "url" : undefined} autoComplete="off" spellCheck={false} maxLength={300}
                       value={vals[el0.key]?.[f.key] ?? f.default ?? ""} placeholder={f.placeholder} onChange={(e) => setVal(el0.key, f.key, e.target.value)} />}</div>))}
                 {el0.key === "social" && <small className="mut">Fill in only the networks you use. Empty ones are left out.</small>}</div>}
-              <div style={{ display: "grid", gap: 10, maxWidth: 520 }}>{el0.variants.map((v) => <VariantRow key={v.id} v={v} busy={busy} onAdd={() => add("element", el0.key, v.id, paramsFor(el0))} />)}</div>
+              <div style={{ display: "grid", gap: 10, maxWidth: 760 }}>{el0.variants.map((v) => <VariantRow key={v.id} v={v} doc={v.html ? pageDoc(v.html) : undefined} busy={busy} onAdd={() => add("element", el0.key, v.id, paramsFor(el0))} />)}</div>
             </section>}
             {showSecs.length > 0 && <div className="ins-wall">{showSecs.flatMap((st) => st.variants.map((v) => (<div key={st.key + v.id} className="ins-card" title={`${st.label}: ${v.name}. ${v.description}`} onClick={(e) => { if (!busy && !(e.target as HTMLElement).closest("button")) add("section", st.key, v.id, {}); }}>
                 <div className="ins-frame">
@@ -189,9 +203,32 @@ function Panel({ draftId, activePath, files, sections, onAdded, presetAfter, onC
     </div></div>);
 }
 
-function VariantRow({ v, busy, onAdd }: { v: Variant; busy: string | null; onAdd: () => void }) {
-  return (<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px" }}>
+/** Icon chooser: the ready icons first, then three free libraries (Lucide, Heroicons, Tabler). A search box and a library filter keep the list quick; at most 150 are drawn at a time. */
+const ICON_LIBS: [string, string][] = [["", "All"], ["own", "Ready"], ["lucide-", "Lucide"], ["hero-", "Heroicons"], ["tabler-", "Tabler"]];
+function IconPicker({ icons, value, onPick }: { icons: Record<string, string>; value: string; onPick: (name: string) => void }) {
+  const [q, setQ] = useState(""); const [lib, setLib] = useState("");
+  const names = useMemo(() => Object.keys(icons).filter((n) => { const own = !/^(lucide|hero|tabler)-/.test(n); if (lib === "own" ? !own : lib && !n.startsWith(lib)) return false; return !q.trim() || n.toLowerCase().includes(q.trim().toLowerCase()); }), [icons, q, lib]);
+  const shown = names.slice(0, 150);
+  return (<div>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+      <input type="search" aria-label="Search icons" placeholder={"Search " + Object.keys(icons).length + " icons"} value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "1 1 160px", minWidth: 0 }} />
+      {ICON_LIBS.map(([k, label]) => <button key={k || "all"} type="button" className="btn sm" aria-pressed={lib === k} onClick={() => setLib(k)} style={lib === k ? { background: "var(--ink)", color: "var(--bg, #fff)" } : undefined}>{label}</button>)}
+    </div>
+    <div role="radiogroup" aria-label="Icon" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(52px, 1fr))", gap: 6, maxHeight: 240, overflow: "auto", padding: 2 }}>
+      {shown.map((name) => { const on = value === name;
+        return <button key={name} type="button" role="radio" aria-checked={on} title={name} aria-label={name} onClick={() => onPick(name)} style={{ display: "grid", placeItems: "center", height: 52, border: on ? "2px solid var(--ink)" : "1px solid var(--line)", borderRadius: 10, background: on ? "var(--panel)" : "none", color: "var(--ink)", cursor: "pointer" }}>
+          <svg viewBox="0 0 48 48" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons[name] }} /></button>; })}
+      {!shown.length && <p className="mut" style={{ gridColumn: "1 / -1", margin: 6 }}>No icon matches that.</p>}
+    </div>
+    {names.length > shown.length && <small className="mut">Showing {shown.length} of {names.length}. Type to narrow the list.</small>}
+  </div>);
+}
+
+function VariantRow({ v, doc, busy, onAdd }: { v: Variant; doc?: string; busy: string | null; onAdd: () => void }) {
+  return (<div style={{ display: "grid", gap: 10, border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px" }}>
+    {doc && <Thumb fit title={`${v.name} preview`} height={150} doc={doc} />}
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
     <div style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{v.name}</b><div className="mut" style={{ fontSize: 12.5 }}>{v.description}</div></div>
     <button type="button" className="btn sm" disabled={!!busy} onClick={onAdd}><Plus size={13} /> {busy === v.id ? "Adding…" : "Add"}</button>
-  </div>);
+  </div></div>);
 }

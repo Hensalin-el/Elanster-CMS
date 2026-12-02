@@ -46,16 +46,23 @@ export const POST = admin<Ctx>(async (req, c, user) => {
   const targets = "all" in d ? slots.slice(0, BULK_MAX) : [slots.find((s) => s.path === d.from) ?? { path: d.from, alt: "", page: "" } as ImageSlot];
   if (!targets.length) return fail("This draft has no pictures to replace. Pictures drawn as vectors can be replaced by clicking them.", 422);
   const done: string[] = []; const failed: { path: string; error: string }[] = [];
-  for (const t of targets) {
-    if (await hit(`imgai:${user.id}`, LIMIT, WINDOW)) { failed.push({ path: t.path, error: `Limit reached: ${LIMIT} pictures per hour. Try again later.` }); break; }
-    try {
-      const img = await generateImage(promptFor(src, t, "all" in d ? undefined : d.prompt), t.width, t.height);
-      if (img.b64.length > 3_400_000) throw new Error("The picture came out too large. Try again.");
-      const r = replaceImage(files, t.path, { name: `ai-${safeName(t.path)}.${EXT[img.type]}`, type: img.type, b64: img.b64 });
-      if (!r.ok) throw new Error(r.error);
-      files = r.files; done.push(t.path);
-    } catch (e) { failed.push({ path: t.path, error: (e as Error).message }); if (!("all" in d)) break; }
-  }
+  // Pictures are made three at a time (one after another took minutes and a single "busy" answer stopped the rest). Each finished picture is put
+  // into the site at once; that step has no waiting in it, so the pictures never overwrite each other.
+  let next = 0; let stop = false;
+  const worker = async () => {
+    while (!stop && next < targets.length) {
+      const t = targets[next++];
+      if (await hit(`imgai:${user.id}`, LIMIT, WINDOW)) { failed.push({ path: t.path, error: `Limit reached: ${LIMIT} pictures per hour. Try again later.` }); stop = true; break; }
+      try {
+        const img = await generateImage(promptFor(src, t, "all" in d ? undefined : d.prompt), t.width, t.height);
+        if (img.b64.length > 3_400_000) throw new Error("The picture came out too large. Try again.");
+        const r = replaceImage(files, t.path, { name: `ai-${safeName(t.path)}.${EXT[img.type]}`, type: img.type, b64: img.b64 });
+        if (!r.ok) throw new Error(r.error);
+        files = r.files; done.push(t.path);
+      } catch (e) { failed.push({ path: t.path, error: (e as Error).message }); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker));
   if (!done.length) return fail(failed[0]?.error ?? "No picture was made.", 502);
   await commitDraft(cur, files, done.length === 1 ? "Made a picture with AI" : `Made ${done.length} pictures with AI`);
   return json({ ok: true, files, textFields: draftFields(files), done, failed });

@@ -78,6 +78,6 @@ export async function generateImage(prompt: string, width?: number, height?: num
   if (!p) throw new Error("Picture AI is not connected. Add OPENAI_API_KEY or GEMINI_API_KEY to the backend settings.");
   for (let attempt = 0; ; attempt++) {
     try { return p === "openai" ? await openai(prompt, width, height) : await gemini(prompt); }
-    catch (e) { if (!(e instanceof Busy) || attempt >= 1) throw e; await sleep(5000); }
+    catch (e) { if (!(e instanceof Busy) || attempt >= 3) throw e; await sleep(4000 * (attempt + 1)); }
   }
 }
