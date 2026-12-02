@@ -25,10 +25,10 @@ const SAYS: [SlotKind, RegExp][] = [
   ["testimonials", /testimonial|\bstories\b|\bstory\b|\breviews?\b|what (people|they|clients) say/i],
   ["faq", /\bfaq\b|questions?/i],
   ["pricing", /pricing|\bplans\b|donate|giving|\bgive\b/i],
-  ["contact", /contact|(get|book|request|schedule) (a )?demo|talk to sales|find us|visit us|location|directions|\baddress\b/i],
+  ["contact", /contact|\b(get|book|request|schedule) (a )?demo\b|talk to sales|find us|visit us|location|directions|\baddress\b/i],
   ["cta-split", /next step|get started|\bjoin\b|\bready\b|connect with|plan your visit|hesitate/i],
   ["steps", /how it works|\bsteps\b|\bprocess\b/i],
-  ["welcome", /welcome|\babout\b|who we are|our story|mission|vision|\bbelie/i],
+  ["welcome", /welcome|\bcompany\b|\babout\b|who we are|our story|mission|vision|\bbelie/i],
 ];
 
 /** The kind of one reference section: its wording first, then its structure (what is repeated in it, whether it has pictures and buttons). */
