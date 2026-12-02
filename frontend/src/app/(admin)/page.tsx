@@ -149,7 +149,9 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     {s.changesRequested.map((b) => <div className="note-banner" key={b.href} role="note"><b>Changes requested on “{b.title}”:</b> {b.reviewNote}<Link className="btn sm" href={b.href}>Open</Link></div>)}
     {s.level !== "super" && s.websites === 0 && <div className="note-banner" role="note"><b>You have no website to work on yet.</b> Ask your Super Admin to tick a website for you under Users.</div>}
     {s.level === "super" && s.pendingUsers > 0 && <div className="note-banner" role="note"><b>{s.pendingUsers} account{s.pendingUsers > 1 ? "s" : ""} waiting for approval.</b><Link className="btn sm" href="/users">Review</Link></div>}
-    {studio() ? <SitesHome name={me?.name} activity={s.activity} />
+    {studio() ? <SitesHome name={me?.name} activity={s.activity} canPublish={canPub} onPublish={(id) => act(id, "publish")} onUnpublish={(id) => act(id, "unpublish")} onSendBack={(b) => { setNote(""); setBack(b); }}
+      calendar={<WeekCard items={[...s.recentPublished.map((b) => ({ id: b.id, title: b.title, when: b.publishedAt ?? "", kind: "Published", href: b.href, site: b.website?.name })), ...s.reviewQueue.map((b) => ({ id: b.kind + b.id, title: b.title, when: b.updatedAt ?? "", kind: "Sent for review", href: b.href, site: b.website?.name }))].filter((x) => x.when)} />}
+      content={{ review: s.reviewQueue, updated: s.recentUpdated, published: s.recentPublished, counts: { published: s.published, drafts: s.drafts, review: s.review, pages: s.pages } }} />
     : s.level === "editor" ? <div className="bento">
       <div className="card s4"><h2>My drafts</h2>{list(s.myDrafts, "No drafts. Start a new article or open a page from Content.", "updatedAt", (b) => <Link className="btn sm" href={b.href}>Continue</Link>)}</div>
       <div className="card s4"><h2>Sent for review</h2>{list(s.myReview, "Nothing is waiting. After you send an article or page for review, it shows here until an admin publishes it.", "updatedAt")}</div>
