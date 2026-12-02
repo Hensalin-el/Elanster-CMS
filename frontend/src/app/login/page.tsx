@@ -5,12 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LayoutTemplate, Pencil, Rocket, Sparkles } from "lucide-react";
 import { api } from "@/components/ui";
+import { CDN, COVERS } from "@/lib/covers";
 
 /* Sign in: on the left the story of the product (a calm, dark-to-orange panel with website designs drifting past), on the right the form. */
 
-// real website designs (public cover pictures from the Webflow marketplace listings, loaded straight from there, never stored)
-const CDN = "https://cdn.prod.website-files.com/5e593fb060cf877cf875dd1f/";
-const COVERS: [string, string][] = [["1936 Redcliff","65cf016db6d8126db143eb55_a82fd10e-a905-4872-8ada-680fe2550749.webp"],["1Frame","67886a65aa02d387b83fdd60_5e593fb060cf877d6475e71b_1frame-402x.webp"],["Aarchiesta","6a3cccb84ffaa44373713f6a_1782366954234_bce7bbf8-a5e0-4664-9367-12974ccb3a8e_archiesta_thumbnail_1_1x.webp"],["Aascot","6788767aa191686fac502a1b_62a924311f869623165ac9e5_aascot_thumbnail.webp"],["AC Service","675b1e2a63401486510780c5_16ec3739-3647-42ea-932c-365eaf92d5a5.webp"],["Academic CMS","66b2ae96cfc28f17e3429842_1ba66e50-4f2b-454c-80e5-5d963fae7f62.webp"],["Accountant You","67886d04a5fae4e68806d76e_fcdb7d7e-c0c5-4565-8385-ea4b835ea355.webp"],["Achate","67887c343bdc7001c0631b37_606a902a25efbe2923ca37cd_thumb1.webp"],["Acomiks","681e39179168d9758a3ff366_c1d8c05d-c788-4aa9-83f2-e827c382859a.webp"],["Acre","69304ecf9d3d1e34e10b82ba_7d7e463e-d6cb-465d-bdde-2b495bee2614.webp"],["Active-X","678851041631b4c89e2e6cba_5ec2c0d22fffb58560bcaa39_active-x-thumbnail.webp"],["Advis","6788735f434b49b48a0aab8e_4c49c716-f69c-4c08-880d-a60027c3bcaf.webp"],["Aero","67887602434b49b48a0e2359_60a98115ba76be068162f5ea_thumbnailimage.webp"],["Aesthetic","69b7bae3a049085490c4bf25_1773648557097_957986179_Aestetic.webp"]];
 function Cover({ c }: { c: [string, string] }) {
   const [ok, setOk] = useState(true);
   // eslint-disable-next-line @next/next/no-img-element -- remote marketplace picture, any host
