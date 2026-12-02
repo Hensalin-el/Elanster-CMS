@@ -1011,3 +1011,12 @@ kbd { color: #4b4b52; }
 .feat--dark>.fd-ai:before{background:radial-gradient(closest-side,rgba(255,138,76,.55),transparent)}
 .feat--dark>.fd-ai b{color:#fff}.feat--dark>.fd-ai small{color:rgba(255,255,255,.75)}
 .feat--dark>.fd-ai .fd-ic{background:linear-gradient(135deg,#ff8a4c,#f26f2c) !important}
+
+/* Super Admin home: three views behind small tabs, so nothing is piled on one screen */
+.hv{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px}
+.hv-tabs{display:flex;gap:6px;flex:none}
+.hv-tabs button{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13.5px;cursor:pointer;color:var(--ink)}
+.hv-tabs button.on{background:#161a26;color:#fff;border-color:#161a26}
+.hv-grid{flex:1 1 0;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.hv-grid>.card{min-height:0;overflow:auto}
+@media (max-width:1180px){.hv-grid{grid-template-columns:1fr;overflow:auto}}

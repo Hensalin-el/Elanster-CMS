@@ -9,19 +9,17 @@ import type { Ref } from "@/lib/gallery";
    through four steps; on the right one real reference design sits in a browser window and the stage moves on to the next. Nothing else on the page. */
 
 const hash = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
-const BRIEFS = [
-  "A calm yoga studio in Lisbon with class times and online booking",
-  "Portfolio for a product designer who loves bold type",
-  "A modern law firm: trust, clear services, a contact form",
-  "Coffee roaster with a shop, a story and a newsletter",
-  "A church website with sermons, events and giving",
-  "Landing page for a new SaaS that tracks team projects",
+const QS: { q: string; o: string[]; pick: number }[] = [
+  { q: "What kind of website is it?", o: ["Business", "Church", "Restaurant", "Portfolio"], pick: 2 },
+  { q: "Which mood fits you?", o: ["Calm", "Bold", "Playful", "Elegant"], pick: 1 },
+  { q: "Which colours?", o: ["Orange", "Blue", "Green", "Black & white"], pick: 0 },
+  { q: "Which pages do you need?", o: ["Home", "About", "Services", "Contact"], pick: 3 },
 ];
 const STEPS: [string, React.ReactNode][] = [
-  ["Reads your brief", <FileText size={14} key="a" />],
-  ["Picks a reference design", <LayoutTemplate size={14} key="b" />],
-  ["Writes your pages", <Pencil size={14} key="c" />],
-  ["Ready to publish", <Rocket size={14} key="d" />],
+  ["Pick a reference design", <LayoutTemplate size={14} key="a" />],
+  ["Answer a few questions", <FileText size={14} key="b" />],
+  ["Edit the draft in the design tool", <Pencil size={14} key="c" />],
+  ["Publish to GitHub", <Rocket size={14} key="d" />],
 ];
 
 const CSS = `
@@ -29,8 +27,9 @@ const CSS = `
 .bs-l{display:flex;flex-direction:column;gap:12px;min-height:0;padding:18px 20px;border-radius:22px;color:#fff;overflow:hidden;
   background:radial-gradient(120% 90% at 100% 0%,rgba(242,111,44,.5),transparent 55%),linear-gradient(160deg,#0f1019,#1b1226)}
 .bs-l h2{margin:0;font-size:15px;display:flex;align-items:center;gap:8px;color:#ffd9c4}
-.bs-p{flex:none;min-height:72px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:15px;line-height:1.35}
-.bs-p i{display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-2px;background:#ff8a4c;animation:bs-b 1s steps(2) infinite}
+.bs-p{flex:none;min-height:96px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:15px;line-height:1.35}
+.bs-p small{display:block;color:#ffb48a;font-size:11.5px;margin-bottom:2px}.bs-p b{display:block;font-size:15px;margin-bottom:8px}.bs-o{display:flex;gap:6px;flex-wrap:wrap}.bs-o span{padding:5px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.22);font-size:12.5px;transition:all .3s}.bs-o span.on{background:linear-gradient(135deg,#ff8a4c,#f26f2c);border-color:transparent;transform:scale(1.06)}
+.bs-pX i{display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-2px;background:#ff8a4c;animation:bs-b 1s steps(2) infinite}
 @keyframes bs-b{50%{opacity:0}}
 .bs-s{display:grid;gap:7px;margin:0;padding:0;list-style:none}
 .bs-s li{display:flex;align-items:center;gap:10px;font-size:13.5px;color:#8f94ad;transition:color .3s}
@@ -56,28 +55,28 @@ const CSS = `
 
 export function DesignWall() {
   const [items, setItems] = useState<Ref[]>([]);
-  const [i, setI] = useState(0); const [typed, setTyped] = useState(""); const [step, setStep] = useState(0);
+  const [i, setI] = useState(0); const [picked, setPicked] = useState(false); const [step, setStep] = useState(0);
   useEffect(() => { api<{ items?: Ref[] }>("/api/v1/admin/inspiration").then((x) => {
     const all = (x.items ?? []).filter((r) => r.thumb); const seen: Record<string, number> = {}; const pick: Ref[] = [];
     for (const r of [...all].sort((p, q) => hash(p.slug) - hash(q.slug))) { const c = r.categoryLabels?.[0] ?? "x"; if ((seen[c] = (seen[c] ?? 0) + 1) <= 2) pick.push(r); if (pick.length >= 24) break; }
     setItems(pick); }).catch(() => {}); }, []);
-  // one round: type the brief (about 2.4 s), tick the steps one by one, hold the finished design, then move on
+  // one round: a question appears, an answer is chosen, the steps tick one by one, the finished design is held, then the next reference comes
   useEffect(() => {
-    const brief = BRIEFS[i % BRIEFS.length]; const timers: ReturnType<typeof setTimeout>[] = [];
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { timers.push(setTimeout(() => { setTyped(brief); setStep(4); }, 0)); return () => timers.forEach(clearTimeout); }
-    timers.push(setTimeout(() => { setTyped(""); setStep(0); }, 0));
-    let n = 0; const tick = setInterval(() => { n += 1; setTyped(brief.slice(0, n)); if (n >= brief.length) clearInterval(tick); }, 36);
-    [2500, 3400, 4300, 5200].forEach((t, k) => timers.push(setTimeout(() => setStep(k + 1), t)));
-    timers.push(setTimeout(() => setI((x) => x + 1), 8200));
-    return () => { clearInterval(tick); timers.forEach(clearTimeout); };
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { timers.push(setTimeout(() => { setPicked(true); setStep(4); }, 0)); return () => timers.forEach(clearTimeout); }
+    timers.push(setTimeout(() => { setPicked(false); setStep(0); }, 0));
+    timers.push(setTimeout(() => setPicked(true), 1500));
+    [800, 2400, 4000, 5600].forEach((t, k) => timers.push(setTimeout(() => setStep(k + 1), t)));
+    timers.push(setTimeout(() => setI((x) => x + 1), 8000));
+    return () => timers.forEach(clearTimeout);
   }, [i]);
   const n = items.length;
   const wins = useMemo(() => n ? [-1, 0, 1].map((k) => ({ k, r: items[(((i + k) % n) + n) % n] })) : [], [n, i, items]);
   const cur = wins.find((w) => w.k === 0)?.r;
   return (<section className="bs" aria-label="How a website is made"><style>{CSS}</style>
     <div className="bs-l">
-      <h2><Sparkles size={16} fill="currentColor" aria-hidden="true" /> Describe it. The AI builds it.</h2>
-      <div className="bs-p" aria-hidden="true">{typed}<i /></div>
+      <h2><Sparkles size={16} fill="currentColor" aria-hidden="true" /> Our flow: design, questions, draft, publish</h2>
+      <div className="bs-p" aria-hidden="true"><small>Question {i % QS.length + 1} of {QS.length}</small><b>{QS[i % QS.length].q}</b><div className="bs-o">{QS[i % QS.length].o.map((o, k) => <span key={o} className={picked && k === QS[i % QS.length].pick ? "on" : ""}>{o}</span>)}</div></div>
       <ul className="bs-s">{STEPS.map(([t, ic], k) => <li key={t} className={step > k ? "d" : ""}><span>{ic}</span>{t}<Check size={16} className="ck" aria-hidden="true" /></li>)}</ul>
       <div className="bs-go"><Link href="/ai"><Sparkles size={15} aria-hidden="true" /> Try it with AI</Link><Link className="g" href="/templates"><LayoutTemplate size={15} aria-hidden="true" /> Browse designs</Link></div>
     </div>
@@ -86,7 +85,7 @@ export function DesignWall() {
         <div className="bs-bar"><i /><i /><i /><span>{r.name}</span></div>
         {/* eslint-disable-next-line @next/next/no-img-element -- remote marketplace picture, any host */}
         <img src={r.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" /></Link>)}
-      {cur && <div className="bs-cap"><b>{cur.name}</b> · {cur.categoryLabels?.[0] ?? "Design"} · a reference the AI learns from</div>}
+      {cur && <div className="bs-cap"><b>{cur.name}</b> · {cur.categoryLabels?.[0] ?? "Design"} · the reference your site starts from</div>}
     </div>
   </section>);
 }
