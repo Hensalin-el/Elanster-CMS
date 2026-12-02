@@ -109,3 +109,15 @@ test("figures inside a product mockup are exempt only when the page labels them 
   const outside = page(`${win}<p class="ui-sample">Sample data.</p><p>Trusted by 500+ clients.</p>`);
   assert.equal(finalVerify([{ path: "index.html", content: outside }], b).find((x) => x.id === "verify-claims")?.status, "warn");
 });
+
+test("a quote the client never gave is marked as sample, and then the final check accepts it", async () => {
+  const { markSampleQuotes } = await import("../src/lib/finalverify");
+  const q = [{ path: "index.html", content: page(`<figure class="quote"><blockquote>This studio changed our whole business for the better in one summer.</blockquote></figure>`) }];
+  assert.equal(status(finalVerify(q, brief), "claims"), "warn");
+  const m = markSampleQuotes(q, brief);
+  assert.equal(m.marked, 1);
+  assert.match(m.files[0].content, /data-sample/);
+  assert.match(m.files[0].content, /class="sample-tag"/);
+  assert.equal(status(finalVerify(m.files, brief), "claims"), "ok");
+  assert.equal(markSampleQuotes(m.files, brief).marked, 0);
+});

@@ -18,11 +18,14 @@ const isEl = (n: AnyNode): n is Element => n.type === "tag";
 const walk = (ns: AnyNode[], f: (e: Element) => void) => { for (const n of ns) { if (!isEl(n)) continue; f(n); walk(n.children, f); } };
 const textOf = (n: AnyNode): string => (n.type === "text" ? (n as unknown as { data: string }).data : isEl(n) && !/^(script|style|svg|noscript)$/.test(n.name) ? n.children.map(textOf).join(" ") : "");
 /** Text without the product mockups (windows, phones, floating cards): their figures are sample data, allowed only when the page says so. */
-const textNoMockups = (n: AnyNode): string => (n.type === "text" ? (n as unknown as { data: string }).data : isEl(n) && !/^(script|style|svg|noscript)$/.test(n.name) && !/\bui-(window|phone|float|sample)\b/.test(n.attribs.class ?? "") ? n.children.map(textNoMockups).join(" ") : "");
+const textNoMockups = (n: AnyNode): string => (n.type === "text" ? (n as unknown as { data: string }).data : isEl(n) && !/^(script|style|svg|noscript)$/.test(n.name) && n.attribs["data-sample"] === undefined && !/\bui-(window|phone|float|sample)\b/.test(n.attribs.class ?? "") ? n.children.map(textNoMockups).join(" ") : "");
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const digits = (s: string) => s.replace(/\D/g, "");
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_-]+/g, "-");
 const list = (a: string[], n = 4) => a.slice(0, n).join(", ") + (a.length > n ? ` and ${a.length - n} more` : "");
+
+/** Is this element, or one around it, marked as sample content (data-sample, with its visible Sample tag)? Such a block is an example, not a claim. */
+const inSample = (e: Element): boolean => { for (let p: Element | null = e; p; p = p.parent as Element | null) if (p.attribs && p.attribs["data-sample"] !== undefined) return true; return false; };
 
 function pageInfo(files: DraftFile[]) {
   return htmlPages(files).map((f) => {
@@ -30,7 +33,7 @@ function pageInfo(files: DraftFile[]) {
     walk(doc.children, (e) => {
       if (e.name === "form") forms.push({ action: (e.attribs.action ?? "").trim() });
       if (e.name === "a" && e.attribs.href !== undefined) links.push(e.attribs.href.trim());
-      if (e.name === "blockquote" || /testimonial|review|quote/i.test(e.attribs.class ?? "")) quotes.push(flat(textOf(e)).slice(0, 80));
+      if ((e.name === "blockquote" || /testimonial|review|quote/i.test(e.attribs.class ?? "")) && !inSample(e)) quotes.push(flat(textOf(e)).slice(0, 80));
       if (e.name === "button") {
         buttons++; let inForm = false; for (let p = e.parent as Element | null; p; p = p.parent as Element | null) if (p.name === "form") inForm = true;
         const wired = inForm || e.attribs.onclick || e.attribs["aria-controls"] || e.attribs["aria-expanded"] || e.attribs.id || Object.keys(e.attribs).some((k) => k.startsWith("data-"));
@@ -39,7 +42,7 @@ function pageInfo(files: DraftFile[]) {
     });
     const body = parseDocument(f.content).children; let text = "", claimText = "";
     // figures inside a product mockup are sample data: exempt only when the page says "Sample data" in a .ui-sample note, otherwise they are checked like any other claim
-    const labelled = /class="[^"]*\bui-sample\b/.test(f.content);
+    const labelled = /class="[^"]*\bui-sample\b/.test(f.content) || /data-sample/.test(f.content);
     walk(body, (e) => { if (e.name === "body") { text = flat(textOf(e)); claimText = labelled ? flat(textNoMockups(e)) : text; } });
     return { path: f.path, text, claimText, forms, links, buttons, idle, quotes, html: f.content };
   });
@@ -98,6 +101,24 @@ export function finalVerify(files: DraftFile[], brief: BriefLike, o: { existingT
   const sus = [...claims, ...fakeQuotes.map((q) => `a quote (“${q.slice(0, 30)}…”)`)];
   add("claims", sus.length ? "warn" : "ok", "Nothing is claimed that the client did not say", sus.length ? `Not found in what the client gave: ${list(sus, 6)}. Remove them or ask the client.` : "No number, price, year, superlative or quotation without a source.");
   return out;
+}
+
+/** A quote the client never gave is an example, not a testimony: mark it as sample content (data-sample plus a visible Sample tag) so the page is honest and the client can edit or delete it. */
+export function markSampleQuotes(files: DraftFile[], brief: BriefLike, existingText = ""): { files: DraftFile[]; marked: number } {
+  const src = sourceText(brief, indexFactsOnly(existingText));
+  let marked = 0;
+  const out = files.map((f) => {
+    if (f.b64 || !/\.html?$/i.test(f.path)) return f;
+    const next = f.content.replace(/<(figure|blockquote)(\b[^>]*)>([\s\S]*?)<\/\1>/gi, (m, tag: string, attrs: string, inner: string) => {
+      if (/data-sample/.test(attrs) || !/\bquote\b|testimonial|review/i.test(attrs + (tag === "blockquote" ? " quote" : ""))) return m;
+      const text = flat(inner.replace(/<[^>]*>/g, " ")).replace(/^[“"']+/, "");
+      if (text.length < 20 || src.includes(text.slice(0, 25).toLowerCase())) return m;
+      marked++;
+      return "<" + tag + attrs + " data-sample>" + '<span class="sample-tag" data-sample>Sample</span>' + inner + "</" + tag + ">";
+    });
+    return next === f.content ? f : { ...f, content: next };
+  });
+  return { files: out, marked };
 }
 
 /** Did an AI pass keep what was working? Returns the problems; an empty list means it is safe to keep the pass. */

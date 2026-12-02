@@ -22,7 +22,8 @@ import { agentEnabled, agentRefine } from "./agentrefine";
 import { deliveryReport } from "./report";
 import { renderCheck, withServedSite } from "./rendercheck";
 import { compareScans, gapChecks, gapText, type Gap } from "./refcompare";
-import { finalVerify } from "./finalverify";
+import { finalVerify, markSampleQuotes } from "./finalverify";
+import { boostScroll } from "./scrollboost";
 import { safeDataUris } from "./htmlfix";
 import { pickReferenceShots, scanReference } from "./refscan";
 import { behaviourChecks } from "./sitebehaviour";
@@ -267,6 +268,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
     try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? []) : []; } catch { return []; }
   };
   let gapsBefore: Gap[] = [];
+  { const sb = boostScroll(out); out = sb.files; if (sb.added) notes.push(`${sb.added} more content block(s) now respond to scroll.`); }
   if (intel.scan) { step("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
   { step("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts) }); out = fx.files; notes.push(...fx.notes); }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
@@ -283,6 +285,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   // last, the facts a model cannot be trusted with: the brand colour, contrast and the client's contact links
   for (const c of probeSite(out, brief)) if (c.status === "fail" || (c.status === "warn" && ["brand", "contrast", "contacts"].includes(c.id))) notes.push(`${c.label}: ${c.detail}`);
   // the final check before saving: pages, the client's details, links, buttons, forms, and claims nobody made
+  { const q = markSampleQuotes(out, brief, o.existing); out = q.files; if (q.marked) notes.push(`${q.marked} quote(s) the client never gave were marked as sample content.`); }
   const verdicts = finalVerify(out, brief, { existingText: o.existing });
   for (const v of verdicts) if (v.status !== "ok") notes.push(`Final check: ${v.label}. ${v.detail}`);
   if (usage.calls) notes.push(`AI usage for the plan, foundation and pages: ${usage.calls} calls, ${usage.input} input tokens (${usage.cached} read from the provider's cache), ${usage.output} output tokens.${usage.cached === 0 ? " The provider reported no cache reads, so do not count on cheaper repeated calls." : ""}`);
