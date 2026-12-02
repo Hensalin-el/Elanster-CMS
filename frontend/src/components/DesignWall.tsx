@@ -51,10 +51,10 @@ const CSS = `
 .dw-act{display:flex;gap:8px;flex-wrap:wrap}
 .dw-wall:is(*)>.dw-glow{position:absolute;inset:-20%;z-index:0;pointer-events:none;background:radial-gradient(40% 50% at 20% 30%,rgba(242,111,44,.28),transparent 70%),radial-gradient(40% 50% at 80% 70%,rgba(106,76,255,.24),transparent 70%)}
 .dw-tools{position:absolute;inset:0;z-index:4;pointer-events:none}
-.dw-tools>span{position:absolute;display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:12px;background:rgba(12,13,20,.92);color:#fff;font-size:12px;font-weight:600;box-shadow:0 14px 30px -12px rgba(0,0,0,.6);backdrop-filter:blur(8px);animation:dw-fl 6s ease-in-out infinite}
+.dw-tools>span{position:absolute;display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:12px;background:rgba(255,255,255,.95);color:#161a26;border:1px solid rgba(20,24,40,.1);font-size:12px;font-weight:600;box-shadow:0 14px 30px -14px rgba(60,40,120,.45);backdrop-filter:blur(8px);animation:dw-fl 6s ease-in-out infinite}
 .dw-pal{left:5%;bottom:9%}.dw-pal i{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
 .dw-font{right:6%;top:9%;animation-delay:-2s !important}.dw-font b{font-size:16px;font-family:Georgia,serif}
-.dw-ai{right:9%;bottom:10%;background:linear-gradient(135deg,#ff8a4c,#ff3d9a) !important;animation-delay:-4s !important}
+.dw-ai{right:9%;bottom:10%;color:#fff !important;border:0 !important;background:linear-gradient(135deg,#ff8a4c,#ff3d9a) !important;animation-delay:-4s !important}
 .dw-sel{left:30%;top:11%;width:19%;height:34%;padding:0 !important;background:transparent !important;border:2px solid #4c8bf5;border-radius:4px !important;box-shadow:none !important;animation:none !important;backdrop-filter:none !important;align-items:flex-start}
 .dw-sel em{position:absolute;top:-24px;left:-2px;padding:2px 8px;border-radius:5px 5px 5px 0;background:#4c8bf5;color:#fff;font-style:normal;font-size:11px;white-space:nowrap}
 .dw-sel:before,.dw-sel:after{content:"";position:absolute;width:9px;height:9px;background:#fff;border:2px solid #4c8bf5;border-radius:2px;left:-6px;top:-6px}.dw-sel:after{left:auto;right:-6px;top:auto;bottom:-6px}
