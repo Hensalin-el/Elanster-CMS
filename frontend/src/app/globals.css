@@ -1004,3 +1004,10 @@ kbd { color: #4b4b52; }
 .fd-badge{position:absolute;top:12px;right:12px;z-index:1;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.08em;background:linear-gradient(135deg,#ff8a4c,#ff3d9a);color:#fff}
 .feat--dark>a b,.feat--dark>a small{position:relative;z-index:1}
 @media (prefers-reduced-motion:reduce){.fd-ai .fd-ic{animation:none}}
+/* Only the AI card is black-to-orange; the other start cards stay light */
+.feat--dark>a:not(.fd-ai) .fd-ic{background:#fff1e8 !important;color:#f26f2c;box-shadow:none;border:1px solid rgba(242,111,44,.25)}
+.feat--dark>a:not(.fd-ai):before{display:none}
+.feat--dark>.fd-ai{background:linear-gradient(135deg,#0c0d14 0%,#1d1018 45%,#f26f2c 130%) !important;border-color:transparent !important;box-shadow:0 22px 44px -22px rgba(242,111,44,.7) !important}
+.feat--dark>.fd-ai:before{background:radial-gradient(closest-side,rgba(255,138,76,.55),transparent)}
+.feat--dark>.fd-ai b{color:#fff}.feat--dark>.fd-ai small{color:rgba(255,255,255,.75)}
+.feat--dark>.fd-ai .fd-ic{background:linear-gradient(135deg,#ff8a4c,#f26f2c) !important}

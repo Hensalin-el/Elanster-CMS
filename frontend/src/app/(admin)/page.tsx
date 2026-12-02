@@ -136,9 +136,9 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
       </div>
       {s.level === "super" ? <div className="feat feat--dark">
         <Link className="feat-add" href="/templates" aria-label="New website"><span><Plus size={20} /></span><b>New website</b></Link>
-        <Link className="feat-i" href="/templates"><span className="fd-ic" style={{ background: "linear-gradient(135deg,#6a4cff,#c18bff)" }}><LayoutTemplate size={26} /></span><b>Browse templates</b><small>{designs ? `${designs.toLocaleString()} designs by category, live previews` : "Designs by category, live previews"}</small></Link>
+        <Link className="feat-i" href="/templates"><PagesArt /><b>Browse templates</b><small>{designs ? `${designs.toLocaleString()} designs by category, live previews` : "Designs by category, live previews"}</small></Link>
         <Link className="feat-i fd-ai" href="/ai"><span className="fd-badge">AI</span><span className="fd-ic" style={{ background: "linear-gradient(135deg,#ff8a4c,#ff3d9a)" }}><Sparkles size={26} fill="currentColor" /></span><b>Create with AI</b><small>{s.review ? `${s.review} article${s.review > 1 ? "s" : ""} waiting for review · ` : ""}Answer a few questions, get a full website draft</small></Link>
-        <Link className="feat-i" href="/drafts"><span className="fd-ic" style={{ background: "linear-gradient(135deg,#18a0b5,#3be6c4)" }}><FolderOpen size={26} /></span><b>Website drafts</b><small>{drafts.filter((d) => !d.websiteId).length} in progress · {drafts.filter((d) => d.websiteId).length} published to GitHub</small></Link>
+        <Link className="feat-i" href="/drafts"><LiveArt /><b>Website drafts</b><small>{drafts.filter((d) => !d.websiteId).length} in progress · {drafts.filter((d) => d.websiteId).length} published to GitHub</small></Link>
       </div> : <div className="feat">
         <Link className="feat-add" href="/content?new=1" aria-label="New article"><span><Plus size={20} /></span><b>New article</b></Link>
         <Link className="feat-i" href="/content?new=1"><WriteArt /><b>Write an article</b><small>Add a title, photo and text, then publish</small></Link>
