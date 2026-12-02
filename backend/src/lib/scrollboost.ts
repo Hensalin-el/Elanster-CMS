@@ -7,6 +7,9 @@ import { addKitModules } from "./motionkit";
 
 const BLOCK = /<(p|div|figure|details|article|blockquote)(\s[^>]*?)?\sclass="([^"]*)"([^>]*)>/gi;
 // class words of blocks that make sense to fade or rise in; cards inside a data-stagger list are left to the list
+const DRIFT = /<(div|figure|article|aside)(?=[\s>])[^>]*?\sclass="([^"]*)"[^>]*>/gi;
+const DRIFTY = /(^|\s)(ui-window|ui-phone|mini|jpic|hero-panel)(\s|$)/;
+const FACTORS = ["0.06", "-0.04", "0.08"];
 const WORTHY = /(^|\s)(lead|cta-card|plan-note|frow|quote|sec-head|jcard|plan|callout|stat|logo-row|checks)(\s|$)/;
 
 /** Where the data-stagger containers open and close (a simple depth walk), as a test for "is this position inside one". Those children move already. */
@@ -35,8 +38,10 @@ export function boostScroll(files: DraftFile[]): { files: DraftFile[]; added: nu
     let seen = 0;
     const inStagger2 = staggerRanges(next);
     const withImgs = next.replace(/<img\b[^>]*>/gi, (m, offset: number) => { if (++seen === 1 || /data-reveal|data-parallax|data-mask/.test(m) || inStagger2(offset)) return m; added++; return m.replace(/\s*\/?>$/, ' data-reveal="fade">'); });
-    content = withImgs;
+    // mock-ups, cards and pictures also glide against the page (scroll-linked depth); neighbours at different speeds and directions
+    let k = 0;
+    content = withImgs.replace(DRIFT, (m, _t: string, cls: string) => { if (/data-drift|data-parallax/.test(m) || !DRIFTY.test(cls)) return m; added++; return m.replace(/>$/, ' data-drift="' + FACTORS[k++ % FACTORS.length] + '">'); });
     return content === f.content ? f : { ...f, content };
   });
-  return { files: added ? addKitModules(out, ["reveal"]) : out, added };
+  return { files: added ? addKitModules(out, ["reveal", "drift"]) : out, added };
 }

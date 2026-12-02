@@ -18,3 +18,16 @@ test("scroll boost reveals plain content blocks, leaves what already moves, and 
   assert.ok(r.files.some((f) => f.path === "js/kit.js"));
   assert.equal(boostScroll(r.files).added, 0);                            // running it twice changes nothing
 });
+
+test("scroll boost makes mock-ups and pictures glide, once, and ships the drift module", () => {
+  const h = `<!doctype html><html><head><title>t</title></head><body><section><div class="ui-window" data-reveal="rise">A</div><div class="mini">B</div><div class="jpic">C</div><div class="plain">D</div></section></body></html>`;
+  const r = boostScroll([{ path: "index.html", content: h }]);
+  const c = r.files[0].content;
+  assert.match(c, /<div class="ui-window" data-reveal="rise" data-drift="0.06">/);
+  assert.match(c, /<div class="mini" data-drift="-0.04">/);
+  assert.match(c, /<div class="jpic" data-drift="0.08">/);
+  assert.doesNotMatch(c, /class="plain"[^>]*data-drift/);
+  const kit = r.files.find((f) => f.path === "js/kit.js")?.content ?? "";
+  assert.match(kit, /function drift\(/);
+  assert.equal(boostScroll(r.files).added, 0);
+});
