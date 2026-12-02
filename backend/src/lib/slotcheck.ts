@@ -208,7 +208,7 @@ export type PageSlot = { name: string; href: string; kind: PageKind; status: "ha
 export function classifyPageName(name: string, href = ""): PageKind {
   const n = name.trim();
   if (/^(home|index|start)$/i.test(n) || href === "/") return "home";
-  if (/home video|video home|alternate home|^(log ?in|sign ?in|cart|checkout|search|privacy|terms|404|style ?guide|licen[sc]es?|changelog|instructions|password|careers?|jobs|press|newsroom|blog|news|resources|partners?|docs|documentation|status)\b/i.test(n)) return "skip";
+  if (/home video|video home|alternate home|^(log ?in|sign ?in|cart|checkout|search|privacy|terms|404|style ?guide|licen[sc]es?|changelog|instructions|password|careers?|jobs|press|newsroom|resources|partners?|docs|documentation|status)\b/i.test(n)) return "skip";
   for (const [kind, re] of SAYS) if (re.test(n)) return kind;
   return "other";
 }
