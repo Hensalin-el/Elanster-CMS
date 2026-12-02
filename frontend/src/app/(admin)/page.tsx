@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { FilePlus2, FileText, Globe2, ShieldCheck, Users, Plus, LayoutTemplate, FolderOpen } from "lucide-react";
 import { CaughtUpArt, QuietArt, PromoArt, WriteArt, PagesArt, LiveArt } from "@/components/Illustrations";
 import { api, fmt, Status, useToast } from "@/components/ui";
 import { useSite } from "@/components/site";
-import { RecentDesigns } from "@/components/SitesHome";
+import { DesignWall } from "@/components/DesignWall";
 
 type Level = "super" | "admin" | "editor";
 /** An article or page in the dashboard lists (the stats route tags each with kind and href). */
@@ -106,6 +106,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
   if (!s) return <div className="skel" aria-busy="true"><div /><div /><div /></div>;
   const L = INTRO[s.level];
  const canPub = s.level !== "editor";
+  const sup = (): boolean => s.level === "super";   // a function, so the old role branches below keep their types
   // Send an article back to its writer with a note (the writer sees it on the article and in notifications).
   const sendBack = async () => {
     if (!back || !note.trim()) return; setSending(true);
@@ -124,7 +125,8 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     : s.level === "admin"
     ? [["Waiting for review", s.review, <ShieldCheck size={16} key="d" />], ["Live articles", s.published, <FileText size={16} key="c" />], ["Article drafts", s.drafts, <FilePlus2 size={16} key="f" />], ["Pages with changes", s.pageStats.changed, <FileText size={16} key="e" />]]
     : [["My drafts", s.myDrafts.length, <FilePlus2 size={16} key="f" />], ["In review", s.myReview.length, <ShieldCheck size={16} key="d" />], ["Pages I can edit", s.pages, <FileText size={16} key="e" />]];
-  return (<div className={"dash" + (s.level === "super" ? " tall" : "")}>
+  const Trio = (sup() ? "div" : Fragment) as React.ElementType;
+  return (<div className="dash">
     <section className="hero2">
       <div className="hero2-txt">
         <span className="role-chip">{L.chip}</span>
@@ -135,8 +137,8 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
       {s.level === "super" ? <div className="feat">
         <Link className="feat-add" href="/templates" aria-label="New website"><span><Plus size={20} /></span><b>New website</b></Link>
         <Link className="feat-i" href="/templates"><PagesArt /><b>Browse templates</b><small>{designs ? `${designs.toLocaleString()} designs by category, live previews` : "Designs by category, live previews"}</small></Link>
-        <Link className="feat-i" href="/ai"><WriteArt /><b>Create with AI</b><small>Answer a few questions, get a full website draft</small></Link>
-        <Link className="feat-i" href="/drafts"><LiveArt /><b>Website drafts</b><small>Edit, preview, then publish to GitHub</small></Link>
+        <Link className="feat-i" href="/ai"><WriteArt /><b>Create with AI</b><small>{s.review ? `${s.review} article${s.review > 1 ? "s" : ""} waiting for review · ` : ""}Answer a few questions, get a full website draft</small></Link>
+        <Link className="feat-i" href="/drafts"><LiveArt /><b>Website drafts</b><small>{drafts.filter((d) => !d.websiteId).length} in progress · {drafts.filter((d) => d.websiteId).length} published to GitHub</small></Link>
       </div> : <div className="feat">
         <Link className="feat-add" href="/content?new=1" aria-label="New article"><span><Plus size={20} /></span><b>New article</b></Link>
         <Link className="feat-i" href="/content?new=1"><WriteArt /><b>Write an article</b><small>Add a title, photo and text, then publish</small></Link>
@@ -148,31 +150,32 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     {s.changesRequested.map((b) => <div className="note-banner" key={b.href} role="note"><b>Changes requested on “{b.title}”:</b> {b.reviewNote}<Link className="btn sm" href={b.href}>Open</Link></div>)}
     {s.level !== "super" && s.websites === 0 && <div className="note-banner" role="note"><b>You have no website to work on yet.</b> Ask your Super Admin to tick a website for you under Users.</div>}
     {s.level === "super" && s.pendingUsers > 0 && <div className="note-banner" role="note"><b>{s.pendingUsers} account{s.pendingUsers > 1 ? "s" : ""} waiting for approval.</b><Link className="btn sm" href="/users">Review</Link></div>}
-    {s.level === "super" && <RecentDesigns />}
     {s.level === "editor" ? <div className="bento">
       <div className="card s4"><h2>My drafts</h2>{list(s.myDrafts, "No drafts. Start a new article or open a page from Content.", "updatedAt", (b) => <Link className="btn sm" href={b.href}>Continue</Link>)}</div>
       <div className="card s4"><h2>Sent for review</h2>{list(s.myReview, "Nothing is waiting. After you send an article or page for review, it shows here until an admin publishes it.", "updatedAt")}</div>
       <div className="card s4"><h2>Recently published</h2>{list(s.recentPublished, "Nothing published yet.", "publishedAt")}</div></div>
+    : sup() ? <DesignWall />
     : <div className="bento">
       {s.level !== "super" && <div className="card s4"><div className="card-h"><h2>Needs your review {s.review > 0 && <span className="count-pill">{s.review}</span>}</h2><Link className="linkish" href="/content">See all</Link></div>
         {list(s.reviewQueue.slice(0, 3), "All caught up. Nothing is waiting for review.", "updatedAt", (b) => b.kind === "page" ? <Link className="btn sm orange" href={b.href}>Review</Link> : <span className="rv-acts">
           <button className="btn sm" disabled={!canPub} title="Send it back to the writer with a note" onClick={() => { setNote(""); setBack({ id: b.id, title: b.title, by: b.author?.name }); }}>Send back</button>
           <button className="btn sm orange" disabled={!canPub} onClick={() => act(b.id, "publish")}>Publish</button></span>)}</div>}
+      <Trio {...(sup() ? { className: "card tri" } : {})}>
       <div className="card s4 flat"><div className="card-h"><h2>Recently published</h2><Link className="linkish" href="/content">See all</Link></div>
         {list(s.recentPublished.slice(0, 3), "Nothing published yet.", "publishedAt", (b) => <button className="btn sm" onClick={() => act(b.id, "unpublish")}>Unpublish</button>)}</div>
       <WeekCard items={[...s.recentPublished.map((b) => ({ id: b.id, title: b.title, when: b.publishedAt ?? "", kind: "Published", href: b.href, site: b.website?.name })),
         ...s.reviewQueue.map((b) => ({ id: b.kind + b.id, title: b.title, when: b.updatedAt ?? "", kind: "Sent for review", href: b.href, site: b.website?.name }))].filter((x) => x.when)} />
-      <div className="card s5 flat"><div className="card-h"><h2>{s.level === "super" ? "Recent activity" : "Activity on your websites"}</h2><Link className="linkish" href="/activity">Open log</Link></div>
+      <div className={"card flat " + (sup() ? "s4" : "s5")}><div className="card-h"><h2>{s.level === "super" ? "Recent activity" : "Activity on your websites"}</h2><Link className="linkish" href="/activity">Open log</Link></div>
         {s.activity.length ? <ul className="feed">{s.activity.slice(0, 4).map((a) => <li key={a.id}><span className="feed-av" aria-hidden>{(a.user?.name ?? "S").slice(0, 1)}</span>
           <span className="feed-t">{a.summary ? a.summary[0].toUpperCase() + a.summary.slice(1) : ""}<small>{a.user?.name ?? "System"}</small></span><span className="feed-d">{fmt(a.createdAt)}</span></li>)}</ul>
           : <div className="empty-art"><QuietArt /><p>No activity yet.</p></div>}</div>
-      {s.level === "super" ? <div className="promo promo--ok s2"><PromoArt /><h3>Build a new website</h3><p>{designs ? `${designs.toLocaleString()} designs to start from. ` : ""}Pick one as a reference and the AI builds an original site from your content.</p>
-        <Link className="btn promo-btn" href="/templates">Browse templates</Link></div>
+      </Trio>
+      {sup() ? null
       : linked ? <div className="promo promo--ok s2"><PromoArt /><h3>You&apos;re live</h3><p>{viaGit ? "Your website is connected through GitHub. What you publish is live in about 20 seconds." : "Your website reads from the CMS. What you publish appears there within seconds."}</p>
         <Link className="btn promo-btn" href="/content?new=1">Write an article</Link></div>
       : <div className="promo s2"><PromoArt /><h3>{viaGit ? "Check publishing" : "Go live!"}</h3><p>{viaGit ? "The last publish to GitHub did not work. Open Websites to see why." : "Connect your website so what you publish appears there automatically."}</p>
         <Link className="btn promo-btn" href="/content">Open content</Link></div>}
-      <div className="s5 stack">
+      {!sup() && <div className="s5 stack">
         <div className="ring-row">
           <div className="card ring-card"><Ring pct={s.published + s.drafts ? Math.round((s.published / (s.published + s.drafts)) * 100) : 0} color="#1f9d55" />
             <div><small className="ring-k g">ARTICLES</small><b>Live</b><small>{s.published} live · {s.drafts} {s.drafts === 1 ? "draft" : "drafts"}</small></div></div>
@@ -184,7 +187,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{live && <a className="btn" href={live} target="_blank" rel="noreferrer">Open website</a>}
             <Link className="btn dark" href={s.level === "super" ? "/websites" : "/content"}>{s.level === "super" ? "Manage" : "Edit pages"}</Link></div>
           {health?.problem && <p className="err-text" style={{ marginTop: 10 }}>{health.problem}</p>}</div>
-      </div>
+      </div>}
     </div>}
     {back && <div className="modal" onClick={() => setBack(null)}><div onClick={(e) => e.stopPropagation()}>
       <h2>Send back for changes</h2><p className="mut">“{back.title}” goes back to {back.by ?? "the writer"} as a draft. Tell them what to change — they see this note on the article and in their notifications.</p>

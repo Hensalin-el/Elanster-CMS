@@ -986,3 +986,9 @@ kbd { color: #4b4b52; }
 .dash.tall > .bento { flex: none; grid-auto-rows: auto; }
 .dash.tall .bento .card { overflow: visible; max-height: none; mask-image: none; }
 .dash.tall .bento .card .card-h { position: static; margin: 0 0 6px; padding: 0; }
+
+/* Super Admin home: the last three cards live in one card, side by side */
+.bento>.tri{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0;min-height:0;overflow:hidden}
+.tri>.card{grid-column:auto;background:none;border:0;box-shadow:none;border-radius:0;min-height:0;overflow:auto}
+.tri>.card+.card{border-left:1px solid var(--line)}
+@media (max-width:1180px){.bento>.tri{grid-template-columns:1fr}.tri>.card+.card{border-left:0;border-top:1px solid var(--line)}}
