@@ -50,6 +50,15 @@ const CSS = `
 .dw-top p{margin:6px 0 0;color:var(--muted);font-size:14px;max-width:520px}
 .dw-act{display:flex;gap:8px;flex-wrap:wrap}
 .dw-wall:is(*)>.dw-glow{position:absolute;inset:-20%;z-index:0;pointer-events:none;background:radial-gradient(40% 50% at 20% 30%,rgba(242,111,44,.28),transparent 70%),radial-gradient(40% 50% at 80% 70%,rgba(106,76,255,.24),transparent 70%)}
+.dw-tools{position:absolute;inset:0;z-index:4;pointer-events:none}
+.dw-tools>span{position:absolute;display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:12px;background:rgba(12,13,20,.92);color:#fff;font-size:12px;font-weight:600;box-shadow:0 14px 30px -12px rgba(0,0,0,.6);backdrop-filter:blur(8px);animation:dw-fl 6s ease-in-out infinite}
+.dw-pal{left:5%;bottom:9%}.dw-pal i{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
+.dw-font{right:6%;top:9%;animation-delay:-2s !important}.dw-font b{font-size:16px;font-family:Georgia,serif}
+.dw-ai{right:9%;bottom:10%;background:linear-gradient(135deg,#ff8a4c,#ff3d9a) !important;animation-delay:-4s !important}
+.dw-sel{left:30%;top:11%;width:19%;height:34%;padding:0 !important;background:transparent !important;border:2px solid #4c8bf5;border-radius:4px !important;box-shadow:none !important;animation:none !important;backdrop-filter:none !important;align-items:flex-start}
+.dw-sel em{position:absolute;top:-24px;left:-2px;padding:2px 8px;border-radius:5px 5px 5px 0;background:#4c8bf5;color:#fff;font-style:normal;font-size:11px;white-space:nowrap}
+.dw-sel:before,.dw-sel:after{content:"";position:absolute;width:9px;height:9px;background:#fff;border:2px solid #4c8bf5;border-radius:2px;left:-6px;top:-6px}.dw-sel:after{left:auto;right:-6px;top:auto;bottom:-6px}
+@keyframes dw-fl{50%{transform:translateY(-8px)}}
 .dw-tilt{position:absolute;inset:-6% -4%;display:flex;flex-direction:column;justify-content:space-evenly;transform:perspective(1600px) rotateX(10deg) rotateZ(-3deg) scale(1.05);transform-origin:50% 40%}
 .dw-wall{position:relative;flex:1 1 0;min-height:200px;overflow:hidden;border-radius:22px;border:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-evenly;
   background-color:var(--panel,#f6f7fb);background-image:radial-gradient(circle,rgba(120,120,150,.25) 1.2px,transparent 1.4px);background-size:22px 22px;
@@ -112,6 +121,7 @@ export function DesignWall() {
   return (<section className="dw" aria-label="Website designs"><style>{CSS}</style>
     <div className="dw-wall">
       <div className="dw-glow" aria-hidden="true" />
+      <div className="dw-tools" aria-hidden="true"><span className="dw-pal"><i style={{ background: "#161a26" }} /><i style={{ background: "#f26f2c" }} /><i style={{ background: "#8a5cf6" }} /><i style={{ background: "#18a0b5" }} /><i style={{ background: "#fff" }} /></span><span className="dw-font"><b>Aa</b> Inter · 64 / 72</span><span className="dw-sel"><em>Hero · 1280 × 800</em></span><span className="dw-ai"><Sparkles size={13} fill="currentColor" /> Make it bolder</span></div>
       <div className="dw-tilt">
       <div className="dw-cur" aria-hidden="true"><MousePointer2 size={22} fill="currentColor" /><span>You</span></div>
       {rows.map((r, i) => r.length ? <div key={i} className={"dw-row" + (i === 1 ? " r" : "")}>{[...r, ...r].map((c, j) => <Link key={c.slug + j} className="dw-card" href={`/inspiration/${c.slug}`} aria-label={c.name} tabIndex={j >= r.length ? -1 : 0}><div className="dw-fr"><Mock c={c} /><Cover r={c} /></div><small>{c.name}<span>{c.categoryLabels?.[0] ?? ""}</span></small></Link>)}</div> : null)}

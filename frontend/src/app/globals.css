@@ -992,3 +992,17 @@ kbd { color: #4b4b52; }
 .tri>.card{grid-column:auto;background:none;border:0;box-shadow:none;border-radius:0;min-height:0;overflow:auto}
 .tri>.card+.card{border-left:1px solid var(--line)}
 @media (max-width:1180px){.bento>.tri{grid-template-columns:1fr}.tri>.card+.card{border-left:0;border-top:1px solid var(--line)}}
+
+/* Super Admin home: the four start cards are black, with glowing gradient icons (the AI one pulses) */
+.feat--dark>*{background:#0c0d14 !important;border:1px solid rgba(255,255,255,.08) !important;color:#fff !important;position:relative;overflow:hidden;box-shadow:0 18px 40px -24px rgba(20,10,60,.7) !important}
+.feat--dark>*:before{content:"";position:absolute;inset:auto -30% -55% -30%;height:80%;background:radial-gradient(closest-side,rgba(138,92,246,.45),transparent);pointer-events:none}
+.feat--dark>.fd-ai:before{background:radial-gradient(closest-side,rgba(255,92,150,.55),transparent)}
+.feat--dark b{color:#fff !important}.feat--dark small{color:#a9aec3 !important}
+.feat--dark .feat-add{background:#0c0d14 !important;border:2px dashed rgba(242,111,44,.7) !important}.feat--dark .feat-add b{color:#ff9b66 !important}
+.feat--dark>a:hover{border-color:rgba(255,255,255,.28) !important}
+.fd-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;color:#fff;margin:0 0 auto;box-shadow:0 14px 30px -10px rgba(138,92,246,.8),inset 0 1px 0 rgba(255,255,255,.35);position:relative;z-index:1}
+.fd-ai .fd-ic{box-shadow:0 14px 30px -8px rgba(255,61,154,.85),inset 0 1px 0 rgba(255,255,255,.4);animation:fd-pulse 2.4s ease-in-out infinite}
+@keyframes fd-pulse{50%{transform:scale(1.08) rotate(-4deg);box-shadow:0 0 0 10px rgba(255,61,154,.12),0 14px 34px -8px rgba(255,61,154,.9)}}
+.fd-badge{position:absolute;top:12px;right:12px;z-index:1;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.08em;background:linear-gradient(135deg,#ff8a4c,#ff3d9a);color:#fff}
+.feat--dark>a b,.feat--dark>a small{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){.fd-ai .fd-ic{animation:none}}
