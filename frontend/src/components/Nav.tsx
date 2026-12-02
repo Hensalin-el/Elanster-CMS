@@ -95,7 +95,6 @@ export function Nav({ user }: { user: User }) {
         <span className="rail-sep" />
         {railExtra.map((i) => <Link key={i.href} href={i.href} aria-label={i.label} className={path.startsWith(i.href) ? "on" : ""}>{i.icon}</Link>)}
       </nav>
-      <Link href="/account" className={"rail-me" + (path.startsWith("/account") ? " on" : "")} aria-label="My account"><UserCog size={19} /></Link>
     </aside>
     <header className="topbar">
       <div className="crumb" aria-label="You are here"><span className="mut">Elanster CMS</span><span className="mut">/</span><b>{pageName(path)}</b></div>
