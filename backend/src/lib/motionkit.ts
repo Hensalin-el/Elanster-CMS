@@ -264,6 +264,65 @@ export const KIT: KitModule[] = [
 .ui-carousel-arrows button:hover:not(:disabled){background:var(--ink,#111);color:var(--bg,#fff)}
 .ui-carousel-arrows button:disabled{opacity:.35;cursor:default}
 @media (prefers-reduced-motion:reduce){.ui-carousel-dots button::before{transition:none}}` },
+  { id: "aurora", use: "a soft aurora of blurred colour that slowly turns and breathes behind a hero or section (CSS only)",
+    doc: `data-aurora on a box (hero, section, card): two blurred colour fields turn and breathe behind its content (drawn with ::before and ::after, so keep those free). Colours: --aurora-1, --aurora-2 (any colour); without them tints of --accent are used. Pauses off screen, still for reduced motion.`,
+    js: String.raw`function aurora(){each('[data-aurora]',function(el){if(rm)return;var o=io(function(es){es.forEach(function(e){e.target.classList.toggle('is-idle',!e.isIntersecting);});},{threshold:0});if(o)o.observe(el);});}`,
+    css: String.raw`[data-aurora]{position:relative;isolation:isolate;overflow:hidden}
+[data-aurora]::before,[data-aurora]::after{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(70px);will-change:transform}
+[data-aurora]::before{width:60%;aspect-ratio:1;left:-10%;top:-30%;background:var(--aurora-1,color-mix(in srgb,var(--accent,#2563eb) 55%,transparent));opacity:.55;animation:kit-aurora-a 22s ease-in-out infinite alternate}
+[data-aurora]::after{width:55%;aspect-ratio:1;right:-10%;bottom:-35%;background:var(--aurora-2,color-mix(in srgb,var(--accent,#2563eb) 30%,#f0abfc));opacity:.5;animation:kit-aurora-b 26s ease-in-out infinite alternate}
+[data-aurora].is-idle::before,[data-aurora].is-idle::after{animation-play-state:paused}
+@keyframes kit-aurora-a{0%{transform:translate(0,0) rotate(0) scale(1)}100%{transform:translate(30%,25%) rotate(80deg) scale(1.25)}}
+@keyframes kit-aurora-b{0%{transform:translate(0,0) rotate(0) scale(1.1)}100%{transform:translate(-28%,-22%) rotate(-70deg) scale(.9)}}
+@media (prefers-reduced-motion:reduce){[data-aurora]::before,[data-aurora]::after{animation:none}}` },
+  { id: "floaters", use: "small shapes (rings, plus signs, dots, squares) drifting and turning slowly in the background of a hero or section",
+    doc: `data-floaters on a box (it gets position:relative): 9 small decorative shapes drift behind its content. Optional value picks the shape: data-floaters="ring" (also plus, dot, square, mix; default mix). Colour is --accent at low strength. Pauses off screen, hidden for reduced motion.`,
+    js: String.raw`function floaters(){each('[data-floaters]',function(el){if(rm)return;var kind=el.getAttribute('data-floaters')||'mix',names=['ring','plus','dot','square'],wrap=d.createElement('div');wrap.className='kit-floaters';wrap.setAttribute('aria-hidden','true');for(var i=0;i<9;i++){var s=d.createElement('i'),k=kind==='mix'||names.indexOf(kind)<0?names[i%4]:kind;s.className='kit-fl kit-fl-'+k;s.style.cssText='left:'+((i*37+11)%92)+'%;top:'+((i*53+7)%86)+'%;--s:'+(14+(i*7)%26)+'px;--t:'+(14+(i*5)%16)+'s;--dl:-'+(i*2.3).toFixed(1)+'s;--dx:'+(i%2?1:-1)*(12+(i*3)%20)+'px;--dy:'+(i%3?-1:1)*(18+(i*5)%24)+'px';wrap.appendChild(s);}el.insertBefore(wrap,el.firstChild);var o=io(function(es){es.forEach(function(e){e.target.classList.toggle('is-idle',!e.isIntersecting);});},{threshold:0});if(o)o.observe(el);});}`,
+    css: String.raw`[data-floaters]{position:relative;overflow:hidden}
+.kit-floaters{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+[data-floaters]>*:not(.kit-floaters){position:relative;z-index:1}
+.kit-fl{position:absolute;width:var(--s);height:var(--s);color:color-mix(in srgb,var(--accent,#2563eb) 45%,transparent);animation:kit-fl var(--t) ease-in-out var(--dl) infinite alternate;will-change:transform}
+.kit-fl-ring{border:2px solid currentColor;border-radius:50%}
+.kit-fl-dot{background:currentColor;border-radius:50%;transform:scale(.45)}
+.kit-fl-square{border:2px solid currentColor;border-radius:4px}
+.kit-fl-plus{background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 100% no-repeat}
+[data-floaters].is-idle .kit-fl{animation-play-state:paused}
+@keyframes kit-fl{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--dx),var(--dy)) rotate(160deg)}}
+@media (prefers-reduced-motion:reduce){.kit-floaters{display:none}}` },
+  { id: "gridmove", use: "a faint grid or dot pattern that slowly slides behind a section and fades out at the edges (CSS only)",
+    doc: `data-gridmove on a box: a fine line grid slides slowly behind the content and fades toward the edges (drawn with ::before, keep it free). data-gridmove="dots" gives a dot pattern instead. Colour follows --line. Still for reduced motion.`,
+    js: String.raw`function gridmove(){each('[data-gridmove]',function(el){if(rm)return;var o=io(function(es){es.forEach(function(e){e.target.classList.toggle('is-idle',!e.isIntersecting);});},{threshold:0});if(o)o.observe(el);});}`,
+    css: String.raw`[data-gridmove]{position:relative;isolation:isolate;overflow:hidden}
+[data-gridmove]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(var(--line,#e5e7eb) 1px,transparent 1px),linear-gradient(90deg,var(--line,#e5e7eb) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(70% 70% at 50% 40%,#000,transparent);mask-image:radial-gradient(70% 70% at 50% 40%,#000,transparent);animation:kit-grid 18s linear infinite}
+[data-gridmove=dots]::before{background-image:radial-gradient(var(--line,#cbd5e1) 1.5px,transparent 1.6px);background-size:24px 24px}
+[data-gridmove].is-idle::before{animation-play-state:paused}
+@keyframes kit-grid{to{background-position:48px 48px}}
+@media (prefers-reduced-motion:reduce){[data-gridmove]::before{animation:none}}` },
+  { id: "waves", use: "layered waves that flow sideways along the bottom of a section, a moving divider between two sections",
+    doc: `<div class="wave-wrap" data-waves></div> placed as the last child of a section (or between sections). It draws three layered waves that flow at different speeds. Colour is the box's text colour (color: var(--bg-alt) to match the next section). Give it a height with CSS if the default 90px does not fit. Still for reduced motion.`,
+    js: String.raw`function waves(){each('[data-waves]',function(el){if(el.querySelector('svg'))return;var N='http://www.w3.org/2000/svg',p='M0 60 C150 20 350 100 600 60 S1050 20 1200 60 V120 H0Z',svg=d.createElementNS(N,'svg');svg.setAttribute('viewBox','0 0 1200 120');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');for(var i=0;i<3;i++){var g=d.createElementNS(N,'g');g.setAttribute('class','kit-wv kit-wv'+i);for(var k=0;k<2;k++){var q=d.createElementNS(N,'path');q.setAttribute('d',p);q.setAttribute('transform','translate('+(k*1200)+','+(i*8)+')');g.appendChild(q);}svg.appendChild(g);}el.appendChild(svg);});}`,
+    css: String.raw`[data-waves]{display:block;width:100%;height:90px;overflow:hidden;line-height:0;color:var(--bg-alt,#f4f4f5)}
+[data-waves] svg{width:200%;height:100%;display:block}
+[data-waves] path{fill:currentColor}
+.kit-wv0{opacity:.35;animation:kit-wv 18s linear infinite}.kit-wv1{opacity:.6;animation:kit-wv 12s linear infinite}.kit-wv2{opacity:1;animation:kit-wv 8s linear infinite}
+@keyframes kit-wv{to{transform:translateX(-1200px)}}
+@media (prefers-reduced-motion:reduce){.kit-wv0,.kit-wv1,.kit-wv2{animation:none}}` },
+  { id: "rays", use: "slow rotating light rays (a soft conic glow) behind a hero heading or a product picture",
+    doc: `data-rays on a box: a faint conic light turns slowly behind its content (drawn with ::before, keep it free). Colour: --ray (any colour) or a tint of --accent. Pauses off screen, still for reduced motion.`,
+    js: String.raw`function rays(){each('[data-rays]',function(el){if(rm)return;var o=io(function(es){es.forEach(function(e){e.target.classList.toggle('is-idle',!e.isIntersecting);});},{threshold:0});if(o)o.observe(el);});}`,
+    css: String.raw`[data-rays]{position:relative;isolation:isolate;overflow:hidden}
+[data-rays]::before{content:"";position:absolute;left:50%;top:50%;width:160%;aspect-ratio:1;z-index:-1;pointer-events:none;margin:-80% 0 0 -80%;background:conic-gradient(from 0deg,transparent 0 8%,var(--ray,color-mix(in srgb,var(--accent,#2563eb) 28%,transparent)) 12%,transparent 20% 45%,var(--ray,color-mix(in srgb,var(--accent,#2563eb) 22%,transparent)) 52%,transparent 60% 80%,var(--ray,color-mix(in srgb,var(--accent,#2563eb) 18%,transparent)) 86%,transparent 94%);-webkit-mask-image:radial-gradient(closest-side,#000 30%,transparent);mask-image:radial-gradient(closest-side,#000 30%,transparent);animation:kit-rays 40s linear infinite}
+[data-rays].is-idle::before{animation-play-state:paused}
+@keyframes kit-rays{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){[data-rays]::before{animation:none}}` },
+  { id: "particles", use: "tiny dots that drift and join with thin lines when they come close (a network look) behind a hero",
+    doc: `data-particles on a box: a canvas of about 40 small dots fills it behind the content; near dots are joined by faint lines and the dots lean away from the pointer. Colour is the box's --accent. Pauses off screen, not drawn for reduced motion or small phones.`,
+    js: String.raw`function particles(){each('[data-particles]',function(el){if(rm||innerWidth<600)return;var c=d.createElement('canvas');c.setAttribute('aria-hidden','true');c.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none';el.style.position=el.style.position||'relative';el.insertBefore(c,el.firstChild);var x=c.getContext('2d'),w=0,h=0,P=[],on=true,mx=-999,my=-999,col=(getComputedStyle(el).getPropertyValue('--accent')||'#2563eb').trim()||'#2563eb';function size(){var r=el.getBoundingClientRect(),k=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;c.width=w*k;c.height=h*k;x.setTransform(k,0,0,k,0,0);}size();addEventListener('resize',size);for(var i=0;i<40;i++)P.push({x:Math.random()*w,y:Math.random()*h,vx:(Math.random()-.5)*.35,vy:(Math.random()-.5)*.35});el.addEventListener('pointermove',function(e){var r=el.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;});el.addEventListener('pointerleave',function(){mx=my=-999;});var o=io(function(es){on=es[0].isIntersecting;if(on)tick();},{threshold:0});if(o)o.observe(el);function tick(){if(!on)return;x.clearRect(0,0,w,h);x.fillStyle=col;x.strokeStyle=col;for(var i=0;i<P.length;i++){var p=P[i],dx=p.x-mx,dy=p.y-my,dd=dx*dx+dy*dy;if(dd<9000){p.vx+=dx*.00004;p.vy+=dy*.00004;}p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>w)p.vx*=-1;if(p.y<0||p.y>h)p.vy*=-1;x.globalAlpha=.5;x.beginPath();x.arc(p.x,p.y,1.8,0,6.283);x.fill();for(var j=i+1;j<P.length;j++){var q=P[j],ax=p.x-q.x,ay=p.y-q.y,a=ax*ax+ay*ay;if(a<14000){x.globalAlpha=.22*(1-a/14000);x.beginPath();x.moveTo(p.x,p.y);x.lineTo(q.x,q.y);x.stroke();}}}requestAnimationFrame(tick);}tick();});}`,
+    css: String.raw`[data-particles]>*:not(canvas){position:relative;z-index:1}` },
+  { id: "draw", use: "an icon or line drawing whose strokes draw themselves when it scrolls into view (put it on any inline <svg>, such as the ready icons or a hand-made vector)",
+    doc: `<svg data-draw viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5">…paths…</svg>. Every path, line, circle, polyline and rect inside draws itself in sequence once when seen. Optional data-draw="slow" for a longer draw. Without JavaScript or with reduced motion the drawing is simply shown. Also works on a wrapper (<div data-draw>) holding several svgs.`,
+    js: String.raw`function draw(){each('[data-draw]',function(el){var shapes=[].slice.call(el.querySelectorAll('path,line,circle,polyline,polygon,rect,ellipse'));if(!shapes.length||rm)return;var slow=el.getAttribute('data-draw')==='slow';shapes.forEach(function(s,i){var len=1;try{len=s.getTotalLength()||1;}catch(e){}s.style.strokeDasharray=len;s.style.strokeDashoffset=len;s.style.transition='stroke-dashoffset '+(slow?1.8:1.1)+'s cubic-bezier(.65,0,.35,1) '+(i*.12)+'s';});var o=io(function(es){es.forEach(function(e){if(e.isIntersecting){shapes.forEach(function(s){s.style.strokeDashoffset=0;});o.unobserve(e.target);}});},{threshold:.4});if(o)o.observe(el);else shapes.forEach(function(s){s.style.strokeDashoffset=0;});});}`,
+    css: String.raw`[data-draw] *{stroke-linecap:round;stroke-linejoin:round}` },
 ];
 
 /** The UI building blocks for product mockups: always written when any module is used, because the modules animate these. Plain CSS, the site's own variables. */
@@ -295,6 +354,7 @@ const UI_CSS = String.raw`.ui-window{background:var(--bg,#fff);border:1px solid 
 .ui-mono{font-family:var(--mono,ui-monospace,"SF Mono",Menlo,Consolas,monospace);text-transform:uppercase;letter-spacing:.02em;font-size:.78rem}
 .ui-tag{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#e5e7eb);border-radius:6px;padding:4px 10px;background:var(--bg,#fff)}
 .ui-chat{display:flex;flex-direction:column;padding:16px;min-height:200px}
+.sample-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px dashed var(--line,#cbd5e1);border-radius:999px;font-size:.7rem;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#777);vertical-align:middle}
 @media (max-width:700px){.ui-app{grid-template-columns:1fr}.ui-sidebar{display:none}}`;
 
 export const KIT_IDS = KIT.map((k) => k.id);
@@ -370,7 +430,7 @@ export function placeKitHead(head: string, kitHead: string): string {
   return start < 0 ? kitHead + "\n" + head : head.slice(0, start) + kitHead + "\n" + head.slice(start);
 }
 
-const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader", carousel: "data-carousel" };
+const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader", carousel: "data-carousel", aurora: "data-aurora", floaters: "data-floaters", gridmove: "data-gridmove", waves: "data-waves", rays: "data-rays", particles: "data-particles", draw: "data-draw" };
 
 /** The kit modules a piece of HTML drives through its data attributes (a stagger needs the reveal module too). */
 export function kitNeeds(html: string): string[] {

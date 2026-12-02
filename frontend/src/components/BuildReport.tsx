@@ -5,14 +5,15 @@ type RequestCheck = { request: string; met: boolean; where: string };
 /** One page of a multi-page build: its own checks (title, description, one h1, content, links, pictures) and the requests that name it. */
 type PageReport = { file: string; title: string; ok: boolean; words: number; issues: { id: string; severity: "fail" | "warn"; message: string }[]; refPath?: string; requests?: RequestCheck[] };
 type Claude = { state?: string; error?: string; notes?: string[]; requests?: RequestCheck[]; pages?: PageReport[]; steps?: number; at?: string };
-type Source = { claude?: Claude; completion?: { notes?: string[] }; wants?: string; index?: string } & Record<string, unknown>;
+type Source = { claude?: Claude; fresh?: { notes?: string[] }; completion?: { notes?: string[] }; wants?: string; index?: string } & Record<string, unknown>;
 
 /** What happened during a "Build like Claude" build, shown on the draft instead of being kept only in the database: each of the client's own
     requests (met or not, and where), the field research, what is still missing, and the build's own notes ("Still to check", the final browser check). */
 export function BuildReport({ source }: { source: Source | null | undefined }) {
   // a Build-like-Claude draft has its own report; an AI Create draft only has the notes the completion step wrote (what it added and could not do)
   const comp = source?.completion?.notes ?? [];
-  const c = source?.claude ?? (comp.length ? ({ state: "done" } as Claude) : undefined); if (!c) return null;
+  const fr = source?.fresh?.notes ?? [];   // a fresh build (new design from a reference) keeps its notes here
+  const c = source?.claude ?? (fr.length ? ({ state: "done", notes: fr } as Claude) : undefined) ?? (comp.length ? ({ state: "done" } as Claude) : undefined); if (!c) return null;
   const requests = c.requests ?? []; const notes = c.notes ?? comp; const pages = c.pages ?? [];
   const missing = (source?.index ?? "").split(/\n## 18\. Still missing[^\n]*\n/)[1]?.split(/\n## /)[0]?.split("\n").map((l) => l.replace(/^- /, "").trim()).filter(Boolean) ?? [];
   const bad = c.state === "failed" || c.state === "interrupted";

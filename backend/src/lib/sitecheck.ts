@@ -100,6 +100,12 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
   add("template", "Content", template.length ? "fail" : "ok", "Nothing left from a template", template.length ? `Template wording found on ${list(template)}.` : "No template wording found.");
   const slop = body.filter((b) => /(welcome to\b|elevate your|unlock the|seamless|journey of|in today's fast)/i.test(b.text)).map((b) => b.f.path);
   add("slop", "Content", slop.length ? "warn" : "ok", "Plain wording", slop.length ? `Stock phrases on ${list(slop)}. “Full check and polish” rewrites them.` : "No stock phrases found.");
+  // a counter that counts up to 18420 reads badly and breaks the rule that numbers carry thousands separators
+  const plain = body.filter((b) => /<[^>]+\bdata-count\b[^>]*>\s*[^<\d]*\d{4,}[^<]*</.test(b.f.content)).map((b) => b.f.path);
+  add("counter-format", "Content", plain.length ? "warn" : "ok", "Big numbers have separators", plain.length ? `A counter shows 4 or more digits with no thousands separator on ${list(plain)} (write 18,420, not 18420).` : "Counters read well.");
+  // a headline of more than about 9 words wraps to four lines on a laptop
+  const longH1 = docs.filter(({ doc }) => all(doc.children, "h1").some((h) => flat(textOf(h)).split(" ").length > 9)).map(({ f }) => f.path);
+  add("h1-long", "Design", longH1.length ? "warn" : "ok", "Short main headline", longH1.length ? `The main headline on ${list(longH1)} is longer than 9 words and will wrap to several lines. Shorten it.` : "Main headlines are short.");
   // one picture, one place: a photo shown twice on one website looks like filler
   const repeats = [...pictureUses(files)].filter(([, at]) => at.length > 1);
   add("repeat-img", "Content", repeats.length ? "warn" : "ok", "Every photo used once", repeats.length ? `${repeats.length} photo(s) appear more than once (${repeats.slice(0, 3).map(([p, at]) => `${p.split("/").pop()} on ${[...new Set(at)].join(", ")}`).join("; ")}). Give each place its own picture.` : "No photo is used twice.");

@@ -10,7 +10,14 @@ import "../../../templates/market.css";
 
 type Asset = { name: string; type: string; b64: string };
 // in the order a site's menu reads: whatever order they are clicked in, the pages keep this order (Home first, Contact last)
-const PAGES = ["Home", "About", "Menu", "Services", "Pricing", "Gallery", "Events", "Blog", "Team", "Testimonials", "FAQ", "Contact"];
+const PAGES = ["Home", "About", "Menu", "Features", "Services", "Integrations", "Security", "Pricing", "Gallery", "Events", "Blog", "Team", "Testimonials", "FAQ", "Contact"];
+/** The page choices follow the kind of business: a café can add a Menu, a software product Features, Integrations and Security; neither is offered a page that makes no sense for it. */
+function pagesFor(purpose: string): string[] {
+  const p = purpose.toLowerCase();
+  const food = /caf[eé]|coffee|bakery|bake|restaurant|bistro|bar|pub|food|kitchen|pizza|grill|tea/.test(p);
+  const soft = /saas|software|app|platform|startup|tool|ai|tech|it company|digital/.test(p);
+  return PAGES.filter((x) => (x !== "Menu" || food) && (!/^(Features|Integrations|Security)$/.test(x) || soft) && (x !== "Services" || !soft) && (x !== "Events" || !soft));
+}
 const inOrder = (chosen: string[]) => [...PAGES.filter((p) => chosen.includes(p)), ...chosen.filter((p) => !PAGES.includes(p))];
 
 /* The form's examples follow the kind of business typed in step 1: a café saw "Sunday services" and "not true of other churches". */
@@ -334,7 +341,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
         </>}
 
         {step === 3 && <>
-          <div className="field"><label>Required pages *</label><div className="mk-chips" style={{ marginTop: 0 }}>{PAGES.map((p) => <button type="button" key={p} className={"mk-chip" + (f.pages.includes(p) ? " on" : "")} aria-pressed={f.pages.includes(p)} onClick={() => set("pages", f.pages.includes(p) ? f.pages.filter((x) => x !== p) : inOrder([...f.pages, p]))}>{p}</button>)}</div>
+          <div className="field"><label>Required pages *</label><div className="mk-chips" style={{ marginTop: 0 }}>{[...pagesFor(f.purpose), ...f.pages.filter((x) => !pagesFor(f.purpose).includes(x))].map((p) => <button type="button" key={p} className={"mk-chip" + (f.pages.includes(p) ? " on" : "")} aria-pressed={f.pages.includes(p)} onClick={() => set("pages", f.pages.includes(p) ? f.pages.filter((x) => x !== p) : inOrder([...f.pages, p]))}>{p}</button>)}</div>
             {!f.pages.length && <small className="err-text" style={{ display: "block", marginTop: 6 }}>Pick at least one page.</small>}</div>
           <div className="field"><label>Special functionality</label><div className="mk-chips" style={{ marginTop: 0 }}>{FUNC.map((p) => <button type="button" key={p} className={"mk-chip" + (f.features.includes(p) ? " on" : "")} aria-pressed={f.features.includes(p)} onClick={() => tog("features", p)}>{p}</button>)}</div>
             <textarea rows={2} style={{ marginTop: 8 }} value={f.extra} onChange={(e) => set("extra", e.target.value)} placeholder="Anything else (booking form, member area, donation link…)" /></div>

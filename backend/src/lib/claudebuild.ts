@@ -38,7 +38,7 @@ import { bindContacts } from "./contactbind";
 import { safeDataUris } from "./htmlfix";
 import { forKind } from "./universal";
 import { kitRubric } from "./kituse";
-import { ICON_TEXT } from "./iconset";
+import { ICON_TEXT, VECTOR_TEXT, SAMPLE_TEXT } from "./iconset";
 import { ACCESSIBILITY, ANTI_SLOP, COLOUR, CRAFT, LAYOUT, MOTION, RESPONSIVE, TYPOGRAPHY } from "./skills";
 
 /* "Build like Claude": one long agent builds the whole website from ONE big prompt (claudeprompt.ts), the way Claude works when a person pastes a good brief: it opens
@@ -346,7 +346,7 @@ export async function claudeBuild(ref: Ref, brief: Brief, o: ClaudeBuildOptions 
 
   const system = `You are a senior web designer and front-end developer building a client's website with tools, the way a careful person works at a computer: study first, then build, then look at the result and fix it, again and again. You see through look_at_reference and look_at_site; you never claim to have seen what a tool did not show you.
 
-${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACCESSIBILITY].join("\n\n"), brief.kind)}${kits.text ? `\n\n${kits.text}` : ""}\n\n${ICON_TEXT}`;
+${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACCESSIBILITY].join("\n\n"), brief.kind)}${kits.text ? `\n\n${kits.text}` : ""}\n\n${ICON_TEXT}\n\n${VECTOR_TEXT}\n\n${SAMPLE_TEXT}`;
   // the step and time budget grows with the pages: the home page plus a share for each further page (CLAUDE_MODE_STEPS and _MINUTES are the base)
   const budget = budgetFor(plan.pages.length, { steps: Number(process.env.CLAUDE_MODE_STEPS) || 60, minutes: Number(process.env.CLAUDE_MODE_MINUTES) || 40 });
   const maxSteps = budget.steps; const minutes = budget.minutes;
