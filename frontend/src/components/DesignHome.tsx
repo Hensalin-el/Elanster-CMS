@@ -19,28 +19,29 @@ const hash = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = 
 
 const CSS = `
 .dh{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:14px}
-.dh-hero{position:relative;overflow:hidden;flex:none;display:grid;gap:14px;justify-items:center;text-align:center;padding:24px 20px 20px;border-radius:26px;color:#fff;isolation:isolate;
+.dh-hero{position:relative;overflow:hidden;flex:none;display:grid;gap:14px;justify-items:start;text-align:left;padding:28px clamp(22px,3vw,44px) 24px;border-radius:26px;color:#fff;isolation:isolate;
   background:radial-gradient(80% 140% at 100% 100%,rgba(242,111,44,.75),transparent 60%),radial-gradient(60% 120% at 0% 0%,rgba(106,76,255,.35),transparent 60%),#0d0e16}
 .dh-hero>*{position:relative;z-index:2}
-.dh-cols{position:absolute!important;inset:-40% -6% -40% 64%;z-index:0!important;display:grid;grid-template-columns:repeat(2,1fr);gap:12px;transform:rotate(8deg);pointer-events:none;opacity:.9}
+.dh-cols{position:absolute!important;inset:-40% -6% -40% 60%;z-index:0!important;display:grid;grid-template-columns:repeat(2,1fr);gap:12px;transform:rotate(8deg);pointer-events:none;opacity:.9}
 .dh-cols>div{display:flex;flex-direction:column;gap:12px;animation:dh-up 50s linear infinite}.dh-cols>div:nth-child(2){animation-direction:reverse;animation-duration:64s}
 @keyframes dh-up{to{transform:translateY(-50%)}}
 .dh-cols i{display:block;aspect-ratio:16/10.5;border-radius:10px;background:#2a2440 center top/cover;box-shadow:0 14px 26px -14px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.1)}
-.dh-fade{position:absolute!important;inset:0;z-index:1!important;pointer-events:none;background:linear-gradient(90deg,#0d0e16 42%,rgba(13,14,22,.75) 64%,transparent 88%)}
+.dh-fade{position:absolute!important;inset:0;z-index:1!important;pointer-events:none;background:linear-gradient(90deg,#0d0e16 40%,rgba(13,14,22,.8) 55%,transparent 80%)}
 @media (prefers-reduced-motion:reduce){.dh-cols>div{animation:none}}
-.dh-hero h1{margin:0;font-size:clamp(26px,3vw,40px);line-height:1.05}
-.dh-bar{display:flex;align-items:center;gap:12px;width:min(720px,100%);padding:8px 8px 8px 20px;border-radius:99px;background:#fff;border:1px solid rgba(20,24,40,.08);box-shadow:0 18px 36px -22px rgba(60,40,120,.45);text-decoration:none;color:var(--muted);font-size:16px;text-align:left}
+.dh-hero h1{margin:0;font-size:clamp(28px,3.2vw,46px);line-height:1.05;letter-spacing:-.02em}.dh-hero h1 span{background:linear-gradient(100deg,#ffb48a,#ff6a3d 55%,#ff3d9a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dh-bar{display:flex;align-items:center;gap:12px;width:min(600px,100%);padding:8px 8px 8px 20px;border-radius:99px;background:#fff;border:1px solid rgba(20,24,40,.08);box-shadow:0 18px 36px -22px rgba(60,40,120,.45);text-decoration:none;color:var(--muted);font-size:16px;text-align:left}
 .dh-bar span{flex:1}.dh-bar b{display:inline-flex;align-items:center;gap:7px;padding:11px 20px;border-radius:99px;background:linear-gradient(135deg,#ff8a4c,#f26f2c);color:#fff;font-size:14.5px}
-.dh-sc{display:flex;gap:clamp(14px,2.4vw,34px);flex-wrap:wrap;justify-content:center}
+.dh-sc{display:flex;gap:clamp(12px,1.8vw,26px);flex-wrap:wrap;justify-content:flex-start}
 .dh-sc a{display:grid;justify-items:center;gap:6px;width:84px;color:#fff;text-decoration:none;font-size:12.5px;font-weight:600;transition:transform .2s}
 .dh-sc a:hover{transform:translateY(-3px)}
 .dh-sc a span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;color:#fff;box-shadow:0 10px 20px -10px rgba(40,30,90,.5)}
 .dh-sec{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:8px}
-.dh-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex:none}.dh-h h2{margin:0;font-size:17px}
+.dh-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex:none}.dh-h h2{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}.dh-h h2:before{content:"";width:8px;height:8px;border-radius:50%;background:#f26f2c}
 .dh-row{flex:1;min-height:0;display:flex;gap:16px;overflow:hidden;align-items:flex-start}
 .dh-new{flex:none;width:clamp(190px,15vw,250px);aspect-ratio:16/10;display:grid;place-content:center;justify-items:center;gap:6px;border:2px dashed #f2b08c;border-radius:16px;background:#fff7f1;color:#c2410c;text-decoration:none;font-weight:700;font-size:14px}
 .dh-new span{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#f26f2c;color:#fff}
-.dh-it{flex:none;width:clamp(190px,15vw,250px);display:grid;gap:6px;color:var(--ink);text-decoration:none}
+.dh-it{flex:none;width:clamp(190px,15vw,250px);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:var(--ink);text-decoration:none}
+.dh-it>*{min-width:0;max-width:100%}
 .dh-it small{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;white-space:nowrap}.dh-it small span{color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .dh-img{aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#eef0f6;border:1px solid var(--line);box-shadow:0 14px 28px -20px rgba(40,30,90,.45);transition:transform .25s,box-shadow .25s}
 .dh-img img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
@@ -66,7 +67,7 @@ export function DesignHome({ name, designs, drafts, websites, published, review,
   return (<section className="dh" aria-label="Home"><style>{SITES_CSS}{CSS}</style>
     <div className="dh-hero">
       <div className="dh-cols" aria-hidden="true">{[0, 1].map((c) => <div key={c}>{[...COVERS.slice(c * 7), ...COVERS.slice(0, c * 7), ...COVERS.slice(c * 7), ...COVERS.slice(0, c * 7)].map((v, i) => <i key={i} style={{ backgroundImage: `url(${CDN + v[1]})` }} />)}</div>)}</div><div className="dh-fade" aria-hidden="true" />
-      <h1>Hi, {first}! What will you build today?</h1>
+      <h1>Hi, {first}! What will you <span>build today?</span></h1>
       <Link className="dh-bar" href="/ai"><Sparkles size={20} color="#f26f2c" aria-hidden="true" /><span>Describe your website and let the AI build it…</span><b><Sparkles size={15} fill="currentColor" aria-hidden="true" /> Create</b></Link>
       <div className="dh-sc">{sc.map(([l, h, ic, bg]) => <Link key={l} href={h}><span style={{ background: bg }}>{ic}</span>{l}</Link>)}</div>
     </div>
