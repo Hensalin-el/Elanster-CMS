@@ -980,3 +980,9 @@ kbd { color: #4b4b52; }
 .rv-acts { display: inline-flex; gap: 6px; flex: none; }
 /* Ring cards (Articles / System) on the dashboard: equal space above and below the circle */
 .dash .bento .ring-card { padding: 16px 18px !important; align-items: center; }
+
+/* The Super Admin's dashboard has a row of website pictures, so it is taller than one screen and the page scrolls instead of squeezing the cards. */
+.dash.tall { height: auto; min-height: 0; }
+.dash.tall > .bento { flex: none; grid-auto-rows: auto; }
+.dash.tall .bento .card { overflow: visible; max-height: none; mask-image: none; }
+.dash.tall .bento .card .card-h { position: static; margin: 0 0 6px; padding: 0; }

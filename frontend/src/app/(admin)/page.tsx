@@ -124,7 +124,7 @@ const [back, setBack] = useState<{ id: string; title: string; by?: string } | nu
     : s.level === "admin"
     ? [["Waiting for review", s.review, <ShieldCheck size={16} key="d" />], ["Live articles", s.published, <FileText size={16} key="c" />], ["Article drafts", s.drafts, <FilePlus2 size={16} key="f" />], ["Pages with changes", s.pageStats.changed, <FileText size={16} key="e" />]]
     : [["My drafts", s.myDrafts.length, <FilePlus2 size={16} key="f" />], ["In review", s.myReview.length, <ShieldCheck size={16} key="d" />], ["Pages I can edit", s.pages, <FileText size={16} key="e" />]];
-  return (<div className="dash">
+  return (<div className={"dash" + (s.level === "super" ? " tall" : "")}>
     <section className="hero2">
       <div className="hero2-txt">
         <span className="role-chip">{L.chip}</span>
