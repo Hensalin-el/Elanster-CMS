@@ -24,7 +24,7 @@ const CSS = `
 .fh-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;flex:none}
 .fh-top h1{margin:6px 0 0;font-size:clamp(26px,2.8vw,40px);line-height:1.05}
 .fh-top p{margin:6px 0 0;color:var(--muted);font-size:14.5px}
-.fh-flow{flex:1 1 0;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px;padding:16px;border-radius:26px;border:1px solid var(--line);background-color:var(--panel,#f6f7fb);background-image:radial-gradient(circle,rgba(120,120,150,.25) 1.2px,transparent 1.4px);background-size:22px 22px}
+.fh-flow{flex:1 1 0;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px;grid-template-rows:minmax(0,500px);align-content:center;padding:28px 16px;border-radius:26px;border:1px solid var(--line);background-color:var(--panel,#f6f7fb);background-image:radial-gradient(circle,rgba(120,120,150,.25) 1.2px,transparent 1.4px);background-size:22px 22px}
 .fh-c{position:relative;display:flex;flex-direction:column;min-height:0;padding:18px 20px;border-radius:24px;background:var(--card,#fff);border:1px solid var(--line);color:var(--ink);text-decoration:none;overflow:hidden;
   box-shadow:0 18px 40px -30px rgba(40,30,90,.35);transition:transform .25s,box-shadow .25s}
 .fh-c:hover{transform:translateY(-4px);box-shadow:0 26px 46px -26px rgba(40,30,90,.45)}
@@ -37,14 +37,14 @@ const CSS = `
 .fh-body{flex:1;min-height:0;margin-top:12px;position:relative}
 .fh-cta{margin-top:auto;display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;color:#c2410c;padding-top:10px}
 .fh-fan{position:absolute;inset:0}
-.fh-fan img{position:absolute;bottom:0;width:72%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:10px;border:1px solid rgba(20,24,40,.12);box-shadow:0 16px 30px -14px rgba(40,30,90,.5);background:#eef0f6;transition:transform .35s}
+.fh-fan img{position:absolute;bottom:6%;width:76%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:10px;border:1px solid rgba(20,24,40,.12);box-shadow:0 16px 30px -14px rgba(40,30,90,.5);background:#eef0f6;transition:transform .35s}
 .fh-fan img:nth-child(1){left:-6%;transform:rotate(-8deg) translateY(-30px)}.fh-fan img:nth-child(2){left:14%;z-index:2;transform:translateY(-4px)}.fh-fan img:nth-child(3){right:-8%;transform:rotate(8deg) translateY(-34px)}
 .fh-c:hover .fh-fan img:nth-child(1){transform:rotate(-10deg) translate(-8px,-14px)}.fh-c:hover .fh-fan img:nth-child(3){transform:rotate(10deg) translate(8px,-10px)}
 .fh-ai{color:#fff;border-color:transparent;background:radial-gradient(120% 90% at 100% 100%,rgba(242,111,44,.9),transparent 60%),linear-gradient(160deg,#0f1019,#1d1018)}
 .fh-ai .fh-n{color:#ffb48a}.fh-ai p{color:#c9cde0}.fh-ai .fh-cta{color:#fff}
 .fh-q{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}.fh-q span{padding:5px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.25);font-size:12.5px}.fh-q span.on{background:linear-gradient(135deg,#ff8a4c,#f26f2c);border-color:transparent}
-.fh-l{display:grid;gap:6px;align-content:start}.fh-l div{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 10px;border-radius:10px;background:var(--panel,#f6f7fb)}
-.fh-l b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fh-l small{color:var(--muted);white-space:nowrap}
+.fh-l{display:grid;gap:6px;align-content:start}.fh-l div{display:flex;justify-content:space-between;gap:8px;min-width:0;font-size:13px;padding:6px 10px;border-radius:10px;background:var(--panel,#f6f7fb)}
+.fh-l b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fh-l small{color:var(--muted);white-space:nowrap;flex:none}
 .fh-st{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
 .fh-st.ok{background:#e3f6ea;color:#1a7a43}.fh-st.bad{background:#fdebd9;color:#b45309}
 .fh-bot{flex:none;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 18px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line)}
@@ -72,7 +72,7 @@ export function FlowHome(p: FlowProps) {
         <div className="fh-body"><div className="fh-q" aria-hidden="true"><span>Restaurant</span><span className="on">Bold</span><span>Orange</span><span>Home</span><span>About</span><span className="on">Contact</span></div></div>
         <span className="fh-cta"><Sparkles size={15} fill="currentColor" aria-hidden="true" /> Create with AI <ArrowRight size={14} aria-hidden="true" /></span></Link>
       <Link className="fh-c" href="/drafts"><div className="fh-n"><b>3</b> Draft</div><h2>Edit like a design tool</h2><div className="fh-big">{inProgress.length}<small>in progress</small></div><p>Click any text, picture or section to change it.</p>
-        <div className="fh-body"><div className="fh-l">{inProgress.slice(0, 3).map((d) => <div key={d.id}><b>{d.name}</b><small>{fmt(d.updatedAt)}</small></div>)}{!inProgress.length && <div><b>No drafts yet</b></div>}</div></div>
+        <div className="fh-body"><div className="fh-l">{inProgress.slice(0, 4).map((d) => <div key={d.id}><b>{d.name}</b><small>{fmt(d.updatedAt)}</small></div>)}{!inProgress.length && <div><b>No drafts yet</b></div>}</div></div>
         <span className="fh-cta"><Pencil size={15} aria-hidden="true" /> Open drafts <ArrowRight size={14} aria-hidden="true" /></span></Link>
       <Link className="fh-c" href="/websites"><div className="fh-n"><b>4</b> Live</div><h2>Publish and stay connected</h2><div className="fh-big">{p.websites}<small>{p.websites === 1 ? "website" : "websites"}</small></div><p>{p.drafts.filter((d) => d.websiteId).length} designs published to GitHub.</p>
         <div className="fh-body">{host ? <div className="fh-l"><div><b>{host}</b></div><div style={{ background: "none", padding: 0 }}><span className={"fh-st " + (p.linked ? "ok" : "bad")}>{p.linked ? (p.viaGit ? "Connected · GitHub" : "Connected") : p.viaGit ? "Publishing failed" : "Not connected yet"}</span></div></div> : <p>No website address set yet.</p>}</div>
