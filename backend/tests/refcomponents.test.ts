@@ -19,3 +19,16 @@ test("every component the probe can report exists in the kit and is switched on 
 test("the probe is plain ES5 that reads structure only", () => {
   assert.ok(!/innerHTML|eval\(|=>|\blet\b|\bconst\b|textContent\s*=/.test(COMPONENT_PROBE));
 });
+
+test("a pinned layer drawing on the reference asks for the kit's scroll-linked layer stack, and a still picture does not count as one", async () => {
+  const { compareFacts } = await import("../src/lib/refframe");
+  const t = componentLines([{ id: "layerstack", why: "a drawing pinned while 4 text blocks scroll past it" }]).join("\n");
+  assert.match(t, /data-layerstack/); assert.match(t, /data-layer-part/); assert.match(t, /never a still <img>/);
+  assert.deepEqual(kitNeeds(`<div data-layerstack><div data-layer="1"></div><div data-layer-art><svg><g data-layer-part="1"></g></svg></div></div>`), ["layerstack"]);
+  const ref = "- layerstack: the reference has a drawing pinned while 4 text blocks scroll past it";
+  const still = compareFacts(ref, ref, `<div class="layers-art"><img src="images/art-layers.svg"></div>`);
+  assert.ok(still.some((g) => g.id === "compare-component-layerstack"), "a still picture is still a gap");
+  const live = compareFacts(ref, "", `<div data-layerstack><div data-layer-art></div></div>`);
+  assert.ok(!live.some((g) => g.id === "compare-component-layerstack"), "the kit's stack closes the gap");
+  const k = KIT.find((m) => m.id === "layerstack")!; assert.ok(!/=>|\blet\b|\bconst\b/.test(k.js), "plain ES5");
+});

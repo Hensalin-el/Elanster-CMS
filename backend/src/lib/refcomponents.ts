@@ -3,7 +3,7 @@
    ticker, words that fill as you scroll, floating 3D shapes. The result becomes plain instructions for the build ("this reference has X: use the kit's data-Y"), so a
    site built from a reference gets the same component, not a fresh guess. Only structure is reported: never the reference's words, files or pictures. */
 
-export type SeenComponent = { id: "dust" | "bigtitle" | "accordion" | "marquee" | "scrollwords" | "poly"; why: string; mode?: string };
+export type SeenComponent = { id: "dust" | "bigtitle" | "accordion" | "marquee" | "scrollwords" | "poly" | "layerstack"; why: string; mode?: string };
 
 export const COMPONENT_PROBE = String.raw`(function(){var out=[];try{
 var vw=innerWidth,vh=innerHeight;
@@ -29,6 +29,9 @@ var sw=0;var bl=document.querySelectorAll('h1,h2,p,div');for(var b=0;b<bl.length
 if(sw)out.push({id:'scrollwords',why:'a large statement whose words are lit one by one'});
 /* poly: inline svg with several filled polygons in one strong colour, moving */
 var pg=document.querySelectorAll('svg polygon'),ps=0;if(pg.length>=6)ps=1;if(ps)out.push({id:'poly',why:'faceted shapes drawn from polygons'});
+/* layerstack: a tall drawing pinned (sticky) beside a column of 3 or more headed text blocks that scroll past it */
+var ls=0,st=document.querySelectorAll('div,section,figure,aside');for(var si=0;si<st.length&&si<4000&&!ls;si++){var se=st[si];if(getComputedStyle(se).position!=='sticky')continue;var sr=R(se);if(sr.height<vh*.4||sr.width<vw*.2||sr.width>vw*.7||!se.querySelector('svg,img,canvas'))continue;var sa=se.parentElement;for(var su=0;su<5&&sa&&!ls;su++,sa=sa.parentElement){if(R(sa).height<sr.height*1.5)continue;var shs=sa.querySelectorAll('h2,h3,h4'),sc=0;for(var sz=0;sz<shs.length;sz++)if(!se.contains(shs[sz]))sc++;if(sc>=3)ls=sc}}
+if(ls)out.push({id:'layerstack',why:'a drawing pinned while '+ls+' text blocks scroll past it, the matching part lighting up'});
 }catch(err){}return out})()`;
 
 const HOW: Record<SeenComponent["id"], (c: SeenComponent) => string> = {
@@ -38,6 +41,7 @@ const HOW: Record<SeenComponent["id"], (c: SeenComponent) => string> = {
   marquee: () => `add a looping ticker with data-marquee (two rows running opposite ways, big words) before the footer`,
   scrollwords: () => `use data-scrollwords on the big statement so its words light up as you scroll`,
   poly: () => `use data-poly="3" on the statement or hero for the floating faceted shapes`,
+  layerstack: () => `build that section with the kit's data-layerstack: text blocks with data-layer="1"..., and an INLINE svg in data-layer-art whose layers are <g data-layer-part="1">... so the layer matching the text in view lights up as you scroll (never a still <img>)`,
 };
 
 /** Plain instructions for the build prompt. Empty when nothing was seen. */

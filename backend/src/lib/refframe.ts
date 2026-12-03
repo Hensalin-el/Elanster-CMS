@@ -72,12 +72,14 @@ const FRAME_KEYS: { id: string; re: RegExp; what: string; fix: string; severity:
 const COMP_FIX: Record<string, string> = {
   dust: "use the kit's data-dust on the statement or hero section (dark field, content above it)", bigtitle: "add the huge muted section titles with data-bigtitle", accordion: "use the kit's data-accordion for the services",
   marquee: "add a looping ticker with data-marquee", scrollwords: "use data-scrollwords on the big statement", poly: "use data-poly for the floating faceted shapes",
+  layerstack: "rebuild the pinned layer drawing with data-layerstack (inline svg, layers as data-layer-part groups) so the matching layer lights up as each text block scrolls by",
 };
 export function compareFacts(refFacts: string, mineFacts: string, mineHtml = ""): G[] {
   const out: G[] = [];
   for (const k of FRAME_KEYS) if (k.re.test(refFacts) && !k.re.test(mineFacts)) out.push({ id: k.id, severity: k.severity, what: k.what, ref: "present", mine: "missing", fix: k.fix });
-  const comps = (t: string) => new Set([...t.matchAll(/^- (dust|bigtitle|accordion|marquee|scrollwords|poly): the reference has/gm)].map((m) => m[1]));
-  const mine = comps(mineFacts); for (const c of ["dust", "bigtitle", "accordion", "marquee", "scrollwords", "poly"]) if (new RegExp(`\\bdata-${c}\\b`).test(mineHtml)) mine.add(c);   // a kit component drawn by script is not seen by the page probe: its attribute counts
+  const comps = (t: string) => new Set([...t.matchAll(/^- (dust|bigtitle|accordion|marquee|scrollwords|poly|layerstack): the reference has/gm)].map((m) => m[1]));
+  const mine = comps(mineFacts); mine.delete("layerstack");   // a still picture pinned beside text looks the same to the probe: only the kit's scroll-linked stack counts
+  for (const c of ["dust", "bigtitle", "accordion", "marquee", "scrollwords", "poly", "layerstack"]) if (new RegExp(`\\bdata-${c}\\b`).test(mineHtml)) mine.add(c);   // a kit component drawn by script is not seen by the page probe: its attribute counts
   for (const c of comps(refFacts)) if (!mine.has(c)) out.push({ id: `compare-component-${c}`, severity: "medium", what: `The ${c} component is missing`, ref: "present", mine: "missing", fix: COMP_FIX[c] });
   return out;
 }
