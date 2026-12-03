@@ -287,6 +287,18 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   { const sb = boostScroll(out); out = sb.files; if (sb.added) notes.push(`${sb.added} more content block(s) now respond to scroll.`); }
   if (intel.scan) { step("Comparing the built site with the reference"); gapsBefore = (await measure(out)).concat(await motionGaps(out)); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
   { step("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts), ...(intel.scan ? { probeMore: async (f) => (await motionTest(f)).checks } : {}) }); out = fx.files; notes.push(...fx.notes); }
+  // the fix step only re-ran the site checks; the build is measured against the reference AGAIN and the remaining differences are sent back (two more rounds at most,
+  // and only while the number of differences falls: a round that makes it worse is undone)
+  if (intel.scan) {
+    let left = (await measure(out)).concat(await motionGaps(out));
+    for (let r = 1; r <= 2 && left.some((g) => g.severity !== "low"); r++) {
+      step(`Comparing again: ${left.length} difference(s) from the reference remain (round ${r})`);
+      const tried = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(left), rounds: 1, keep: refKeeps(intel.facts) });
+      const next = (await measure(tried.files)).concat(await motionGaps(tried.files));
+      if (next.length >= left.length) { notes.push(`A compare round was undone: it left ${next.length} difference(s) instead of ${left.length}.`); break; }
+      out = tried.files; left = next; notes.push(...tried.notes);
+    }
+  }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
   if (agentEnabled()) { step("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: screenPics.slice(0, 3), pages: refShots.filter((_, i) => !/later|phone/.test(intel.shotLabels?.[i] ?? "")), onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
   // the client's colour is the accent, even when the AI chose a different main colour

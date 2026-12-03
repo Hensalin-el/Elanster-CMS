@@ -30,5 +30,6 @@ export function compareBlocks(ref: Scan, mine: Scan): BlockGap[] {
   });
   const total = mine.blocks.length / ref.blocks.length;
   if (total < 0.85) out.push({ id: "compare-section-count", severity: "high", what: "The page has fewer sections than the reference", ref: `${ref.blocks.length}`, mine: `${mine.blocks.length}`, fix: "Build every section of the reference; fill missing content with marked sample content.", at: 0 });
+  if (total > 1.2 && mine.blocks.length - ref.blocks.length >= 2) out.push({ id: "compare-section-count-extra", severity: "medium", what: "The page has more sections than the reference", ref: `${ref.blocks.length}`, mine: `${mine.blocks.length}`, fix: "Merge or move the extra sections so the home page has the reference's sections in the reference's order: extra material belongs on the inner pages. Extra sections push every later section to a different place on the page.", at: 0 });
   return out;
 }
