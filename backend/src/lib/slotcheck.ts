@@ -11,7 +11,7 @@ import { readBlueprint, type BpSection, type Blueprint } from "./refblueprint";
    nobody was told why or what to supply. Now each reference section becomes a slot with one of three states:
    - FILLED: the client has content of that kind (an about text, dated events, talks, people, services, questions...);
    - SWAP:   the client has something that can stand in for it (the weekly times as dated cards);
-   - MISSING: nothing real exists. The slot is left out (nothing is invented) and ONE question is asked, so the client knows exactly what to send to get that section.
+   - MISSING: nothing real exists. The slot is STILL BUILT with clearly marked sample content (nothing is invented as fact) and ONE question is asked, so the client knows what to send; the client deletes any section they do not want.
    No AI is used. The kinds are read from the reference's own structure and wording, so any reference works, not only churches. */
 
 export type SlotKind = "hero" | "highlights" | "welcome" | "dated-cards" | "people-cards" | "tiles" | "steps" | "cta-split" | "faq" | "pricing" | "testimonials" | "contact" | "footer" | "other";
@@ -158,8 +158,8 @@ export function slotCheck(bp: Pick<Blueprint, "sections">, c: ClientContent): Sl
   });
 }
 
-/** The section count the client's content can support on the home page (never more than six, the footer not counted). */
-export const supportedSections = (slots: Slot[]) => Math.min(14, slots.filter((s) => s.kind !== "footer").length);
+/** The section count the client's content can support on the home page (every reference section: the client deletes what they do not want; the footer is not counted). */
+export const supportedSections = (slots: Slot[]) => slots.filter((s) => s.kind !== "footer").length;
 
 /** The slots as the planner reads them. */
 export function slotText(slots: Slot[]): string {
