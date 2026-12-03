@@ -275,7 +275,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   // measure the built site against the reference the same way (a real browser), so the fix step is told the measured differences, not just "make it closer"
   const measure = async (fs: DraftFile[]): Promise<Gap[]> => {
     if (!intel.scan) return [];
-    try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }).concat(compareFacts(intel.facts, m.facts)) : []; } catch { return []; }
+    try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }).concat(compareFacts(intel.facts, m.facts, fs.filter((x) => !x.b64 && /\.html?$/i.test(x.path)).map((x) => x.content).join(String.fromCharCode(10)))) : []; } catch { return []; }
   };
   let gapsBefore: Gap[] = [];
   { const sb = boostScroll(out); out = sb.files; if (sb.added) notes.push(`${sb.added} more content block(s) now respond to scroll.`); }

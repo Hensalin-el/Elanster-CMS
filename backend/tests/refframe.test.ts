@@ -19,3 +19,8 @@ test("what the reference has and the build lacks becomes a gap", () => {
   assert.deepEqual(ids.sort(), ["compare-component-dust", "compare-frame-pattern", "compare-frame-rails"]);
   assert.deepEqual(compareFacts(ref, ref), []);
 });
+test("a kit component present in the built html counts as built", () => {
+  const ref = "- marquee: the reference has 1 endlessly looping strip(s)";
+  assert.deepEqual(compareFacts(ref, "", '<div class="cta-strip" data-marquee></div>'), []);
+  assert.equal(compareFacts(ref, "", "<div></div>").length, 1);
+});

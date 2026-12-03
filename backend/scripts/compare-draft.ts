@@ -21,7 +21,7 @@ const pick = (facts: string, re: RegExp) => facts.split("\n").filter((l) => re.t
   const secs = (s: string) => (s.match(/SECTIONS measured[^:]*:\s*(.*)/)?.[1] ?? "").split(/;\s*\d+\.\s/).length;
   console.log(`# Compare: draft ${id} vs ${refUrl}\n`);
   console.log(`Sections: reference ${secs(ref.facts)}, built ${secs(mine.facts)}`);
-  const gaps = compareScans(ref.scan, mine.scan, ref.motionRows ?? [], mine.motionRows ?? [], { refPreloader: ref.preloader, minePreloader: mine.preloader }).concat(compareFacts(ref.facts, mine.facts));
+  const gaps = compareScans(ref.scan, mine.scan, ref.motionRows ?? [], mine.motionRows ?? [], { refPreloader: ref.preloader, minePreloader: mine.preloader }).concat(compareFacts(ref.facts, mine.facts, files.filter((x) => !x.b64 && /\.html?$/i.test(x.path)).map((x) => x.content).join(String.fromCharCode(10))));
   console.log(`\nGaps (${gaps.length}):`);
   for (const g of gaps) console.log(`- [${g.severity}] ${g.what}: reference ${g.ref}; built ${g.mine}. Fix: ${g.fix}`);
   const lines = (f: string) => pick(f, /^- (vertical rails|\d+ thin vertical|horizontal hairlines|a repeating)|^- \w+: the reference has/);

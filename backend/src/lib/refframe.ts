@@ -28,6 +28,7 @@ for(var i=0;i<n;i++){var e=els[i],cs=getComputedStyle(e),r=R(e);
   else if(bi.indexOf('gradient')>=0&&s>0&&s<=120&&r.width>vw*.3&&r.height>200)pat={kind:'grid',size:s};
  }
 }
+if(!rail){var ps=[document.body,document.documentElement];for(var q=0;q<ps.length&&!rail;q++){var pc=getComputedStyle(ps[q],'::before'),pr=R(ps[q]);if(pc.content!=='none'&&parseFloat(pc.borderLeftWidth)>=1&&pc.borderLeftStyle!=='none'&&parseFloat(pc.borderRightWidth)>=1&&parseFloat(pc.height)>Math.min(H*.5,vh*1.5)){var pw=parseFloat(pc.width)||0,cx=pr.left+pr.width/2;rail={left:Math.round(cx-pw/2),right:Math.round(cx+pw/2),width:parseFloat(pc.borderLeftWidth),color:hx(pc.borderLeftColor),tall:Math.round(parseFloat(pc.height))}}}}
 if(rail)o.rails=rail;
 if(lineEls>=2)o.lines={xs:xs,count:lineEls};
 if(rules>=2)o.rules={sections:secRules,total:rules};
@@ -58,11 +59,11 @@ const COMP_FIX: Record<string, string> = {
   dust: "use the kit's data-dust on the statement or hero section (dark field, content above it)", bigtitle: "add the huge muted section titles with data-bigtitle", accordion: "use the kit's data-accordion for the services",
   marquee: "add a looping ticker with data-marquee", scrollwords: "use data-scrollwords on the big statement", poly: "use data-poly for the floating faceted shapes",
 };
-export function compareFacts(refFacts: string, mineFacts: string): G[] {
+export function compareFacts(refFacts: string, mineFacts: string, mineHtml = ""): G[] {
   const out: G[] = [];
   for (const k of FRAME_KEYS) if (k.re.test(refFacts) && !k.re.test(mineFacts)) out.push({ id: k.id, severity: k.severity, what: k.what, ref: "present", mine: "missing", fix: k.fix });
   const comps = (t: string) => new Set([...t.matchAll(/^- (dust|bigtitle|accordion|marquee|scrollwords|poly): the reference has/gm)].map((m) => m[1]));
-  const mine = comps(mineFacts);
+  const mine = comps(mineFacts); for (const c of ["dust", "bigtitle", "accordion", "marquee", "scrollwords", "poly"]) if (new RegExp(`\\bdata-${c}\\b`).test(mineHtml)) mine.add(c);   // a kit component drawn by script is not seen by the page probe: its attribute counts
   for (const c of comps(refFacts)) if (!mine.has(c)) out.push({ id: `compare-component-${c}`, severity: "medium", what: `The ${c} component is missing`, ref: "present", mine: "missing", fix: COMP_FIX[c] });
   return out;
 }
