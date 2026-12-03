@@ -24,3 +24,7 @@ test("a kit component present in the built html counts as built", () => {
   assert.deepEqual(compareFacts(ref, "", '<div class="cta-strip" data-marquee></div>'), []);
   assert.equal(compareFacts(ref, "", "<div></div>").length, 1);
 });
+
+test("the probe is valid JavaScript (a syntax slip silently empties every frame measurement)", () => {
+  assert.doesNotThrow(() => new Function("return " + FRAME_PROBE));
+});

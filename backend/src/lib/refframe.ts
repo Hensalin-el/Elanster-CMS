@@ -8,6 +8,9 @@ export type Frame = {
   lines?: { xs: number[]; count: number };
   rules?: { sections: number; total: number };
   pattern?: { kind: string; size: number };
+  ticks?: { count: number; step: number };
+  diamonds?: { count: number };
+  headerH?: number;
 };
 
 export const FRAME_PROBE = String.raw`(function(){var o={};try{
@@ -29,6 +32,12 @@ for(var i=0;i<n;i++){var e=els[i],cs=getComputedStyle(e),r=R(e);
  }
 }
 if(!rail){var ps=[document.body,document.documentElement];for(var q=0;q<ps.length&&!rail;q++){var pc=getComputedStyle(ps[q],'::before'),pr=R(ps[q]);if(pc.content!=='none'&&parseFloat(pc.borderLeftWidth)>=1&&pc.borderLeftStyle!=='none'&&parseFloat(pc.borderRightWidth)>=1&&parseFloat(pc.height)>Math.min(H*.5,vh*1.5)){var pw=parseFloat(pc.width)||0,cx=pr.left+pr.width/2;rail={left:Math.round(cx-pw/2),right:Math.round(cx+pw/2),width:parseFloat(pc.borderLeftWidth),color:hx(pc.borderLeftColor),tall:Math.round(parseFloat(pc.height))}}}}
+var tk=[],dm=0,hh=0;for(var t=0;t<n;t++){var te=els[t],tr=R(te);if(tr.width<=0)continue;var tc=getComputedStyle(te);if((tc.position==='fixed'||tc.position==='sticky')&&tr.top<=2&&tr.width>vw*.6&&tr.height<200&&!hh)hh=Math.round(tr.height);if(tr.width<=16&&tr.height<=2&&vis(tc.backgroundColor)&&tr.top+scrollY>vh)tk.push(Math.round(tr.top+scrollY));if(tr.width>=5&&tr.width<=16&&Math.abs(tr.width-tr.height)<=2&&/matrix\(0\.7|matrix\(\.7|rotate\(45/.test(tc.transform||''))dm++}
+var ps2=document.querySelectorAll('section');for(var sx=0;sx<ps2.length&&sx<40;sx++){var pb=getComputedStyle(ps2[sx],'::before');if(pb.content!=='none'&&parseFloat(pb.width)>=5&&parseFloat(pb.width)<=16&&/matrix\(0\.7|matrix\(\.7/.test(pb.transform||''))dm++}
+var bb=getComputedStyle(document.body,'::after');if(bb.content!=='none'&&/1\d\dpx/.test(bb.backgroundSize||'')&&/gradient/.test(bb.backgroundImage||'')){tk.push(1);tk.push(2);o.ticks={count:Math.round(H/120)*2,step:120}}
+if(!o.ticks&&tk.length>=6){tk.sort(function(a,b){return a-b});var ds=[];for(var q2=1;q2<tk.length;q2++){var df=tk[q2]-tk[q2-1];if(df>20)ds.push(df)}ds.sort(function(a,b){return a-b});o.ticks={count:tk.length,step:ds.length?ds[Math.floor(ds.length/2)]:120}}
+if(rail){var seen2={};for(var m2=0;m2<n;m2++){var me=els[m2],mr=R(me);if(mr.width>=10&&mr.width<=22&&mr.height>=6&&mr.height<=14&&(me.tagName==='svg'||me.tagName==='DIV')){var cx=mr.left+mr.width/2;if(Math.abs(cx-rail.left)<=14||Math.abs(cx-rail.right)<=14){seen2[Math.round(mr.top+scrollY)+':'+(cx<vw/2?'l':'r')]=1}}}var mk=0;for(var k2 in seen2)mk++;if(mk>dm)dm=mk}
+if(dm>=2)o.diamonds={count:dm};if(hh)o.headerH=hh;
 if(rail)o.rails=rail;
 if(lineEls>=2)o.lines={xs:xs,count:lineEls};
 if(rules>=2)o.rules={sections:secRules,total:rules};
@@ -43,6 +52,9 @@ export function frameLines(f: Frame | null | undefined): string[] {
   if (f.lines) out.push(`- ${f.lines.count} thin vertical line element(s) run down the page (at ${f.lines.xs.slice(0, 6).join(", ")}px): draw them as 1px absolutely positioned lines or a column grid behind the sections.`);
   if (f.rules) out.push(`- horizontal hairlines: ${f.rules.total} full-width line(s) (${f.rules.sections} on section edges): put a 1px border-top on each section and the footer, same neutral tint.`);
   if (f.pattern) out.push(`- a repeating ${f.pattern.kind} background of about ${f.pattern.size}px behind a block or the hero: draw it in CSS (repeating-linear-gradient or a small inline SVG pattern) in a very faint tint of OUR palette.`);
+  if (f.ticks) out.push(`- small tick marks (about ${f.ticks.count} in all, one every ${f.ticks.step}px) sit just outside both side lines: draw them (a repeating 1px gradient 10px wide on a full-height pseudo-element).`);
+  if (f.diamonds) out.push(`- ${f.diamonds.count} small diamond markers (a 8px square turned 45 degrees, 1px dark outline, page-coloured fill) sit where each section line meets a side line: draw them on every section's top edge, both sides.`);
+  if (f.headerH && f.rails) out.push(`- the side lines start BELOW the header (the header is ${f.headerH}px tall) and do not run through it.`);
   return out.length ? ["FRAME LINES MEASURED ON THE REFERENCE (part of its look; a rebuild without them looks unfinished, so draw them; use OUR colours, not the reference's):", ...out] : [];
 }
 
@@ -53,6 +65,8 @@ const FRAME_KEYS: { id: string; re: RegExp; what: string; fix: string; severity:
   { id: "compare-frame-rails", re: /- vertical rails:/, what: "Side lines are missing", severity: "high", fix: "Draw one continuous line pair on the left and right edge of the content column for the whole page height (body::before, position absolute, full height, 1px, neutral tint), on top of every section, header and footer." },
   { id: "compare-frame-lines", re: /- \d+ thin vertical line/, what: "Thin vertical lines are missing", severity: "medium", fix: "Draw the thin vertical lines or column grid behind the sections as 1px lines." },
   { id: "compare-frame-hairlines", re: /- horizontal hairlines:/, what: "Section hairlines are missing", severity: "medium", fix: "Give each section and the footer a 1px border-top in a neutral tint." },
+  { id: "compare-frame-ticks", re: /- small tick marks/, what: "Tick marks beside the side lines are missing", severity: "medium" as const, fix: "Draw small 1px tick marks just outside both side lines at the same spacing (repeating gradient on a full-height pseudo-element)." },
+  { id: "compare-frame-diamonds", re: /- d+ small diamond markers/, what: "Diamond markers at the section lines are missing", severity: "medium", fix: "Draw an 8px rotated square marker where each section line meets each side line." },
   { id: "compare-frame-pattern", re: /- a repeating (grid|dots|stripes) background/, what: "A repeating grid or stripe background is missing", severity: "medium", fix: "Draw the repeating background in CSS (repeating-linear-gradient or a small inline SVG pattern) in a very faint tint of the client palette behind the same block." },
 ];
 const COMP_FIX: Record<string, string> = {
