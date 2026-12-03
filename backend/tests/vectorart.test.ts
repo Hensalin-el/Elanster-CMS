@@ -20,3 +20,11 @@ test("drawn art is offered to software and lead businesses, not to churches or r
   assert.equal(wantsDrawnArt("Church"), false);
   assert.equal(wantsDrawnArt("Restaurant", "cloud kitchen"), false);
 });
+
+import { drawnTiles } from "../src/lib/vectorart";
+test("drawn tiles: eight different scenes on an isometric grid, in the accent, plain shapes", () => {
+  const t = drawnTiles("#0d9488");
+  assert.equal(t.length, 8);
+  assert.equal(new Set(t.map((x) => x.content)).size, 8, "every tile is different");
+  for (const f of t) { assert.match(f.path, /^images\/tile-\d\.svg$/); assert.ok(f.content.includes("#0d9488")); assert.ok(!/<script|\son\w+=|href=|<image/i.test(f.content)); assert.ok(f.content.length < 40_000); }
+});

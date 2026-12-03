@@ -8,7 +8,7 @@ import { facts } from "./clonerewrite";
 import { refIntel } from "./refintel";
 import { findStockPhotos } from "./stockphotos";
 import { catalogText, pickLibs, vendorLibs, vendorTags } from "./techcatalog";
-import { drawnArt, wantsDrawnArt } from "./vectorart";
+import { drawnArt, drawnTiles, wantsDrawnArt } from "./vectorart";
 import { addKitModules, buildKit, kitCatalog, kitNeeds, pickKit, placeKitHead, pruneKit } from "./motionkit";
 import { relinkDead } from "./clonebrand";
 import { enforceBrand } from "./brand";
@@ -155,7 +155,7 @@ No second colour was given: use a light tint of the brand colour (same hue) and 
     if (credits.length) { files.push({ path: "images/CREDITS.txt", content: Buffer.from(`Free online photos used on this site (CC0 / public domain, no attribution required):\nChosen with the church-safe photo filter (v2).\n\n${credits.join("\n")}\n`).toString("base64"), b64: true }); notes.push("Some pictures are free online photos that fit your kind of site. They are not photos of your own place or people, so replace them when you have your own."); }
   }
   // sites carried by drawings get our own drawn vector art in the brand colour, so no reference artwork is ever needed
-  if (wantsDrawnArt(brief.kind, [brief.name, brief.notes].filter(Boolean).join(" "))) { for (const a of drawnArt(brief.color ?? "")) { files.push({ path: a.path, content: a.content }); assets.push({ path: a.path, about: a.about }); } notes.push("Drawn vector pictures in your brand colour (blocks, layers, bars) were added as original art: our own drawings, never the reference's."); }
+  if (wantsDrawnArt(brief.kind, [brief.name, brief.notes].filter(Boolean).join(" "))) { for (const a of [...drawnArt(brief.color ?? ""), ...drawnTiles(brief.color ?? "")]) { files.push({ path: a.path, content: a.content }); assets.push({ path: a.path, about: a.about }); } notes.push("Drawn vector pictures in your brand colour (blocks, layers, bars and eight picture tiles) were added as original art: our own drawings, never the reference's."); }
   const assetList = assets.length ? assets.map((a) => `- ${a.path}: ${a.about}`).join("\n") : "(no picture files: use CSS shapes and inline SVG only, and no <img> tags)";
 
   // 1) study the reference
