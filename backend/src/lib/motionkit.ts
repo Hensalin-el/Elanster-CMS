@@ -1,5 +1,6 @@
 import type { DraftFile } from "@/db/schema";
 import { SIGNATURE_KIT, SIGNATURE_TRIGGERS } from "./motionkit-signature";
+import { COMPONENT_KIT, COMPONENT_TRIGGERS } from "./motionkit-components";
 
 /* The motion kit: our own small, dependency-free, tested building blocks for pages that move the way the best SaaS and product sites do. A scroll-linked step list with
    a sticky menu, tabs that switch product screens, filter chips that filter, counters and progress bars that run when seen, a marquee, reveals, parallax, a header that
@@ -330,6 +331,7 @@ export const KIT: KitModule[] = [
     css: String.raw`[data-drift]{translate:0 var(--drift,0px);will-change:translate}
 @media (prefers-reduced-motion:reduce){[data-drift]{translate:none}}` },
   ...SIGNATURE_KIT,
+  ...COMPONENT_KIT,
 ];
 
 /** The UI building blocks for product mockups: always written when any module is used, because the modules animate these. Plain CSS, the site's own variables. */
@@ -438,7 +440,7 @@ export function placeKitHead(head: string, kitHead: string): string {
 }
 
 const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader", carousel: "data-carousel", aurora: "data-aurora", floaters: "data-floaters", gridmove: "data-gridmove", waves: "data-waves", rays: "data-rays", particles: "data-particles", draw: "data-draw", drift: "data-drift" };
-Object.assign(TRIGGERS, SIGNATURE_TRIGGERS);
+Object.assign(TRIGGERS, SIGNATURE_TRIGGERS, COMPONENT_TRIGGERS);
 
 /** The kit modules a piece of HTML drives through its data attributes (a stagger needs the reveal module too). */
 export function kitNeeds(html: string): string[] {

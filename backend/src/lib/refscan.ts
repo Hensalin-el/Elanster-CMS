@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { assertPublicUrl } from "./netguard";
 import { fontsReady, openBrowser } from "./rendercheck";
 import { motionScript, entranceScript, type CapturedMotion } from "./refmotion";
+import { HERO_TRACK, heroMoves, heroTimelineLines, type HeroTrack } from "./refhero";
+import { COMPONENT_PROBE, componentLines, type SeenComponent } from "./refcomponents";
 
 /* Reads a LIVE reference the way a designer does: in a real browser that runs the page, not from its raw HTML (which for a builder site such as Framer looks nearly empty: a
    static reader saw one "hero" and a 12px body text on a page with ten sections). It measures the fonts really used (and finds the mono uppercase label style), the sections in order
@@ -13,7 +15,7 @@ import { motionScript, entranceScript, type CapturedMotion } from "./refmotion";
 
 export type ScanShot = { type: "image/jpeg"; b64: string; label: string };
 export type MotionRow = { pct: number; moving: number; canvases: number; running: number };
-export type ScanResult = { available: boolean; shots: ScanShot[]; facts: string; error?: string; /** an opening layer (preloader) was seen */ preloader?: boolean; /** the measurements behind the facts, for comparing two pages */ scan?: Scan; motionRows?: MotionRow[]; /** the REAL motion (timings, easings, keyframes, GSAP, measured hovers): refmotion.ts motionThemeFrom() turns it into a theme */ motionCapture?: CapturedMotion };
+export type ScanResult = { available: boolean; shots: ScanShot[]; facts: string; error?: string; /** an opening layer (preloader) was seen */ preloader?: boolean; /** the measurements behind the facts, for comparing two pages */ scan?: Scan; motionRows?: MotionRow[]; /** the REAL motion (timings, easings, keyframes, GSAP, measured hovers): refmotion.ts motionThemeFrom() turns it into a theme */ motionCapture?: CapturedMotion; /** the opening sequence measured frame by frame (refhero.ts) */ heroTimeline?: string[]; /** the ready kit components the reference is made of (refcomponents.ts) */ components?: SeenComponent[] };
 type Fam = { family: string; count: number; upper: number; size: string; weight: string; tracking: string };
 type Block = { y: number; h: number; bg: string; dark: boolean; headings: number; buttons: number; images: number; svgs: number; canvases: number; videos: number; cols: number; sticky: number };
 export type Scan = { styled: number; anim: number; trans: number; pictures: number; videos: number; families: Fam[]; h1?: { size: string; weight: string; tracking: string; family: string }; body?: { size: string; family: string }; blocks: Block[]; canvases: { y: number; w: number; h: number }[]; height: number; sticky: number; fixed: number; /** large rounded panels with a dark, image, gradient or grain ground (the product screens usually sit on these) */ panels?: number; /** the median size of the card headings (h3), in px */ h3?: number };
@@ -109,10 +111,13 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     };
     const shot = async (label: string, force = false) => { if (shots.length >= cap && !force) return; const s = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 70, fromSurface: true, captureBeyondViewport: false }, sessionId) as { data?: string }; if (s.data) shots.push({ type: "image/jpeg", b64: s.data, label }); };
     // the preloader probe runs before the page's own code, from the first moment the page exists (it is gone by the time the page has loaded)
+    const heroInj = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: HERO_TRACK }, sessionId).catch(() => null) as { identifier?: string } | null;
     const probe = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELOAD_PROBE }, sessionId).catch(() => null) as { identifier?: string } | null;
     await open(1440, 900);
     const preload = preloadFact((await evalv<Preload>("window.__cmsPreload || null")) ?? null);
     if (probe?.identifier) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: probe.identifier }, sessionId).catch(() => undefined);
+    if (heroInj?.identifier) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: heroInj.identifier }, sessionId).catch(() => undefined);
+    const heroLines = heroTimelineLines(heroMoves(await evalv<HeroTrack>("window.__heroTrack || null").catch(() => undefined)));
     const scan = await evalv<Scan>(SCAN);
     await evalv(entranceScript("snap")).catch(() => undefined);   // below-the-fold elements still in their hidden start state: where each will come from
     await evalv(motionScript("load")).catch(() => undefined);   // what is moving right after load (entrances): kept in the page for the final read
@@ -143,8 +148,9 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     }
     const captured = await evalv<CapturedMotion | null>(motionScript("final")).catch(() => null);
     if (captured) { captured.hovers = hovers; const en = await evalv<NonNullable<CapturedMotion["entrances"]>>(entranceScript("read")).catch(() => undefined); if (en?.length) captured.entrances = en; }
+    const compSeen = await evalv<SeenComponent[]>(COMPONENT_PROBE).catch(() => undefined); const compLines = componentLines(compSeen);
     await open(390, 844); await shot("phone, top of the page", true);
-    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload].filter(Boolean).join("\n") : "", scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
+    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload, heroLines.join("\n"), compLines.join("\n")].filter(Boolean).join("\n") : "", ...(heroLines.length ? { heroTimeline: heroLines } : {}), ...(compSeen?.length ? { components: compSeen } : {}), scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
   } catch (e) { return { available: true, shots, facts: "", error: (e as Error).message }; }
   finally { await b.close(); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }

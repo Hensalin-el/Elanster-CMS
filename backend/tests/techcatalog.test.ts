@@ -6,7 +6,7 @@ test("every library is pinned to an exact version on the CDN, has a licence, and
   assert.equal(new Set(LIBS.map((l) => l.id)).size, LIBS.length, "duplicate id");
   for (const l of LIBS) {
     assert.ok(l.license && l.use.length > 20 && l.usage.length > 20 && l.global, `${l.id}: incomplete`);
-    for (const u of [...l.js, ...l.css]) assert.match(u, /^https:\/\/cdn\.jsdelivr\.net\/npm\/[^@/]+@\d+\.\d+\.\d+\//, `${l.id}: ${u} must be pinned to an exact version`);
+    for (const u of [...l.js, ...l.css]) assert.match(u, /^https:\/\/cdn\.jsdelivr\.net\/npm\/(?:@[\w.-]+\/)?[^@/]+@\d+\.\d+\.\d+\//, `${l.id}: ${u} must be pinned to an exact version`);
   }
 });
 

@@ -27,7 +27,7 @@ test("library picks: unknown names dropped, ScrollTrigger brings GSAP, one revea
   assert.deepEqual(pickLibs(["ScrollTrigger", "nope", "swiper"]).map((l) => l.id), ["gsap", "scrolltrigger", "swiper"]);
   assert.deepEqual(pickLibs(["aos", "gsap"]).map((l) => l.id), ["gsap"]);
   assert.deepEqual(pickLibs("gsap"), []);
-  assert.ok(LIBS.every((l) => /^https:\/\/cdn\.jsdelivr\.net\/npm\/[\w.@-]+@\d+\.\d+\.\d+\//.test(l.js[0])), "every library is pinned to an exact version");
+  assert.ok(LIBS.every((l) => /^https:\/\/cdn\.jsdelivr\.net\/npm\/[\w.@/-]+@\d+\.\d+\.\d+\//.test([...l.js, ...l.css][0])), "every library is pinned to an exact version");
 });
 
 test("vendor tags load libraries before the site's own script, styles first", () => {

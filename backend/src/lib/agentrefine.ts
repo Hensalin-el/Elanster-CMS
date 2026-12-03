@@ -44,6 +44,8 @@ export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?
         const path = String(a.path), content = String(a.content ?? "");
         if (!EDITABLE.test(path) || isVendor(path)) return { text: `You may only write the site's own html, css and js files (not ${path}).` };
         if (!content.trim()) return { text: "Empty content was rejected." };
+        const old = state.files.find((f) => f.path === path);
+        if (old && !old.b64 && /\.html?$/i.test(path) && /<html[\s>]/i.test(old.content) && !/<html[\s>]/i.test(content)) return { text: `Rejected: ${path} is a complete page (<html>, head, header, footer). Write the COMPLETE page, not only its sections: read_file it first and change only what the problem names.` };
         const next = state.files.some((f) => f.path === path) ? state.files.map((f) => (f.path === path ? { ...f, content } : f)) : [...state.files, { path, content }];
         const ok = checkFiles(next.filter((f) => !f.b64 && !isVendor(f.path)).map((f) => ({ path: f.path, content: f.content })));
         if (!ok.ok) return { text: `Rejected: ${ok.error}` };
@@ -88,7 +90,7 @@ export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?
   const after = score(probeSite(out, brief4(brief)));
   if (after > base) { notes.push(`The refinement agent's changes made the checks worse (${base} to ${after}), so they were not used.`); return { files, notes }; }
   // a better score is not enough: the pass must also keep the pages, forms, links, the client's facts, the brand colour and the text
-  const lost = preserved(files, out, brief);
+  const lost = preserved(repair(files), out, brief);   // the same repairs on both sides: a form the build itself replaces (no email given) is not the agent's loss
   if (lost.length) { notes.push(`The refinement agent's changes were not used because they ${lost.join(", ")}.`); return { files, notes }; }
   notes.push(`Refinement agent: ${wrote} file write(s) over ${res.steps} step(s); problem points ${base} to ${after}.${res.text ? ` ${res.text.slice(0, 400)}` : ""}`);
   return { files: out, notes };
