@@ -52,8 +52,8 @@ export function frameLines(f: Frame | null | undefined): string[] {
   if (f.lines) out.push(`- ${f.lines.count} thin vertical line element(s) run down the page (at ${f.lines.xs.slice(0, 6).join(", ")}px): draw them as 1px absolutely positioned lines or a column grid behind the sections.`);
   if (f.rules) out.push(`- horizontal hairlines: ${f.rules.total} full-width line(s) (${f.rules.sections} on section edges): put a 1px border-top on each section and the footer, same neutral tint.`);
   if (f.pattern) out.push(`- a repeating ${f.pattern.kind} background of about ${f.pattern.size}px behind a block or the hero: draw it in CSS (repeating-linear-gradient or a small inline SVG pattern) in a very faint tint of OUR palette.`);
-  if (f.ticks) out.push(`- small tick marks (about ${f.ticks.count} in all, one every ${f.ticks.step}px) sit just outside both side lines: draw them (a repeating 1px gradient 10px wide on a full-height pseudo-element).`);
-  if (f.diamonds) out.push(`- ${f.diamonds.count} small diamond markers (a 8px square turned 45 degrees, 1px dark outline, page-coloured fill) sit where each section line meets a side line: draw them on every section's top edge, both sides.`);
+  if (f.ticks && (f.rails || f.lines)) out.push(`- small tick marks (about ${f.ticks.count} in all, one every ${f.ticks.step}px) sit just outside both side lines: draw them (a repeating 1px gradient 10px wide on a full-height pseudo-element).`);
+  if (f.diamonds && (f.rails || f.lines)) out.push(`- ${f.diamonds.count} small diamond markers (a 8px square turned 45 degrees, 1px dark outline, page-coloured fill) sit where each section line meets a side line: draw them on every section's top edge, both sides.`);
   if (f.headerH && f.rails) out.push(`- the side lines start BELOW the header (the header is ${f.headerH}px tall) and do not run through it.`);
   return out.length ? ["FRAME LINES MEASURED ON THE REFERENCE (part of its look; a rebuild without them looks unfinished, so draw them; use OUR colours, not the reference's):", ...out] : [];
 }

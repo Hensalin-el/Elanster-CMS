@@ -100,7 +100,8 @@ const SUBJECTS: [RegExp, string][] = [
   [/\b(dental|dentist|teeth)\b/gi, "dentist"], [/\b(flowers?|florist|bouquet)\b/gi, "flower bouquet"], [/\b(garden(?:ing)?|landscap\w*)\b/gi, "garden"], [/\b(wedding|bride)\b/gi, "wedding"],
   [/\b(pets?|dogs?|cats?|vet(?:erinary)?)\b/gi, "dog pet"], [/\b(hotel|guest ?house|resort)\b/gi, "hotel room"], [/\b(travel|tours?|trips?)\b/gi, "travel landscape"], [/\b(books?|library|bookshop)\b/gi, "books shelf"],
   [/\b(music|guitar|piano|concerts?)\b/gi, "live music"], [/\b(dance|ballet)\b/gi, "dance class"], [/\b(furniture|interiors?)\b/gi, "furniture interior"], [/\b(fashion|clothing|boutique)\b/gi, "clothing boutique"],
-  [/\b(jewel(?:le)?ry)\b/gi, "jewellery"], [/\b(mechanic|garage|car repair)\b/gi, "car mechanic"], [/\b(construction|builders?|roofing|plumb\w*)\b/gi, "construction worker"], [/\b(kids|children|nursery|preschool)\b/gi, "children playing"],
+  [/\b(jewel(?:le)?ry)\b/gi, "jewellery"], [/\b(mechanic|garage|car repair)\b/gi, "car mechanic"], [/\b(construction|builders?|roofing|plumb\w*)\b/gi, "construction worker"], [/\b(kids|nursery|preschool|day ?care|play ?school)\b/gi, "children playing"],
+  [/\b(paintings?|painters?|canvas|art ?works?|art gallery|exhibitions?)\b/gi, "art gallery painting"], [/\b(sculptures?|sculptors?|statues?|stone carvings?)\b/gi, "sculpture"], [/\b(wood(?:en)? carvings?|handicrafts?|handmade crafts?|artisans?|pottery|ceramics?)\b/gi, "handmade craft artisan"],
 ];
 /** One photo search per dish, product or service the client lists ("Honey cardamom latte - double espresso ... - from ₹260" searches
     "honey cardamom latte"), so a menu or service card gets a real photo of that thing. Prices, times and notes after a dash are dropped. */
@@ -131,6 +132,7 @@ const photoQueriesForKind = (kind: string | undefined): string[] => {
     case "agency": return [...(k ? [k] : []), "design studio workspace", "creative team meeting", "designer desk sketches"];
     case "healthcare": return [...(k ? [k, `${k} treatment`] : []), "clinic reception", "doctor patient consultation", "medical team"];
     case "restaurant": return [...(k ? [k] : []), "restaurant interior", "chef kitchen cooking", "food table sharing"];
-    default: return [...(k ? [k] : []), "small business team office", "office meeting table", "shop owner working"];
+    default: if (/\b(art|gallery|museum|exhibition|paintings?|sculpture|handicrafts?|crafts?|artisans?)\b/i.test(kind ?? "")) return [...(k ? [k] : []), "art gallery interior", "painting on wall", "sculpture museum", "handmade craft"];
+      return [...(k ? [k] : []), "small business team office", "office meeting table", "shop owner working"];
   }
 };

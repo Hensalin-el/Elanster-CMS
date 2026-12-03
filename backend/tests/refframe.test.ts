@@ -28,3 +28,8 @@ test("a kit component present in the built html counts as built", () => {
 test("the probe is valid JavaScript (a syntax slip silently empties every frame measurement)", () => {
   assert.doesNotThrow(() => new Function("return " + FRAME_PROBE));
 });
+
+test("tick marks and diamonds are not reported when the page has no side lines", async () => {
+  const { frameLines } = await import("../src/lib/refframe");
+  assert.deepEqual(frameLines({ ticks: { count: 14, step: 553 }, diamonds: { count: 3 } } as never), []);
+});
