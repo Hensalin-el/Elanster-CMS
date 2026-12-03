@@ -80,7 +80,12 @@ export function compareMotion(ref: MotionSummary, mine: MotionSummary): MotionGa
 }
 
 /** replay a page in a real browser and summarise its entrances */
+/** one retry: a browser that failed to start or load once must not silently switch the animation check off */
 export async function measureMotion(url: string, o: { allowLocal?: boolean; stops?: number } = {}): Promise<MotionSummary | null> {
+  return (await measureOnce(url, o)) ?? (await measureOnce(url, o));
+}
+
+async function measureOnce(url: string, o: { allowLocal?: boolean; stops?: number } = {}): Promise<MotionSummary | null> {
   try { const u = new URL(url); if (!o.allowLocal) { if (u.protocol !== "https:") return null; await assertPublicUrl(u, true); } } catch { return null; }
   const dir = await mkdtemp(join(tmpdir(), "elanstercms-motion-")); await mkdir(join(dir, "p"), { recursive: true });
   const b = await openBrowser(join(dir, "p"), true); if (!b) { await rm(dir, { recursive: true, force: true }).catch(() => {}); return null; }
