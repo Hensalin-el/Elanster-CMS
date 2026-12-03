@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertPublicUrl } from "./netguard";
 import { fontsReady, openBrowser } from "./rendercheck";
-import { motionScript, type CapturedMotion } from "./refmotion";
+import { motionScript, entranceScript, type CapturedMotion } from "./refmotion";
 
 /* Reads a LIVE reference the way a designer does: in a real browser that runs the page, not from its raw HTML (which for a builder site such as Framer looks nearly empty: a
    static reader saw one "hero" and a 12px body text on a page with ten sections). It measures the fonts really used (and finds the mono uppercase label style), the sections in order
@@ -114,6 +114,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     const preload = preloadFact((await evalv<Preload>("window.__cmsPreload || null")) ?? null);
     if (probe?.identifier) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: probe.identifier }, sessionId).catch(() => undefined);
     const scan = await evalv<Scan>(SCAN);
+    await evalv(entranceScript("snap")).catch(() => undefined);   // below-the-fold elements still in their hidden start state: where each will come from
     await evalv(motionScript("load")).catch(() => undefined);   // what is moving right after load (entrances): kept in the page for the final read
     // hover: what a button or link does under the pointer
     const marks = (await evalv<{ i: number; x: number; y: number; bg: string; color: string; tf: string; sh: string; op: string; bd: string }[]>(HOVER_MARK)) ?? [];
@@ -128,7 +129,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     let extras = Math.max(0, cap - (stops + 2));   // frames beyond one per stop, the top and the phone view: spent only where something really moves
     for (let i = 0; i <= stops; i++) {
       const y = i === 0 ? 0 : Math.round(((height - 900) * i) / stops);
-      if (i > 0) { await evalv(`window.scrollTo(0, ${y})`); await wait(1000); await shot(`desktop, scrolled to ${Math.round((y / Math.max(1, height - 900)) * 100)}% of the page`); }
+      if (i > 0) { await evalv(`window.scrollTo(0, ${y})`); await wait(220); await evalv(entranceScript("mid")).catch(() => undefined); await wait(780); await shot(`desktop, scrolled to ${Math.round((y / Math.max(1, height - 900)) * 100)}% of the page`); }
       const s1 = await evalv<{ sig: string[]; canvases: number; running: number }>(SAMPLE); await evalv(motionScript("scroll")).catch(() => undefined); await wait(700); const s2 = await evalv<{ sig: string[]; canvases: number; running: number }>(SAMPLE);
       if (s1 && s2) {
         const moving = s1.sig.reduce((n, v, k) => n + (s2.sig[k] !== undefined && s2.sig[k] !== v ? 1 : 0), 0);
@@ -141,7 +142,7 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
       }
     }
     const captured = await evalv<CapturedMotion | null>(motionScript("final")).catch(() => null);
-    if (captured) captured.hovers = hovers;
+    if (captured) { captured.hovers = hovers; const en = await evalv<NonNullable<CapturedMotion["entrances"]>>(entranceScript("read")).catch(() => undefined); if (en?.length) captured.entrances = en; }
     await open(390, 844); await shot("phone, top of the page", true);
     return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload].filter(Boolean).join("\n") : "", scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
   } catch (e) { return { available: true, shots, facts: "", error: (e as Error).message }; }

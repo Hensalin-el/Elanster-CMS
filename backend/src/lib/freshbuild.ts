@@ -8,7 +8,7 @@ import { facts } from "./clonerewrite";
 import { refIntel } from "./refintel";
 import { findStockPhotos } from "./stockphotos";
 import { catalogText, pickLibs, vendorLibs, vendorTags } from "./techcatalog";
-import { buildKit, kitCatalog, pickKit, placeKitHead, pruneKit } from "./motionkit";
+import { addKitModules, buildKit, kitCatalog, kitNeeds, pickKit, placeKitHead, pruneKit } from "./motionkit";
 import { relinkDead } from "./clonebrand";
 import { enforceBrand } from "./brand";
 import { bindContacts } from "./contactbind";
@@ -32,6 +32,7 @@ import { serviceQueries, ANTI_SLOP, ARCHITECTURE, CONTENT_MAPPING, CONTENT_RESEA
 import type { Ref } from "./framerrefs";
 import { ICON_TEXT, VECTOR_TEXT, SAMPLE_TEXT } from "./iconset";
 import { uniquePictures } from "./uniquepictures";
+import { motionTest } from "./motiontest";
 
 /* A fresh website in a reference's design, written from the client's own content: the way it works when a person looks at a site and builds a new one.
    1. Study: the reference's real design facts and its cover picture (the model SEES it).
@@ -255,6 +256,9 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
     files.push({ path: p.file, content: html });
   }
   { const u = uniquePictures(files, pages.map((p) => p.file)); if (u.swapped || u.repeatsLeft) { files.length = 0; files.push(...u.files); notes.push(`Pictures: ${u.swapped} repeated photo(s) swapped for unused ones${u.repeatsLeft ? `; ${u.repeatsLeft} still repeat because no unused photo was left` : ""}.`); } }   // one picture, one place
+  { // a page may use a kit attribute whose module the plan did not choose (the AI writes data-scrollwords, data-from, data-dock on its own): bring those modules along, or the attribute would do nothing
+    const js = files.find((f) => f.path === "js/kit.js")?.content ?? ""; const miss = js ? kitNeeds(files.filter((f) => !f.b64 && /\.html?$/i.test(f.path)).map((f) => f.content).join("\n")).filter((id) => !js.includes("function " + id + "(")) : [];
+    if (miss.length) { const added = addKitModules(files, miss); files.length = 0; files.push(...added); notes.push(`Motion kit modules the pages use but the plan had not chosen were added: ${miss.join(", ")}.`); } }
   { const pr = pruneKit(files); const kept = [...pr.files]; files.length = 0; files.push(...kept); if (pr.removed.length) notes.push(`Motion kit modules chosen but not used by any page were not shipped: ${pr.removed.join(", ")}.`); }
   { const rs = repairSections(files); if (rs.fixed.length) { files.length = 0; files.push(...rs.files); notes.push(`Fixed by code, no AI: ${rs.fixed.length} small repairs (nav names, skip links, FAQ links).`); } }   // what code can fix with certainty never goes to the AI fixer
   { const sd = safeDataUris(files); const kept = [...sd.files]; files.length = 0; files.push(...kept); if (sd.fixed) notes.push(`${sd.fixed} inline picture address(es) had raw < or > characters that break page parsers; they were encoded.`); }
@@ -270,7 +274,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   let gapsBefore: Gap[] = [];
   { const sb = boostScroll(out); out = sb.files; if (sb.added) notes.push(`${sb.added} more content block(s) now respond to scroll.`); }
   if (intel.scan) { step("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
-  { step("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts) }); out = fx.files; notes.push(...fx.notes); }
+  { step("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts), ...(intel.scan ? { probeMore: async (f) => (await motionTest(f)).checks } : {}) }); out = fx.files; notes.push(...fx.notes); }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
   if (agentEnabled()) { step("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: screenPics.slice(0, 3), pages: refShots.filter((_, i) => !/later|phone/.test(intel.shotLabels?.[i] ?? "")), onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
   // the client's colour is the accent, even when the AI chose a different main colour

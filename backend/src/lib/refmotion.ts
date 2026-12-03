@@ -24,7 +24,7 @@ export type CapturedTrigger = { trigger: string; start: string; end: string; scr
 export type CapturedHints = { reveal: number; split: number; marquee: number; counter: number; typing: number; scramble: number; parallax: number; sticky: number };
 export type CapturedMotion = {
   libs: string[]; anims: CapturedAnim[]; transitions: CapturedTransition[]; keyframes: CapturedKeyframes[]; gsap: CapturedTween[]; triggers: CapturedTrigger[];
-  hints: CapturedHints; /** hover changes measured by moving the pointer (refscan), plain words */ hovers?: string[];
+  hints: CapturedHints; /** per-element entrance motion (side, distance, fade, time) measured by scrolling */ entrances?: CapturedEntrance[]; /** hover changes measured by moving the pointer (refscan), plain words */ hovers?: string[];
 };
 
 /** Runs inside the page (ES5, never throws). "load" and "scroll" collect the animations running at that moment into window.__elMotion and return a number;
@@ -85,6 +85,45 @@ for(var a2=0;a2<M.order.length;a2++)out.anims.push(M.anims[M.order[a2]]);
 return out}catch(err){return phase==='final'?null:0}})(${JSON.stringify(phase)})`;
 }
 
+/* ---------------- per-element entrance motion ---------------- */
+
+/** How one group of elements enters on the reference: where it starts (a side and a distance), whether it fades or scales, how long it takes. Measured, not guessed:
+ *  the page is read at load (below the fold, Framer-style appear effects sit in their hidden start state), 220 ms after each scroll stop (how far along they are),
+ *  and at the end (which ones arrived). Hero entrances that already ran before the first read come from the Web Animations capture instead. */
+export type CapturedEntrance = { target: string; from: "left" | "right" | "above" | "below" | "none"; distance: number; fade: boolean; scale?: number; duration?: number; count: number };
+
+/** Runs inside the page (ES5, never throws). "snap" at load (before any scroll), "mid" about 220 ms after each scroll stop, "read" at the end (returns CapturedEntrance[]). */
+export function entranceScript(phase: "snap" | "mid" | "read"): string {
+  return String.raw`(function(phase){try{
+var E=window.__elEnter||(window.__elEnter={els:[],t:0});
+function hint(e){try{var c=String(e.getAttribute('class')||'').trim().split(/\s+/)[0]||'';return (e.tagName.toLowerCase()+(c?'.'+c.slice(0,28):'')).slice(0,40)}catch(x){return ''}}
+function st(e){var s=getComputedStyle(e),tx=0,ty=0,sc=1;var tr=s.translate;if(tr&&tr!=='none'){var p=tr.split(/\s+/);tx=parseFloat(p[0])||0;ty=parseFloat(p[1])||0}
+ var m=s.transform;if(m&&m!=='none'){var mm=/^matrix\(([^)]+)\)/.exec(m);if(mm){var a=mm[1].split(',');sc=parseFloat(a[0])||1;tx+=parseFloat(a[4])||0;ty+=parseFloat(a[5])||0}else{var m3=/^matrix3d\(([^)]+)\)/.exec(m);if(m3){var b=m3[1].split(',');sc=parseFloat(b[0])||1;tx+=parseFloat(b[12])||0;ty+=parseFloat(b[13])||0}}}
+ return {tx:tx,ty:ty,sc:sc,op:parseFloat(s.opacity)}}
+function away(s){return Math.abs(s.tx)>3||Math.abs(s.ty)>3||Math.abs(s.sc-1)>.02||s.op<.95}
+function inview(e){var r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}
+if(phase==='snap'){var all=document.querySelectorAll('body *');for(var i=0;i<all.length&&i<3000&&E.els.length<500;i++){var e=all[i];try{var r=e.getBoundingClientRect();if(r.width<16||r.height<10)continue;var s=st(e);if(!away(s))continue;E.els.push({e:e,pre:s,mid:null})}catch(x){}}return E.els.length}
+if(phase==='mid'){E.els.forEach(function(o){try{if(!o.mid&&inview(o.e))o.mid=st(o.e)}catch(x){}});return 1}
+var g={};E.els.forEach(function(o){try{var en=st(o.e);if(away(en))return;var p=o.pre,dx=p.tx,dy=p.ty,side='none',dist=0;
+ if(Math.abs(dx)>=Math.abs(dy)&&Math.abs(dx)>3){side=dx<0?'left':'right';dist=Math.abs(dx)}else if(Math.abs(dy)>3){side=dy<0?'above':'below';dist=Math.abs(dy)}
+ var dur;if(o.mid){var q=dist>3?1-(Math.abs(side==='left'||side==='right'?o.mid.tx:o.mid.ty)/dist):(p.op<.95?(o.mid.op-p.op)/Math.max(.05,1-p.op):-1);if(q>.05&&q<.95)dur=Math.max(300,Math.min(2400,Math.round(220/q/50)*50))}
+ var k=hint(o.e)+'|'+side+'|'+Math.round(dist/10)*10+'|'+(p.op<.95?1:0);
+ var r=g[k];if(!r){r=g[k]={target:hint(o.e),from:side,distance:Math.round(dist/5)*5,fade:p.op<.95,count:0,ds:[]};if(Math.abs(p.sc-1)>.02)r.scale=Math.round(p.sc*100)/100}r.count++;if(dur)r.ds.push(dur)}catch(x){}});
+var out=[];for(var k2 in g){var r2=g[k2];if(r2.ds.length){r2.ds.sort(function(a,b){return a-b});r2.duration=r2.ds[Math.floor(r2.ds.length/2)]}delete r2.ds;out.push(r2)}
+out.sort(function(a,b){return b.count-a.count});return out.slice(0,40)}catch(err){return phase==='read'?[]:0}})(${JSON.stringify(phase)})`;
+}
+
+/** The entrances as plain sentences for the build prompt: which side, how far, fade, how long, and which kit attribute reproduces it. */
+export function entranceLines(en: CapturedEntrance[] | undefined, max = 14): string[] {
+  const rows = (en ?? []).filter((e) => e.from !== "none" || e.fade || e.scale).slice(0, max);
+  return rows.map((e) => {
+    const side = e.from === "left" ? "slides in from the left" : e.from === "right" ? "slides in from the right" : e.from === "below" ? "rises up from below" : e.from === "above" ? "drops in from above" : e.scale ? "scales in" : "fades in";
+    const attr = e.from === "left" ? "left" : e.from === "right" ? "right" : e.from === "below" ? "down" : e.from === "above" ? "up" : "";
+    const how = attr ? `data-from="${attr}" data-dist="${e.distance}"` : `data-reveal="${e.scale ? "scale" : "fade"}"`;
+    return `${e.target} (${e.count} element${e.count > 1 ? "s" : ""}) ${side}${e.distance ? ` by ${e.distance}px` : ""}${e.fade && e.from !== "none" ? " while fading" : ""}${e.duration ? `, about ${e.duration}ms` : ""}: use ${how}`;
+  });
+}
+
 /** Joins two captures of one page (for example a load capture and an after-scroll capture), without duplicates. */
 export function mergeCaptured(a: CapturedMotion | null | undefined, b: CapturedMotion | null | undefined): CapturedMotion | null {
   if (!a) return b ?? null; if (!b) return a;
@@ -98,6 +137,7 @@ export function mergeCaptured(a: CapturedMotion | null | undefined, b: CapturedM
     gsap: uniq([...a.gsap, ...b.gsap], (x) => JSON.stringify(x), 40),
     triggers: uniq([...a.triggers, ...b.triggers], (x) => JSON.stringify(x), 20),
     hints, hovers: [...new Set([...(a.hovers ?? []), ...(b.hovers ?? [])])],
+    entrances: uniq([...(a.entrances ?? []), ...(b.entrances ?? [])], (x) => `${x.target}|${x.from}|${x.distance}|${x.fade}`, 40),
   };
 }
 
@@ -108,7 +148,7 @@ export type MotionTrigger = "load" | "scroll" | "hover" | "loop";
 export type MotionEffect = { id: string; kind: MotionKind; trigger: MotionTrigger; duration: number; delay: number; easing: string; distance?: number; selectorHint?: string; observed: string };
 export type MotionTheme = {
   source: "reference" | "client" | "default"; libraries: string[];
-  durations: { fast: number; base: number; slow: number }; easings: { standard: string; emphasis: string }; effects: MotionEffect[];
+  durations: { fast: number; base: number; slow: number }; easings: { standard: string; emphasis: string }; effects: MotionEffect[]; /** how each group of elements enters on the reference (side, distance, fade, time) */ entrances?: CapturedEntrance[];
 };
 
 export const DEFAULT_DURATIONS = { fast: 180, base: 400, slow: 700 } as const;
@@ -337,6 +377,8 @@ export function motionThemeFrom(captured: CapturedMotion | null | undefined, cli
     if (r.distance !== undefined) e.distance = r.distance; if (r.selectorHint) e.selectorHint = r.selectorHint;
     return e;
   }) };
+  const ent = (captured?.entrances ?? []).filter((e) => e.from !== "none" || e.fade || e.scale);
+  if (ent.length && !(cm && /none/i.test(cm.overall))) theme.entrances = ent.slice(0, 30);
   return theme;
 }
 
@@ -402,6 +444,8 @@ export function motionThemePrompt(theme: MotionTheme): string {
       L.push(`  ${i + 1}. ${x.kind} on ${x.trigger}${x.duration ? `, ${x.duration}ms` : ""}${x.delay ? ` after ${x.delay}ms` : ""}, ${x.easing}${x.distance ? `, moving ${x.distance}px` : ""}${x.selectorHint ? ` (reference: ${x.selectorHint})` : ""}: ${use}.`);
     });
   } else L.push("- No entrance or scroll effects: only hover and focus changes timed by the tokens.");
+  const entl = entranceLines(theme.entrances);
+  if (entl.length) { L.push("- ENTRANCES MEASURED ON THE REFERENCE, element by element (side, distance, fade, time). Give the matching elements of your page the same entrance with the attribute shown; vary the sides exactly like this, do not use one rise everywhere:"); entl.forEach((x) => L.push(`  * ${x}`)); }
   L.push("- Reduced motion is handled in css/theme.css; keep any motion of your own behind @media (prefers-reduced-motion: no-preference) as well.");
   return L.join("\n");
 }

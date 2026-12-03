@@ -1,5 +1,5 @@
 import type { OpenBrowser } from "./rendercheck";
-import { motionScript, type CapturedMotion } from "./refmotion";
+import { motionScript, entranceScript, type CapturedMotion } from "./refmotion";
 /* The reference BLUEPRINT: what a person sees when they study a page section by section before rebuilding it, read from the live page in a real browser (no AI).
    Screenshots alone lost the structure: an agent saw "a phone and some cards" and wrote a generic section, where Claude, given the same reference, rebuilt the
    composition (a centred phone with four floating cards of named kinds, a plan list with a dark panel of ticks and crosses) and only changed what was in it.
@@ -94,11 +94,12 @@ export async function readBlueprint(b: OpenBrowser, url: string, whose: "referen
   const ev = async <T>(expression: string) => ((await cdp.send("Runtime.evaluate", { expression, returnByValue: true }, s, T)) as { result?: { value?: T } }).result?.value;
   const h = (await ev<number>("document.documentElement.scrollHeight")) ?? 900;
   const live = whose === "reference";   // the real motion is read while the page runs: what moves on load, then what moves at each scroll step
-  if (live) await ev(motionScript("load")).catch(() => undefined);
-  for (let y = 0; y < Math.min(h, 30_000); y += 600) { await ev(`window.scrollTo(0,${y})`); await wait(180); if (live) await ev(motionScript("scroll")).catch(() => undefined); }
+  if (live) { await ev(entranceScript("snap")).catch(() => undefined); await ev(motionScript("load")).catch(() => undefined); }
+  for (let y = 0; y < Math.min(h, 30_000); y += 600) { await ev(`window.scrollTo(0,${y})`); await wait(220); if (live) { await ev(entranceScript("mid")).catch(() => undefined); await ev(motionScript("scroll")).catch(() => undefined); } }
   await wait(800); await ev("window.scrollTo(0,0)"); await wait(400);
   const got = await ev<Omit<Blueprint, "url">>(BLUEPRINT_SCRIPT);
   const motion = live ? await ev<CapturedMotion | null>(motionScript("final")).catch(() => null) : null;
+  if (motion) { const en = await ev<NonNullable<CapturedMotion["entrances"]>>(entranceScript("read")).catch(() => undefined); if (en?.length) motion.entrances = en; }
   const bp: Blueprint = { url, height: got?.height ?? h, libs: got?.libs ?? [], sections: got?.sections ?? [], ...(motion ? { motionCapture: motion } : {}) };
   return { bp, text: blueprintText(bp, whose) };
 }

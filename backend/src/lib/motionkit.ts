@@ -1,4 +1,5 @@
 import type { DraftFile } from "@/db/schema";
+import { SIGNATURE_KIT, SIGNATURE_TRIGGERS } from "./motionkit-signature";
 
 /* The motion kit: our own small, dependency-free, tested building blocks for pages that move the way the best SaaS and product sites do. A scroll-linked step list with
    a sticky menu, tabs that switch product screens, filter chips that filter, counters and progress bars that run when seen, a marquee, reveals, parallax, a header that
@@ -328,6 +329,7 @@ export const KIT: KitModule[] = [
     js: String.raw`function drift(){var els=[].slice.call(d.querySelectorAll('[data-drift]'));if(!els.length||rm)return;var busy=false;function upd(){busy=false;var on=innerWidth>=768;els.forEach(function(e){if(!on){e.style.removeProperty('--drift');return;}var r=e.getBoundingClientRect();if(r.bottom<-200||r.top>innerHeight+200)return;var f=parseFloat(e.getAttribute('data-drift'))||.06;e.style.setProperty('--drift',((r.top+r.height/2-innerHeight/2)*-f).toFixed(1)+'px');});}addEventListener('scroll',function(){if(!busy){busy=true;requestAnimationFrame(upd);}},{passive:true});addEventListener('resize',upd);upd();}`,
     css: String.raw`[data-drift]{translate:0 var(--drift,0px);will-change:translate}
 @media (prefers-reduced-motion:reduce){[data-drift]{translate:none}}` },
+  ...SIGNATURE_KIT,
 ];
 
 /** The UI building blocks for product mockups: always written when any module is used, because the modules animate these. Plain CSS, the site's own variables. */
@@ -436,6 +438,7 @@ export function placeKitHead(head: string, kitHead: string): string {
 }
 
 const TRIGGERS: Record<string, string> = { stagger: "data-stagger", scramble: "data-scramble", reveal: "data-reveal", stepper: "data-stepper", tabs: "data-tabs", filter: "data-filter-group", counters: "data-count", bars: "data-bar", marquee: "data-marquee", parallax: "data-parallax", header: "data-header", typing: "data-typing", flow: "data-flow", spark: "data-spark", dots: "data-dots", orbit: "data-orbit", ruler: "data-ruler", menu: "data-menu", art: "data-art", tilt: "data-tilt", spotlight: "data-spotlight", mesh: "data-mesh", words: "data-words", hscroll: "data-hscroll", compare: "data-compare", magnetic: "data-magnetic", maskreveal: "data-mask", scrollcolor: "data-ground", progress: "data-progress", preloader: "data-preloader", carousel: "data-carousel", aurora: "data-aurora", floaters: "data-floaters", gridmove: "data-gridmove", waves: "data-waves", rays: "data-rays", particles: "data-particles", draw: "data-draw", drift: "data-drift" };
+Object.assign(TRIGGERS, SIGNATURE_TRIGGERS);
 
 /** The kit modules a piece of HTML drives through its data attributes (a stagger needs the reveal module too). */
 export function kitNeeds(html: string): string[] {

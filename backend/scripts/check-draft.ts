@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { probeSite } from "../src/lib/sitecheck";
 import { renderCheck } from "../src/lib/rendercheck";
+import { motionTest } from "../src/lib/motiontest";
 import type { VersionFile } from "../src/db/schema";
 import { hydrateFiles } from "../src/lib/drafthistory";
 
@@ -22,6 +23,9 @@ const [id, out] = process.argv.slice(2);
   const rbad = r.checks.filter((c) => c.status !== "ok");
   console.log(`BROWSER CHECK: ${r.checks.length} checks, ${rbad.length} not ok`);
   for (const c of rbad) console.log(" ", c.status, c.id, "-", (c.detail ?? "").slice(0, 260));
+  const mt = await motionTest(files);
+  console.log(`MOTION TEST: ${mt.available ? mt.checks.length + " checks, " + mt.checks.filter((c) => c.status !== "ok").length + " not ok" : "no browser"}`);
+  for (const c of mt.checks) console.log(" ", c.status, c.id, "-", c.detail.slice(0, 300));
   for (const f of files.filter((x) => x.path.endsWith(".html"))) console.log(`  ${f.path}: ${(f.content.match(/<section\b/g) ?? []).length} sections, ${(f.content.match(/<h1\b/g) ?? []).length} h1, ${(f.content.match(/href="#"/g) ?? []).length} empty links`);
   process.exit(0);
 })();
