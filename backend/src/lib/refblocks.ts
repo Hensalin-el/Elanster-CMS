@@ -1,7 +1,6 @@
 import type { Scan } from "./refscan";
 
-/* SECTION-BY-SECTION COMPARE. Each section of the reference (its blocks, measured in a real browser) is paired with the section of the built page at the same
-   place on the page (by position, as a share of the page height), and the two are compared on what makes a layout: a pinned (sticky) part, the number of columns,
+/* SECTION-BY-SECTION COMPARE. Each section of the reference (its blocks, measured in a real browser) is paired with the section of the built page in order (the best alignment of the two lists), and the two are compared on what makes a layout: a pinned (sticky) part, the number of columns,
    whether it has a picture, drawing or canvas, whether it is dark or light, how many headings it has and how tall it is. Every difference is a gap with the plain
    instruction to close it. Structure only: never the reference's words, files or pictures. */
 
@@ -9,14 +8,29 @@ export type BlockGap = { id: string; severity: "high" | "medium" | "low"; what: 
 type B = Scan["blocks"][number];
 const visual = (b: B) => b.images + b.svgs + b.canvases + b.videos;
 
+/** How alike two sections are on what makes a layout (ground, columns, pictures, pinned, height); higher is more alike. */
+const alike = (r: B, m: B) => (r.dark === m.dark ? 3 : -2) + ((r.cols >= 2) === (m.cols >= 2) ? 1 : -0.5) + ((visual(r) > 0) === (visual(m) > 0) ? 1 : -0.5) + ((r.sticky > 0) === (m.sticky > 0) ? 0.5 : 0) + (m.h / Math.max(1, r.h) > 0.6 && m.h / Math.max(1, r.h) < 1.7 ? 1 : 0);
+/** Pair the sections IN ORDER (the best alignment of the two lists, like comparing two texts): a page much shorter or longer than the reference (long scroll zones, spacers)
+    puts the same section at a different share of the page height, and pairing by position matched the wrong sections. Returns, for every reference section, the index of its partner or -1. */
+export function alignBlocks(r: B[], m: B[]): number[] {
+  const G = -1.5, n = r.length, k = m.length; const sc = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(0)); const bt = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(0));
+  for (let i = 1; i <= n; i++) { sc[i][0] = i * G; bt[i][0] = 1; } for (let j = 1; j <= k; j++) { sc[0][j] = j * G; bt[0][j] = 2; }
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= k; j++) {
+    const d = sc[i - 1][j - 1] + alike(r[i - 1], m[j - 1]), u = sc[i - 1][j] + G, l = sc[i][j - 1] + G;
+    if (d >= u && d >= l) { sc[i][j] = d; bt[i][j] = 0; } else if (u >= l) { sc[i][j] = u; bt[i][j] = 1; } else { sc[i][j] = l; bt[i][j] = 2; }
+  }
+  const out = new Array<number>(n).fill(-1); let i = n, j = k;
+  while (i > 0 || j > 0) { const t = bt[i][j]; if (i > 0 && j > 0 && t === 0) { out[i - 1] = j - 1; i--; j--; } else if (i > 0 && (j === 0 || t === 1)) i--; else j--; }
+  return out;
+}
+
 export function compareBlocks(ref: Scan, mine: Scan): BlockGap[] {
   const out: BlockGap[] = [];
   if (!ref.blocks?.length || !mine.blocks?.length) return out;
-  const rH = Math.max(1, ref.height), mH = Math.max(1, mine.height);
+  const pair = alignBlocks(ref.blocks, mine.blocks), rH = Math.max(1, ref.height);
   ref.blocks.forEach((rb, i) => {
     const centre = (rb.y + rb.h / 2) / rH;
-    let best: B | null = null, bestD = 1;
-    for (const mb of mine.blocks) { const d = Math.abs((mb.y + mb.h / 2) / mH - centre); if (d < bestD) { bestD = d; best = mb; } }
+    const best: B | null = pair[i] >= 0 ? mine.blocks[pair[i]] : null;
     if (!best) return;
     const n = i + 1; const where = `Section ${n} (${Math.round(centre * 100)}% down the page)`;
     const push = (key: string, severity: BlockGap["severity"], what: string, r: string, m: string, fix: string) => out.push({ id: `compare-section-${n}-${key}`, severity, what: `${where}: ${what}`, ref: r, mine: m, fix, at: n });
