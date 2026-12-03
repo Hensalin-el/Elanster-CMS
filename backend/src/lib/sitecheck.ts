@@ -6,6 +6,7 @@ import type { briefSchema } from "./aibrief";
 import { pictureUses } from "./uniquepictures";
 import { htmlPages, resolveLink } from "./pagemanager";
 import { imageSlots } from "./draftassets";
+import { strayTints } from "./straytint";
 import { missingFiles } from "./clonerepair";
 import { brandCheck, contrastIssues } from "./brand";
 import { contactCheck } from "./contactbind";
@@ -112,6 +113,7 @@ export function probeSite(files: DraftFile[], brief?: Partial<Pick<Brief, "color
 
   // Design and contact: the client's colour is actually used, obvious contrast mistakes, and no reference phone/email/social left behind.
   if (brief?.color) { const b = brandCheck(files, brief.color); add("brand", "Design", b.status, "Brand colour", b.detail); }
+  { const st = strayTints(files, brief?.color); add("stray-tint", "Design", st.stray.length ? "warn" : "ok", "Only the client colour family", st.stray.length ? `Background tint(s) ${st.stray.join(", ")} are far from the brand colour ${st.brand}; they look copied from the reference. Use a light tint of the brand colour or a neutral grey instead.` : "Light backgrounds stay in the brand colour family."); }
   const contrast = contrastIssues(files);
   add("contrast", "Design", contrast.length ? "warn" : "ok", "Text contrast",
     contrast.length ? `${contrast.length} rule(s) put text below the readable contrast (${list(contrast.map((c) => `${c.selector} ${c.ratio}:1`), 3)}). Light text on a light surface or dark on dark is the usual cause.` : "No obvious low-contrast text colours were found in the styles.");

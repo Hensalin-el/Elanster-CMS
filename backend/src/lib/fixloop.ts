@@ -12,7 +12,7 @@ import { preserved } from "./finalverify";
 import { addKitModules } from "./motionkit";
 
 type Brief = NonNullable<Parameters<typeof probeSite>[1]> & { name?: string };
-const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|carousel|alt|h1|desc|slop|contrast|counter-format|h1-long|brand|brackets|compare-.+|motion-.+)$/;
+const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|carousel|alt|h1|desc|slop|contrast|counter-format|stray-tint|h1-long|brand|brackets|compare-.+|motion-.+)$/;
 const MAX_CHARS = 140_000;
 const score = (cs: Check[]) => cs.reduce((n, c) => n + (c.status === "fail" ? 3 : c.status === "warn" ? 1 : 0), 0);
 // a check can stay "fail" while a pass fixes most of what it flags: count the issues named in the details too, and never accept a pass that makes any single check worse
