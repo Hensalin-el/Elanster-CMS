@@ -5,6 +5,7 @@ import { assertPublicUrl } from "./netguard";
 import { fontsReady, openBrowser } from "./rendercheck";
 import { motionScript, entranceScript, type CapturedMotion } from "./refmotion";
 import { HERO_TRACK, heroMoves, heroTimelineLines, type HeroTrack } from "./refhero";
+import { FRAME_PROBE, frameLines, type Frame } from "./refframe";
 import { COMPONENT_PROBE, componentLines, type SeenComponent } from "./refcomponents";
 
 /* Reads a LIVE reference the way a designer does: in a real browser that runs the page, not from its raw HTML (which for a builder site such as Framer looks nearly empty: a
@@ -149,8 +150,9 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     const captured = await evalv<CapturedMotion | null>(motionScript("final")).catch(() => null);
     if (captured) { captured.hovers = hovers; const en = await evalv<NonNullable<CapturedMotion["entrances"]>>(entranceScript("read")).catch(() => undefined); if (en?.length) captured.entrances = en; }
     const compSeen = await evalv<SeenComponent[]>(COMPONENT_PROBE).catch(() => undefined); const compLines = componentLines(compSeen);
+    const frameSeen = await evalv<Frame>(FRAME_PROBE).catch(() => undefined); const frameText = frameLines(frameSeen);
     await open(390, 844); await shot("phone, top of the page", true);
-    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload, heroLines.join("\n"), compLines.join("\n")].filter(Boolean).join("\n") : "", ...(heroLines.length ? { heroTimeline: heroLines } : {}), ...(compSeen?.length ? { components: compSeen } : {}), scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
+    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload, heroLines.join("\n"), compLines.join("\n"), frameText.join("\n")].filter(Boolean).join("\n") : "", ...(heroLines.length ? { heroTimeline: heroLines } : {}), ...(compSeen?.length ? { components: compSeen } : {}), scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
   } catch (e) { return { available: true, shots, facts: "", error: (e as Error).message }; }
   finally { await b.close(); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }

@@ -33,6 +33,8 @@ import { serviceQueries, ANTI_SLOP, ARCHITECTURE, CONTENT_MAPPING, CONTENT_RESEA
 import type { Ref } from "./framerrefs";
 import { ICON_TEXT, VECTOR_TEXT, SAMPLE_TEXT } from "./iconset";
 import { uniquePictures } from "./uniquepictures";
+import { compareFacts } from "./refframe";
+import { repairRails } from "./rails";
 import { motionTest } from "./motiontest";
 
 /* A fresh website in a reference's design, written from the client's own content: the way it works when a person looks at a site and builds a new one.
@@ -263,6 +265,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
     const js = files.find((f) => f.path === "js/kit.js")?.content ?? ""; const miss = js ? kitNeeds(files.filter((f) => !f.b64 && /\.html?$/i.test(f.path)).map((f) => f.content).join("\n")).filter((id) => !js.includes("function " + id + "(")) : [];
     if (miss.length) { const added = addKitModules(files, miss); files.length = 0; files.push(...added); notes.push(`Motion kit modules the pages use but the plan had not chosen were added: ${miss.join(", ")}.`); } }
   { const pr = pruneKit(files); const kept = [...pr.files]; files.length = 0; files.push(...kept); if (pr.removed.length) notes.push(`Motion kit modules chosen but not used by any page were not shipped: ${pr.removed.join(", ")}.`); }
+  { const rr = repairRails(files); if (rr.fixed) { const kept = [...rr.files]; files.length = 0; files.push(...kept); notes.push("Side lines made continuous by code: drawn once for the whole page instead of per section."); } }
   { const rs = repairSections(files); if (rs.fixed.length) { const kept = [...rs.files]; files.length = 0; files.push(...kept); notes.push(`Fixed by code, no AI: ${rs.fixed.length} small repairs (nav names, skip links, FAQ links).`); } }   // what code can fix with certainty never goes to the AI fixer
   { const sd = safeDataUris(files); const kept = [...sd.files]; files.length = 0; files.push(...kept); if (sd.fixed) notes.push(`${sd.fixed} inline picture address(es) had raw < or > characters that break page parsers; they were encoded.`); }
   const textFiles = files.filter((f) => !f.b64 && !/^(js|css)\/vendor\//.test(f.path)); const ok = checkFiles(textFiles.map((f) => ({ path: f.path, content: f.content })));
@@ -272,7 +275,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   // measure the built site against the reference the same way (a real browser), so the fix step is told the measured differences, not just "make it closer"
   const measure = async (fs: DraftFile[]): Promise<Gap[]> => {
     if (!intel.scan) return [];
-    try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }) : []; } catch { return []; }
+    try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }).concat(compareFacts(intel.facts, m.facts)) : []; } catch { return []; }
   };
   let gapsBefore: Gap[] = [];
   { const sb = boostScroll(out); out = sb.files; if (sb.added) notes.push(`${sb.added} more content block(s) now respond to scroll.`); }

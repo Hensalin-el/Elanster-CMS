@@ -1,0 +1,68 @@
+/* The reference's FRAME: the thin lines and patterns that give a page its structure and that a plain rebuild forgets. A probe runs in the scanned page (ES5, never
+   throws) and measures: vertical rails on both sides of the content column, horizontal hairlines between sections, thin line elements that run down the page,
+   and a repeating grid, stripe or dot background. The result becomes plain instructions for the build ("draw the same lines"). Only geometry and the kind of
+   line are reported: never the reference's words, files or pictures. */
+
+export type Frame = {
+  rails?: { left: number; right: number; width: number; color: string; tall: number };
+  lines?: { xs: number[]; count: number };
+  rules?: { sections: number; total: number };
+  pattern?: { kind: string; size: number };
+};
+
+export const FRAME_PROBE = String.raw`(function(){var o={};try{
+var vw=innerWidth,vh=innerHeight,H=Math.max(document.documentElement.scrollHeight,vh);
+function R(e){return e.getBoundingClientRect()}
+function vis(c){var m=/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c||'');return !!m&&(m[4]===undefined||+m[4]>.05)}
+function hx(c){var m=/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c||'');if(!m)return'';function h(n){n=(+n).toString(16);return n.length<2?'0'+n:n}return '#'+h(m[1])+h(m[2])+h(m[3])}
+var els=document.querySelectorAll('body *'),n=Math.min(els.length,2500);
+var rail=null,rules=0,secRules=0,xs=[],lineEls=0,pat=null;
+for(var i=0;i<n;i++){var e=els[i],cs=getComputedStyle(e),r=R(e);
+ if(r.width<=0||r.height<=0)continue;
+ if(!rail&&r.width>vw*.5&&r.height>Math.min(H*.5,vh*1.5)&&parseFloat(cs.borderLeftWidth)>=1&&cs.borderLeftStyle!=='none'&&vis(cs.borderLeftColor)&&parseFloat(cs.borderRightWidth)>=1&&cs.borderRightStyle!=='none'&&vis(cs.borderRightColor)){rail={left:Math.round(r.left),right:Math.round(r.right),width:parseFloat(cs.borderLeftWidth),color:hx(cs.borderLeftColor),tall:Math.round(r.height)}}
+ if(r.width<=3&&r.height>vh*1.2&&vis(cs.backgroundColor)){lineEls++;if(xs.length<8)xs.push(Math.round(r.left))}
+ if(r.width>vw*.6&&parseFloat(cs.borderTopWidth)>=1&&cs.borderTopStyle!=='none'&&vis(cs.borderTopColor)){rules++;if(e.tagName==='SECTION'||e.tagName==='FOOTER'||e.tagName==='HEADER')secRules++}
+ else if(r.width>vw*.6&&r.height<=2&&vis(cs.backgroundColor)&&e.children.length===0)rules++;
+ if(!pat){var bi=cs.backgroundImage||'',bs=cs.backgroundSize||'';var sz=/(\d+(?:\.\d+)?)px/.exec(bs);var s=sz?+sz[1]:0;
+  if(bi.indexOf('repeating-linear-gradient')>=0||bi.indexOf('repeating-radial-gradient')>=0)pat={kind:bi.indexOf('radial')>=0?'dots':'stripes',size:s||16};
+  else if(bi.indexOf('gradient')>=0&&s>0&&s<=120&&r.width>vw*.3&&r.height>200)pat={kind:'grid',size:s};
+ }
+}
+if(rail)o.rails=rail;
+if(lineEls>=2)o.lines={xs:xs,count:lineEls};
+if(rules>=2)o.rules={sections:secRules,total:rules};
+if(pat)o.pattern=pat;
+}catch(err){}return o})()`;
+
+/** Plain instructions for the build prompt. Empty when the reference has no such lines. */
+export function frameLines(f: Frame | null | undefined): string[] {
+  if (!f || typeof f !== "object") return [];
+  const out: string[] = [];
+  if (f.rails) out.push(`- vertical rails: the content column has a ${f.rails.width}px line on its left and right edge (${f.rails.left}px and ${f.rails.right}px on a 1440px screen, ${f.rails.color || "a light hairline"}) running the whole height of the page; draw the same two lines on every section (border-inline on the page wrapper, a neutral tint of OUR palette), and keep them in the dark sections too (lighter line).`);
+  if (f.lines) out.push(`- ${f.lines.count} thin vertical line element(s) run down the page (at ${f.lines.xs.slice(0, 6).join(", ")}px): draw them as 1px absolutely positioned lines or a column grid behind the sections.`);
+  if (f.rules) out.push(`- horizontal hairlines: ${f.rules.total} full-width line(s) (${f.rules.sections} on section edges): put a 1px border-top on each section and the footer, same neutral tint.`);
+  if (f.pattern) out.push(`- a repeating ${f.pattern.kind} background of about ${f.pattern.size}px behind a block or the hero: draw it in CSS (repeating-linear-gradient or a small inline SVG pattern) in a very faint tint of OUR palette.`);
+  return out.length ? ["FRAME LINES MEASURED ON THE REFERENCE (part of its look; a rebuild without them looks unfinished, so draw them; use OUR colours, not the reference's):", ...out] : [];
+}
+
+/* Compare what the reference's page shows (frame lines, ready components) with what the built page shows, from the facts text both scans produced.
+   Anything the reference has and the build lacks becomes a measured gap for the fix step ("compare-" ids), with the instruction for the ready component. */
+type G = { id: string; severity: "high" | "medium" | "low"; what: string; ref: string; mine: string; fix: string };
+const FRAME_KEYS: { id: string; re: RegExp; what: string; fix: string; severity: G["severity"] }[] = [
+  { id: "compare-frame-rails", re: /- vertical rails:/, what: "Side lines are missing", severity: "high", fix: "Draw one continuous line pair on the left and right edge of the content column for the whole page height (body::before, position absolute, full height, 1px, neutral tint), on top of every section, header and footer." },
+  { id: "compare-frame-lines", re: /- \d+ thin vertical line/, what: "Thin vertical lines are missing", severity: "medium", fix: "Draw the thin vertical lines or column grid behind the sections as 1px lines." },
+  { id: "compare-frame-hairlines", re: /- horizontal hairlines:/, what: "Section hairlines are missing", severity: "medium", fix: "Give each section and the footer a 1px border-top in a neutral tint." },
+  { id: "compare-frame-pattern", re: /- a repeating (grid|dots|stripes) background/, what: "A repeating grid or stripe background is missing", severity: "medium", fix: "Draw the repeating background in CSS (repeating-linear-gradient or a small inline SVG pattern) in a very faint tint of the client palette behind the same block." },
+];
+const COMP_FIX: Record<string, string> = {
+  dust: "use the kit's data-dust on the statement or hero section (dark field, content above it)", bigtitle: "add the huge muted section titles with data-bigtitle", accordion: "use the kit's data-accordion for the services",
+  marquee: "add a looping ticker with data-marquee", scrollwords: "use data-scrollwords on the big statement", poly: "use data-poly for the floating faceted shapes",
+};
+export function compareFacts(refFacts: string, mineFacts: string): G[] {
+  const out: G[] = [];
+  for (const k of FRAME_KEYS) if (k.re.test(refFacts) && !k.re.test(mineFacts)) out.push({ id: k.id, severity: k.severity, what: k.what, ref: "present", mine: "missing", fix: k.fix });
+  const comps = (t: string) => new Set([...t.matchAll(/^- (dust|bigtitle|accordion|marquee|scrollwords|poly): the reference has/gm)].map((m) => m[1]));
+  const mine = comps(mineFacts);
+  for (const c of comps(refFacts)) if (!mine.has(c)) out.push({ id: `compare-component-${c}`, severity: "medium", what: `The ${c} component is missing`, ref: "present", mine: "missing", fix: COMP_FIX[c] });
+  return out;
+}

@@ -1,4 +1,5 @@
 import type { DraftFile } from "@/db/schema";
+import { repairRails } from "./rails";
 import type { z } from "zod";
 import type { briefSchema } from "./aibrief";
 import type { AIImage } from "./ai";
@@ -51,6 +52,7 @@ export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?
           const links: [RegExp, string, string][] = [[/css\/kit\.css/, '<link rel="stylesheet" href="css/kit.css">', "</head>"], [/js\/kit\.js/, '<script src="js/kit.js" defer></script>', "</body>"]];
           for (const [re, tag, at] of links) if (re.test(old.content) && !re.test(content)) content = content.includes(at) ? content.replace(at, tag + "\n" + at) : content + tag;
         }
+        if (path === "css/style.css") { const rr = repairRails([{ path, content } as never]); if (rr.fixed) content = rr.files[0].content; }   // side lines stay one continuous pair
         const next = state.files.some((f) => f.path === path) ? state.files.map((f) => (f.path === path ? { ...f, content } : f)) : [...state.files, { path, content }];
         const ok = checkFiles(next.filter((f) => !f.b64 && !isVendor(f.path)).map((f) => ({ path: f.path, content: f.content })));
         if (!ok.ok) return { text: `Rejected: ${ok.error}` };
