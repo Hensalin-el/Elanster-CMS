@@ -55,28 +55,52 @@ export const DRAWN = /\b(ai[- ]?generated|ai[- ]art|generative|midjourney|stable
 
 export const NOT_PHOTO = /\b(museum|exhibit\w*|screenshot|screen ?shot|second ?life|virtual|in-?world|video ?game|gaming|minecraft|map|atlas|poster|flyer|logo|diagram|chart|infographic|statue|sculpture|monument|coin|stamp|manuscript|engraving|lithograph|etching|document|newspaper|locomotive|railway|train car|ca\. ?1\d{3}|1[0-8]\d\d)\b/i;
 
+/** An art gallery, museum or craft shop is ABOUT paintings, statues and exhibits: the "drawn" and "museum" refusals below would throw out every useful picture for it. */
+export const ART_KIND = /\b(art|gallery|museum|exhibition|paintings?|sculpture|handicrafts?|crafts?|artisans?|carvings?)\b/i;
+type Cand = { url: string; creator?: string; title?: string; foreign_landing_url?: string; tags?: { name?: string }[]; license: string };
+const J = async <T>(url: string, headers: Record<string, string> = {}): Promise<T | null> => { try { const r = await fetch(url, { headers: { "User-Agent": UA, accept: "application/json", ...headers }, signal: AbortSignal.timeout(12_000) }); return r.ok ? ((await r.json()) as T) : null; } catch { return null; } };
+
+/** Free-photo sources, tried together and interleaved so one platform never fills the page alone. Openverse and Wikimedia Commons need no key;
+    Pexels, Pixabay and Unsplash switch on when PEXELS_API_KEY, PIXABAY_API_KEY or UNSPLASH_ACCESS_KEY is set (each is a free key). Only pictures that
+    may be used on a business site without asking (CC0 / public domain / the platform's own free licence) are taken. */
+export async function photoCandidates(query: string): Promise<Cand[]> {
+  const q = query.slice(0, 100);
+  const sources: Promise<Cand[]>[] = [
+    (async () => { const j = await J<{ results?: Cand[] }>(`${API}?${new URLSearchParams({ q, license: "cc0", mature: "false", page_size: "20", category: "photograph" })}`); return (j?.results ?? []).map((x) => ({ ...x, license: "CC0 (public domain)" })); })(),
+    (async () => {
+      const j = await J<{ query?: { pages?: Record<string, { title?: string; imageinfo?: { thumburl?: string; url?: string; extmetadata?: Record<string, { value?: string }> }[] }> } }>(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", generator: "search", gsrnamespace: "6", gsrsearch: `${q} filetype:bitmap`, gsrlimit: "20", prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "1600", origin: "*" })}`);
+      return Object.values(j?.query?.pages ?? {}).flatMap((p) => { const i = p.imageinfo?.[0]; const lic = i?.extmetadata?.LicenseShortName?.value ?? ""; if (!i?.thumburl || !/^(cc0|public domain|pd\b|cc[- ]?zero)/i.test(lic)) return []; return [{ url: i.thumburl, title: (p.title ?? "").replace(/^File:/, "").replace(/\.\w+$/, ""), creator: (i.extmetadata?.Artist?.value ?? "").replace(/<[^>]*>/g, "").slice(0, 60) || "Wikimedia Commons", foreign_landing_url: `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title ?? "")}`, tags: [], license: lic }]; });
+    })(),
+  ];
+  const pexels = process.env.PEXELS_API_KEY, pixabay = process.env.PIXABAY_API_KEY, unsplash = process.env.UNSPLASH_ACCESS_KEY;
+  if (pexels) sources.push((async () => { const j = await J<{ photos?: { src?: { large2x?: string; large?: string }; photographer?: string; alt?: string; url?: string }[] }>(`https://api.pexels.com/v1/search?${new URLSearchParams({ query: q, per_page: "20", orientation: "landscape" })}`, { Authorization: pexels }); return (j?.photos ?? []).map((p) => ({ url: p.src?.large2x ?? p.src?.large ?? "", title: p.alt, creator: p.photographer, foreign_landing_url: p.url, tags: [], license: "Pexels licence (free to use)" })); })());
+  if (pixabay) sources.push((async () => { const j = await J<{ hits?: { largeImageURL?: string; user?: string; tags?: string; pageURL?: string }[] }>(`https://pixabay.com/api/?${new URLSearchParams({ key: pixabay, q, image_type: "photo", per_page: "20", safesearch: "true", orientation: "horizontal" })}`); return (j?.hits ?? []).map((p) => ({ url: p.largeImageURL ?? "", title: p.tags, creator: p.user, foreign_landing_url: p.pageURL, tags: (p.tags ?? "").split(",").map((n) => ({ name: n.trim() })), license: "Pixabay licence (free to use)" })); })());
+  if (unsplash) sources.push((async () => { const j = await J<{ results?: { urls?: { regular?: string }; user?: { name?: string }; alt_description?: string; links?: { html?: string } }[] }>(`https://api.unsplash.com/search/photos?${new URLSearchParams({ query: q, per_page: "20", orientation: "landscape", content_filter: "high" })}`, { Authorization: `Client-ID ${unsplash}` }); return (j?.results ?? []).map((p) => ({ url: p.urls?.regular ?? "", title: p.alt_description ?? "", creator: p.user?.name, foreign_landing_url: p.links?.html, tags: [], license: "Unsplash licence (free to use)" })); })());
+  const lists = (await Promise.all(sources)).map((l) => l.filter((c) => c.url));
+  const mixed: Cand[] = []; for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) mixed.push(l[i]);
+  return mixed;
+}
+
 export async function findStockPhotos(query: string, count: number, kind?: string): Promise<StockPhoto[]> {
   const out: StockPhoto[] = [];
   try {
-    const url = `${API}?${new URLSearchParams({ q: query.slice(0, 100), license: "cc0", mature: "false", page_size: String(20), category: "photograph" })}`;
-    const r = await fetch(url, { headers: { "User-Agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
-    if (!r || !r.ok) return [];
-    const j = (await r.json()) as { results?: { url: string; creator?: string; title?: string; foreign_landing_url?: string; tags?: { name?: string }[] }[] };
-    for (const item of j.results ?? []) {
+    const art = ART_KIND.test(kind ?? query);
+    for (const item of await photoCandidates(query)) {
       if (out.length >= count) break;
       if (!item.url || !photoOkFor(query, item, kind)) continue;
       // "photograph" results still include AI pictures and drawings (a cartoon café slipped into a build): a site needs real photos
-      if (DRAWN.test(item.title ?? "") || (item.tags ?? []).some((t) => DRAWN.test(t.name ?? ""))) continue;
+      if (!art && (DRAWN.test(item.title ?? "") || (item.tags ?? []).some((t) => DRAWN.test(t.name ?? "")))) continue;
       // nor things that are never a business's own photo: a museum exhibit, a screenshot of a virtual world, a map, a poster (a "Private events"
-      // search returned a train museum and a Second Life screenshot)
-      if (NOT_PHOTO.test(`${item.title ?? ""} ${(item.tags ?? []).map((t) => t.name ?? "").join(" ")}`)) continue;
+      // search returned a train museum and a Second Life screenshot). A map, screenshot or logo is still refused for an art site.
+      const label = `${item.title ?? ""} ${(item.tags ?? []).map((t) => t.name ?? "").join(" ")}`;
+      if (art ? /\b(screenshot|screen ?shot|second ?life|virtual|video ?game|minecraft|map|atlas|flyer|logo|diagram|chart|infographic|coin|stamp|manuscript|document|newspaper)\b/i.test(label) : NOT_PHOTO.test(label)) continue;
       try {
         const img = await safeFetch(item.url, { maxBytes: 6_000_000, timeoutMs: 10_000, httpsOnly: true });
         if (!img.ok) continue;
         const type = sniffImage(img.buf); if (!type || !(type in EXT)) continue;
         out.push({
           path: `images/stock-${out.length + 1}.${EXT[type]}`, content: img.buf.toString("base64"), b64: true,
-          credit: `"${(item.title ?? "Untitled").slice(0, 120)}" by ${(item.creator ?? "unknown").slice(0, 60)}, CC0 (public domain)${item.foreign_landing_url ? ` — ${item.foreign_landing_url}` : ""}`,
+          credit: `"${(item.title ?? "Untitled").slice(0, 120)}" by ${(item.creator ?? "unknown").slice(0, 60)}, ${item.license}${item.foreign_landing_url ? ` — ${item.foreign_landing_url}` : ""}`,
         });
       } catch { /* this one didn't download cleanly; try the next result instead of failing the whole search */ }
     }
