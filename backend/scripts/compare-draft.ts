@@ -7,6 +7,7 @@ import { scanReference } from "../src/lib/refscan";
 import { compareScans } from "../src/lib/refcompare";
 import { compareFacts } from "../src/lib/refframe";
 import { compareBlocks } from "../src/lib/refblocks";
+import { measureMotion, compareMotion } from "../src/lib/motiondiff";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { withServedSite } from "../src/lib/rendercheck";
 import type { VersionFile } from "../src/db/schema";
@@ -24,6 +25,9 @@ const pick = (facts: string, re: RegExp) => facts.split("\n").filter((l) => re.t
   console.log(`# Compare: draft ${id} vs ${refUrl}\n`);
   console.log(`Sections: reference ${secs(ref.facts)}, built ${secs(mine.facts)}`);
   const gaps = compareScans(ref.scan, mine.scan, ref.motionRows ?? [], mine.motionRows ?? [], { refPreloader: ref.preloader, minePreloader: mine.preloader }).concat(compareBlocks(ref.scan, mine.scan)).concat(compareFacts(ref.facts, mine.facts, files.filter((x) => !x.b64 && /\.html?$/i.test(x.path)).map((x) => x.content).join(String.fromCharCode(10))));
+  const rm = await measureMotion(refUrl); const mm = await withServedSite(files, (base, home) => measureMotion(`${base}/${home}`, { allowLocal: true }));
+  console.log("\nAnimation, reference:", JSON.stringify(rm)); console.log("Animation, built:    ", JSON.stringify(mm));
+  if (rm && mm) gaps.push(...compareMotion(rm, mm));
   console.log(`\nGaps (${gaps.length}):`);
   for (const g of gaps) console.log(`- [${g.severity}] ${g.what}: reference ${g.ref}; built ${g.mine}. Fix: ${g.fix}`);
   const lines = (f: string) => pick(f, /^- (vertical rails|\d+ thin vertical|horizontal hairlines|a repeating)|^- \w+: the reference has/);

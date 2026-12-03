@@ -34,6 +34,7 @@ import type { Ref } from "./framerrefs";
 import { ICON_TEXT, VECTOR_TEXT, SAMPLE_TEXT } from "./iconset";
 import { uniquePictures } from "./uniquepictures";
 import { compareFacts } from "./refframe";
+import { measureMotion, compareMotion, type MotionSummary } from "./motiondiff";
 import { compareBlocks } from "./refblocks";
 import { repairRails } from "./rails";
 import { motionTest } from "./motiontest";
@@ -278,9 +279,13 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
     if (!intel.scan) return [];
     try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }).concat(compareBlocks(intel.scan, m.scan)).concat(compareFacts(intel.facts, m.facts, fs.filter((x) => !x.b64 && /\.html?$/i.test(x.path)).map((x) => x.content).join(String.fromCharCode(10)))) : []; } catch { return []; }
   };
+  let refMotion: MotionSummary | null | undefined;
+  const motionGaps = async (fs: DraftFile[]): Promise<Gap[]> => {
+    try { if (refMotion === undefined) refMotion = await measureMotion(ref.url); if (!refMotion) return []; const mm = await withServedSite(fs, (base, home) => measureMotion(`${base}/${home}`, { allowLocal: true })); return mm ? compareMotion(refMotion, mm) : []; } catch { return []; }
+  };
   let gapsBefore: Gap[] = [];
   { const sb = boostScroll(out); out = sb.files; if (sb.added) notes.push(`${sb.added} more content block(s) now respond to scroll.`); }
-  if (intel.scan) { step("Comparing the built site with the reference"); gapsBefore = await measure(out); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
+  if (intel.scan) { step("Comparing the built site with the reference"); gapsBefore = (await measure(out)).concat(await motionGaps(out)); if (gapsBefore.length) notes.push(`Measured differences from the reference before the fix step:\n${gapText(gapsBefore)}`); }
   { step("Checking the design and fixing what is off"); const fx = await fixLoop(out, brief, { onStep: o.onStep, system: SYS, extra: gapChecks(gapsBefore), keep: refKeeps(intel.facts), ...(intel.scan ? { probeMore: async (f) => (await motionTest(f)).checks } : {}) }); out = fx.files; notes.push(...fx.notes); }
   // an agent with tools looks at the site (files, checks, screenshots, the reference) and fixes what a person would see; kept only if the checks improve
   if (agentEnabled()) { step("A reviewer is looking at the site and fixing what is off"); const ag = await agentRefine(out, brief, { system: SYS, refName: ref.name, facts: intel.facts, cover: intel.cover, screens: screenPics.slice(0, 3), pages: refShots.filter((_, i) => !/later|phone/.test(intel.shotLabels?.[i] ?? "")), onStep: o.onStep }); out = ag.files; notes.push(...ag.notes); }
@@ -309,7 +314,7 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   let behaviour: Awaited<ReturnType<typeof behaviourChecks>> | undefined;
   try { step("Using the built pages in a browser"); behaviour = await behaviourChecks(out); } catch { behaviour = undefined; }
   for (const c of behaviour?.checks ?? []) if (c.status !== "ok") notes.push(`Built page test: ${c.label}. ${c.detail}`);
-  const gapsAfter: Gap[] | undefined = intel.scan ? await measure(out) : undefined;
+  const gapsAfter: Gap[] | undefined = intel.scan ? (await measure(out)).concat(await motionGaps(out)) : undefined;
   if (gapsAfter?.length) notes.push(`Measured differences from the reference after the fix step: ${gapsAfter.map((g) => g.what).join("; ")}.`);
   const tr = contract.technical_requirements;
   return { files: out, notes, plan: { pages, design: plan.design }, report: deliveryReport(out, brief, notes, pages, { render, verify: verdicts, gaps: gapsAfter, behaviour: behaviour?.available ? { checks: behaviour.checks, ran: behaviour.ran } : undefined, backend: { required: tr.backend_required, integrations: tr.integrations_not_configured, outputType: tr.output_type } }), contract };
