@@ -41,11 +41,16 @@ export async function agentRefine(files: DraftFile[], brief: Brief, o: { system?
       run: async (a) => { const f = text().find((x) => x.path === String(a.path)); if (!f) return { text: `No text file called ${String(a.path)}.` }; return { text: f.content.length > 60_000 ? f.content.slice(0, 60_000) + "\n[cut: file is longer]" : f.content }; } },
     { name: "write_file", description: "Replace one HTML, CSS or JS file with its COMPLETE new content. Rejected if it breaks the site's rules.", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
       run: async (a) => {
-        const path = String(a.path), content = String(a.content ?? "");
+        const path = String(a.path); let content = String(a.content ?? "");
         if (!EDITABLE.test(path) || isVendor(path)) return { text: `You may only write the site's own html, css and js files (not ${path}).` };
         if (!content.trim()) return { text: "Empty content was rejected." };
         const old = state.files.find((f) => f.path === path);
         if (old && !old.b64 && /\.html?$/i.test(path) && /<html[\s>]/i.test(old.content) && !/<html[\s>]/i.test(content)) return { text: `Rejected: ${path} is a complete page (<html>, head, header, footer). Write the COMPLETE page, not only its sections: read_file it first and change only what the problem names.` };
+        // a page rewritten from scratch must keep the motion kit links the build added (without them nothing enters and the motion test fails)
+        if (old && !old.b64 && /\.html?$/i.test(path) && /<html[\s>]/i.test(content)) {
+          const links: [RegExp, string, string][] = [[/css\/kit\.css/, '<link rel="stylesheet" href="css/kit.css">', "</head>"], [/js\/kit\.js/, '<script src="js/kit.js" defer></script>', "</body>"]];
+          for (const [re, tag, at] of links) if (re.test(old.content) && !re.test(content)) content = content.includes(at) ? content.replace(at, tag + "\n" + at) : content + tag;
+        }
         const next = state.files.some((f) => f.path === path) ? state.files.map((f) => (f.path === path ? { ...f, content } : f)) : [...state.files, { path, content }];
         const ok = checkFiles(next.filter((f) => !f.b64 && !isVendor(f.path)).map((f) => ({ path: f.path, content: f.content })));
         if (!ok.ok) return { text: `Rejected: ${ok.error}` };
