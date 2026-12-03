@@ -48,7 +48,8 @@ export function photoOkFor(query: string, item: PhotoItem, kind?: string): boole
 /** Same check as photoOkFor, deciding church-or-not from the query alone (the older call). */
 export function photoOk(query: string, item: PhotoItem): boolean { return photoOkFor(query, item); }
 
-export type StockPhoto = { path: string; content: string; b64: true; credit: string };
+/** `thumb` (base64, small) and `title` let an AI builder SEE what it got and drop an off-subject picture. */
+export type StockPhoto = { path: string; content: string; b64: true; credit: string; title?: string; thumb?: string; thumbType?: "image/png" | "image/jpeg" | "image/webp" };
 
 /** `kind` (the site's kind of business) decides which safety rules apply; leave it out to decide from the query. */
 export const DRAWN = /\b(ai[- ]?generated|ai[- ]art|generative|midjourney|stable[- ]diffusion|dall[- ]?e|illustrat\w*|cartoon\w*|anime|manga|drawing|drawn|painting|painted|watercolou?r|digital[- ]art|render(?:ed|ing)?|3d|cgi|clip[- ]?art|vector|sketch\w*|comic\w*|artwork)\b/i;
@@ -57,7 +58,7 @@ export const NOT_PHOTO = /\b(museum|exhibit\w*|screenshot|screen ?shot|second ?l
 
 /** An art gallery, museum or craft shop is ABOUT paintings, statues and exhibits: the "drawn" and "museum" refusals below would throw out every useful picture for it. */
 export const ART_KIND = /\b(art|gallery|museum|exhibition|paintings?|sculpture|handicrafts?|crafts?|artisans?|carvings?)\b/i;
-type Cand = { url: string; creator?: string; title?: string; foreign_landing_url?: string; tags?: { name?: string }[]; license: string };
+type Cand = { url: string; thumbnail?: string; creator?: string; title?: string; foreign_landing_url?: string; tags?: { name?: string }[]; license: string };
 const J = async <T>(url: string, headers: Record<string, string> = {}): Promise<T | null> => { try { const r = await fetch(url, { headers: { "User-Agent": UA, accept: "application/json", ...headers }, signal: AbortSignal.timeout(12_000) }); return r.ok ? ((await r.json()) as T) : null; } catch { return null; } };
 
 /** Free-photo sources, tried together and interleaved so one platform never fills the page alone. Openverse and Wikimedia Commons need no key;
@@ -85,7 +86,11 @@ export async function findStockPhotos(query: string, count: number, kind?: strin
   const out: StockPhoto[] = [];
   try {
     const art = ART_KIND.test(kind ?? query);
-    for (const item of await photoCandidates(query)) {
+    // the search engines rank loosely: try the results whose title and tags name the most query words first
+    const words = query.toLowerCase().split(/[^p{L}p{N}]+/u).filter((w) => w.length > 2);
+    const hits = (c: Cand) => { const t = `${c.title ?? ""} ${(c.tags ?? []).map((x) => x.name ?? "").join(" ")}`.toLowerCase(); return words.filter((w) => t.includes(w)).length; };
+    const ranked = (await photoCandidates(query)).map((c, i) => ({ c, i, h: hits(c) })).sort((a, b) => b.h - a.h || a.i - b.i).map((x) => x.c);
+    for (const item of ranked) {
       if (out.length >= count) break;
       if (!item.url || !photoOkFor(query, item, kind)) continue;
       // "photograph" results still include AI pictures and drawings (a cartoon café slipped into a build): a site needs real photos
@@ -98,8 +103,12 @@ export async function findStockPhotos(query: string, count: number, kind?: strin
         const img = await safeFetch(item.url, { maxBytes: 6_000_000, timeoutMs: 10_000, httpsOnly: true });
         if (!img.ok) continue;
         const type = sniffImage(img.buf); if (!type || !(type in EXT)) continue;
+        // a small preview for the AI to look at: the source's own thumbnail, else the photo itself when it is already small
+        let thumb: string | undefined, thumbType: StockPhoto["thumbType"];
+        if (item.thumbnail) { try { const t = await safeFetch(item.thumbnail, { maxBytes: 400_000, timeoutMs: 8_000, httpsOnly: true }); const tt = t.ok ? sniffImage(t.buf) : null; if (tt && tt in EXT) { thumb = t.buf.toString("base64"); thumbType = tt as StockPhoto["thumbType"]; } } catch { /* no preview; the photo is still usable */ } }
+        if (!thumb && img.buf.length <= 400_000) { thumb = img.buf.toString("base64"); thumbType = type as StockPhoto["thumbType"]; }
         out.push({
-          path: `images/stock-${out.length + 1}.${EXT[type]}`, content: img.buf.toString("base64"), b64: true,
+          path: `images/stock-${out.length + 1}.${EXT[type]}`, content: img.buf.toString("base64"), b64: true, title: (item.title ?? "").slice(0, 120) || undefined, thumb, thumbType,
           credit: `"${(item.title ?? "Untitled").slice(0, 120)}" by ${(item.creator ?? "unknown").slice(0, 60)}, ${item.license}${item.foreign_landing_url ? ` — ${item.foreign_landing_url}` : ""}`,
         });
       } catch { /* this one didn't download cleanly; try the next result instead of failing the whole search */ }

@@ -11,7 +11,16 @@ import type { briefSchema } from "./aibrief";
    It never touches words that are not contact details. */
 
 type Brief = z.infer<typeof briefSchema>;
-export type ContactBrief = Partial<Pick<Brief, "phone" | "email" | "whatsapp" | "address" | "social">>;
+export type ContactBrief = Partial<Pick<Brief, "phone" | "email" | "whatsapp" | "address" | "social" | "name" | "about" | "notes">>;
+
+/** A map SEARCH link (not a link to someone's pinned place) whose search words all come from the client's own name, address or description,
+    such as a search for the client's town. It points at no other business, so it is the client's. */
+export function ownMapSearch(u: string, b: ContactBrief): boolean {
+  let q = ""; try { const x = new URL(u); q = x.searchParams.get("query") ?? x.searchParams.get("q") ?? decodeURIComponent((/\/maps\/search\/([^/?]+)/i.exec(x.pathname)?.[1] ?? "").replace(/\+/g, " ")); } catch { return false; }
+  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1); if (!words.length) return false;
+  const own = [b.name, b.address, b.about, b.notes].filter(Boolean).join(" ").toLowerCase();
+  return words.every((w) => own.includes(w));
+}
 export type ContactResult = { files: DraftFile[]; changed: number; notes: string[] };
 type Edit = { start: number; end: number; text: string };
 
@@ -252,7 +261,7 @@ export function strayContacts(files: DraftFile[], brief: ContactBrief): string[]
       if (/^https?:\/\//i.test(v) || /^\/\//.test(v)) {
         const u = /^\/\//.test(v) ? `https:${v}` : v;
         if (isWhatsApp(u)) { if (!wa || !sameUrl(u, wa)) add(f.path, v); continue; }
-        if (isMap(u)) { if (!map || !sameUrl(u, map)) add(f.path, v); continue; }
+        if (isMap(u)) { if ((!map || !sameUrl(u, map)) && !ownMapSearch(u, brief)) add(f.path, v); continue; }
         const key = socialKey(u);
         if (key) { const given = socials.get(key); if (!given || !sameUrl(u, given)) add(f.path, v); }
       }
@@ -266,6 +275,6 @@ export function strayContacts(files: DraftFile[], brief: ContactBrief): string[]
 export function contactCheck(files: DraftFile[], brief: ContactBrief): { status: "ok" | "fail"; detail: string; issues: string[] } {
   const issues = strayContacts(files, brief);
   return issues.length
-    ? { status: "fail", detail: `${issues.length} contact address(es) still belong to the reference (${issues.slice(0, 3).join(", ")}). “Fix texts and phones with AI” binds them to your details.`, issues }
+    ? { status: "fail", detail: `${issues.length} contact address(es) are not ones you gave (${issues.slice(0, 3).join(", ")}). “Fix texts and phones with AI” binds them to your details.`, issues }
     : { status: "ok", detail: "Every phone, email, WhatsApp, map, social link and form is one you gave.", issues };
 }

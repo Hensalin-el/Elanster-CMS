@@ -9,6 +9,7 @@ import { toBuffer } from "@/lib/drafts";
 import { forPublish } from "@/lib/pagemanager";
 import { loadDraft } from "@/lib/draftcache";
 import { forcedNote, publishProblems } from "@/lib/publishcheck";
+import { formEndpoint, wireForms } from "@/lib/forminbox";
 
 export const maxDuration = 60;
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,7 +29,8 @@ export const POST = admin<Ctx>(async (req, c, user) => {
   if (!hasToken()) return fail("The GitHub token is not set on the server (GITHUB_TOKEN)", 422);
   const src = draft.source as { published?: Record<string, string> };
   const before = src.published ?? {};
-  const pub = forPublish(draft.files as DraftFile[], draft.source); const live = pub.files;
+  const pub = forPublish(draft.files as DraftFile[], draft.source);
+  const live = wireForms(pub.files, formEndpoint(draft.id, new URL(req.url).origin)).files;   // message forms post to the CMS inbox
   // the same check as the first publish: leftover placeholders, the contact fallback, broken links, a page still being built
   const problems = publishProblems(live, draft.source, pub.brokenLinks);
   const want = new Map(live.map((f) => [f.path, toBuffer(f)] as const));

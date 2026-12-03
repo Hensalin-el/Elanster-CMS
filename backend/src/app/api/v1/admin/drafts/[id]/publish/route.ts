@@ -9,6 +9,7 @@ import { forPublish } from "@/lib/pagemanager";
 import { forcedNote, publishProblems } from "@/lib/publishcheck";
 import { withSeoFiles } from "@/lib/sitemapgen";
 import { loadDraft } from "@/lib/draftcache";
+import { formEndpoint, wireForms } from "@/lib/forminbox";
 
 export const maxDuration = 60;
 const body = z.object({ slug: z.string().max(60).optional(), domain: z.string().max(200).default(""), gitRepo: z.string().trim().max(201), gitBranch: z.string().trim().max(100).default("main"), force: z.boolean().default(false) });
@@ -28,7 +29,8 @@ export const POST = admin<{ params: Promise<{ id: string }> }>(async (req, c, us
   const domain = normDomain(d.domain);
   if (domain) { const [same] = await db.select().from(schema.websites).where(and(eq(schema.websites.domain, domain), isNull(schema.websites.deletedAt)));
     if (same) return fail(`This address is already connected as “${same.name}”.`, 409); }
-  const pub = forPublish(draft.files, draft.source); const live = pub.files;   // pages kept as drafts stay off the website
+  const pub = forPublish(draft.files, draft.source);
+  const live = wireForms(pub.files, formEndpoint(draft.id, new URL(req.url).origin)).files;   // message forms post to the CMS inbox   // pages kept as drafts stay off the website
   // the gate: a fill-in line, the reference's contact details, a broken link or a [placeholder] does not go live unless the person says so
   const problems = publishProblems(live, draft.source, pub.brokenLinks);
   if (problems.length && !d.force) return fail("This website is not ready to publish yet. Fix these first, or publish anyway.", 422, { problems });

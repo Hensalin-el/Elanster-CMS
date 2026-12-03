@@ -284,6 +284,16 @@ export const siteDraftBlobs = pgTable("site_draft_blobs", {
   content: text("content").notNull(),
 }, (t) => [primaryKey({ columns: [t.draftId, t.hash] })]);
 
+// Messages visitors sent through a built website's forms (lib/forminbox.ts). No visitor IP is stored; read_at is set when the owner opens it.
+export const formSubmissions = pgTable("form_submissions", {
+  id: id(),
+  draftId: text("draft_id").notNull().references(() => siteDrafts.id, { onDelete: "cascade" }),
+  page: text("page").notNull().default(""),
+  fields: jsonb("fields").$type<Record<string, string>>().notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("form_submissions_draft").on(t.draftId, t.createdAt)]);
+
 // Template gallery activity: a row for every time a template is previewed (view) or turned into a draft (use). Drives "Trending" and "Best".
 export const templateEvents = pgTable("template_events", {
   id: id(),

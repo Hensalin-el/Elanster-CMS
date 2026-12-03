@@ -39,6 +39,21 @@ return {total:els.length,hidden:hidden.length,ex:hidden.slice(0,4).map(function(
 anims:document.getAnimations?document.getAnimations().length:0,kit:document.documentElement.classList.contains('js'),
 moving:[].slice.call(document.querySelectorAll('[data-marquee],[data-typing],[data-flow],[data-orbit],[data-scramble],[data-stepper],[data-tabs],canvas[data-art],[data-count],[data-dots],[data-bar]')).length}})()`;
 
+/** Runs in the page: scrolls half a screen at a time and lists the screens where nothing is visible: no text, picture, video, drawing or
+    background picture in view (a pinned band whose content scrolled away, a huge padding, an empty colour block). */
+const EMPTY = `(async function(){var out=[],H=document.documentElement.scrollHeight,vh=innerHeight;
+function shows(e){if(e.checkVisibility&&!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;var s=getComputedStyle(e);if(s.display==='none'||s.visibility==='hidden'||parseFloat(s.opacity)<0.05)return false;
+  var tag=e.tagName.toUpperCase();if(/^(IMG|VIDEO|CANVAS|SVG|PICTURE|IFRAME|INPUT|TEXTAREA|SELECT)$/.test(tag))return true;
+  if(s.backgroundImage&&s.backgroundImage!=='none'&&!/gradient/.test(s.backgroundImage))return true;
+  return [].some.call(e.childNodes,function(n){return n.nodeType===3&&n.textContent.trim().length>1})}
+function fixedTop(e){var x=e.closest('header');if(!x)return false;var p=getComputedStyle(x).position;return p==='fixed'||p==='sticky'}
+var all=[].slice.call(document.querySelectorAll('body *')).filter(function(e){return !fixedTop(e)&&!e.closest('[aria-hidden=true]')});
+for(var y=0;y+vh*0.8<=H;y+=Math.round(vh*0.5)){scrollTo(0,y);await new Promise(function(r){setTimeout(r,160)});
+  var hit=all.some(function(e){var r=e.getBoundingClientRect();if(r.width<2||r.height<2||r.bottom<vh*0.08||r.top>vh*0.92||r.right<0||r.left>innerWidth)return false;return shows(e)});
+  if(!hit){var at=document.elementFromPoint(innerWidth/2,vh/2),sec=at&&at.closest('section,footer,main>div');var h=sec&&sec.querySelector('h1,h2,h3');
+    out.push({y:y,where:h?(h.textContent||'').replace(/\\s+/g,' ').trim().slice(0,40):(sec?sec.tagName.toLowerCase()+(typeof sec.className==='string'&&sec.className.trim()?'.'+sec.className.trim().split(/\\s+/)[0]:''):'page')})}}
+return {empty:out.slice(0,6),n:out.length}})()`;
+
 export async function finalQA(files: DraftFile[], o: { only?: "responsive" | "motion"; pages?: number; ref?: Blueprint } = {}): Promise<QaResult> {
   let siteBp: Blueprint | null = null;
   const pages = htmlPages(files).map((p) => p.path).slice(0, o.pages ?? 5);
@@ -80,6 +95,9 @@ export async function finalQA(files: DraftFile[], o: { only?: "responsive" | "mo
             add({ id: "qa-reveal", group: "Motion", status: after.hidden ? "fail" : "ok", label: `${page}: everything that animates in really appears`, detail: after.hidden ? `${after.hidden} of ${after.total} element(s) stay invisible after scrolling past them, e.g. ${after.ex.join("; ")}.` : `${after.total} animated element(s), all visible after scrolling${before?.hidden ? ` (${before.hidden} were waiting below the first screen)` : ""}.` });
             add({ id: "qa-alive", group: "Motion", status: after.total + after.moving === 0 ? "warn" : "ok", label: `${page}: the page has motion`, detail: after.total + after.moving === 0 ? "Nothing on the page animates." : `${after.total} entrance(s), ${after.moving} moving part(s) (marquees, typing, flows, tabs, art...), ${after.anims} animation(s) running at the end.` });
           }
+          const gap = await ev<{ empty: { y: number; where: string }[]; n: number }>(EMPTY);
+          if (gap) add({ id: "qa-empty", group: "Responsive", status: gap.n ? "fail" : "ok", label: `${page}: no empty screens while scrolling`,
+            detail: gap.n ? `${gap.n} scroll position(s) at 1440px show nothing at all (no text, picture or background picture), e.g. ${gap.empty.map((e) => `at ${e.y}px [${e.where}] empty`).join(", ")}. A pinned or sticky band whose content scrolled away, a very tall empty block or a picture that did not load leaves a blank screen: make the band no taller than its content, or keep its content in view while it is pinned.` : "Every screen shows something." });
           await open(url, 1440, true);
           const calm = await ev<{ total: number; hidden: number; ex: string[] }>(HIDDEN);
           if (calm) add({ id: "qa-reduced", group: "Motion", status: calm.hidden ? "fail" : "ok", label: `${page}: with "reduce motion" on, nothing stays hidden`, detail: calm.hidden ? `${calm.hidden} element(s) are invisible without scrolling for a visitor who turned motion off, e.g. ${calm.ex.join("; ")}.` : "Everything is visible at once when motion is reduced." });
@@ -110,7 +128,7 @@ export function sectionReport(site: Blueprint, checks: QaCheck[], ref?: Blueprin
   // each finding is a list of "[Section heading] element ..." items: every item goes to its own section, tagged with what kind of finding it is
   const items: { sec: string; what: string }[] = [];
   for (const c of checks.filter((x) => x.status !== "ok")) {
-    const kind = c.id.startsWith("qa-wide") ? `too wide at ${c.id.split("-").pop()}px` : c.id.startsWith("qa-small") ? `small text at ${c.id.split("-").pop()}px` : c.id === "qa-taps" ? "too small to tap on a phone" : c.id === "qa-reveal" ? "stays invisible" : c.id === "qa-reduced" ? "hidden with reduced motion" : c.id === "qa-pictures" ? "broken picture" : c.label;
+    const kind = c.id.startsWith("qa-wide") ? `too wide at ${c.id.split("-").pop()}px` : c.id.startsWith("qa-small") ? `small text at ${c.id.split("-").pop()}px` : c.id === "qa-taps" ? "too small to tap on a phone" : c.id === "qa-empty" ? "empty screen" : c.id === "qa-reveal" ? "stays invisible" : c.id === "qa-reduced" ? "hidden with reduced motion" : c.id === "qa-pictures" ? "broken picture" : c.label;
     for (const m of c.detail.matchAll(/\[([^\]]+)\]\s*([^,;|]+)/g)) items.push({ sec: m[1], what: `${kind}: ${m[2].trim().slice(0, 60)}` });
   }
   const lines = site.sections.map((x) => {

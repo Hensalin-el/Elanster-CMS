@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Sparkles, LayoutTemplate, Trash2 } from "lucide-react";
+import { Sparkles, LayoutTemplate, Trash2, Inbox } from "lucide-react";
 import { api, fmt, useToast } from "@/components/ui";
 import { Shot, SITES_CSS } from "@/components/SitesHome";
 
@@ -24,6 +24,7 @@ export default function Drafts() {
             <div className="sh-meta"><div><b>{r.name}</b><small>{r.kind === "ai" ? "Made with AI" : `Template · ${r.template}`} · updated {fmt(r.updatedAt)}</small></div>
               <span className={"sh-tag " + (r.websiteId ? "live" : "draft")}>{r.websiteId ? "Published" : "In progress"}</span></div>
           </Link>
+          <Link className="icon-btn" href={`/drafts/${r.id}/inbox`} aria-label={`Form messages for ${r.name}`} title="Form inbox" style={{ position: "absolute", right: 52, top: 10, background: "var(--card)", zIndex: 2 }}><Inbox size={15} /></Link>
           <button className="icon-btn danger-ic" aria-label={`Delete ${r.name}`} title="Delete draft" style={{ position: "absolute", right: 10, top: 10, background: "var(--card)", zIndex: 2 }}
             onClick={async () => { if (!confirm(`Delete the draft “${r.name}”?`)) return; try { await api(`/api/v1/admin/drafts/${r.id}`, { method: "DELETE" }); toast("Draft deleted"); load(); } catch (e) { toast((e as Error).message, true); } }}><Trash2 size={15} /></button>
         </div>))}</div>}

@@ -125,7 +125,9 @@ export default function TasteDiscovery() {
 
   const bizOk = b.name.trim().length >= 2 && b.about.trim().length >= 10 && kindText.length >= 2;
   const find = async () => { setErr(""); setBusy("Searching the reference library…");
-    try { const r: Result = await api("/api/v1/admin/ai/taste", { method: "POST", body: profile }); setRes(r); const best = r.matches[0]?.slug ?? ""; setPick(best); if (!best) throw new Error(r.message); setBusy(""); await build(best); return; }
+    try { const r: Result = await api("/api/v1/admin/ai/taste", { method: "POST", body: profile }); setRes(r); setPick(r.matches[0]?.slug ?? "");
+      // stop on the match step: the person sees the pick and can choose another or paste their own reference address before anything is built
+      setPhase("match"); return; }
     catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
   const useUrl = async () => { setErr(""); setBusy("Checking that website…");
     try { const r = await api("/api/v1/admin/inspiration/link", { method: "POST", body: { url: extUrl.trim() } }); setRes((x) => x ? { ...x, matches: [{ slug: r.slug, name: r.name, creator: null, url: r.url, preview: r.url, categoryLabels: [], description: "The website address you gave.", points: 0, outOf: 0, reasons: ["You chose this website yourself."], purposeMatch: true }, ...x.matches.filter((m) => m.slug !== r.slug)] } : x); setPick(r.slug); setExtUrl(""); }
@@ -208,7 +210,7 @@ export default function TasteDiscovery() {
         <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="b-so">Social links</label><input id="b-so" type="text" value={b.social} onChange={(e) => setBiz("social", e.target.value)} maxLength={300} /></div></div>}
       {err && <p className="err-text" role="alert">{err}</p>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16 }}><button className="btn" onClick={() => { setPhase("taste"); setQi(QS.length - 1); }}><ArrowLeft size={15} /> Back to your taste</button>
-        <button className="btn dark" disabled={!bizOk || !!busy} onClick={find}>Create my website <ArrowRight size={15} /></button></div>
+        <button className="btn dark" disabled={!bizOk || !!busy} onClick={find}>Next: choose the reference <ArrowRight size={15} /></button></div>
     </div>{el}</>);
 
   if ((phase === "match" || phase === "build") && res) { const chosenM = res.matches.find((m) => m.slug === pick);
@@ -238,5 +240,5 @@ export default function TasteDiscovery() {
     </div>{el}</>); }
 
   // the match is searched again after a reload (the result is not saved, only the answers)
-  return (<>{css}{head}{status}<div className="card" style={{ maxWidth: 760 }}><p>Your answers are saved. Press the button to continue.</p><button className="btn dark" disabled={!bizOk || !!busy} onClick={find}>Create my website</button> <button className="btn" onClick={() => setPhase("taste")}>Back to the questions</button></div>{el}</>);
+  return (<>{css}{head}{status}<div className="card" style={{ maxWidth: 760 }}><p>Your answers are saved. Press the button to continue.</p><button className="btn dark" disabled={!bizOk || !!busy} onClick={find}>Choose the reference</button> <button className="btn" onClick={() => setPhase("taste")}>Back to the questions</button></div>{el}</>);
 }

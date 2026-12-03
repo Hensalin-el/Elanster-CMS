@@ -130,3 +130,14 @@ CREATE TABLE IF NOT EXISTS site_draft_blobs (
   content text NOT NULL,
   PRIMARY KEY (draft_id, hash)
 );
+
+-- Form inbox: messages sent through a built website's forms (no visitor IP is stored)
+CREATE TABLE IF NOT EXISTS form_submissions (
+  id text PRIMARY KEY,
+  draft_id text NOT NULL REFERENCES site_drafts(id) ON DELETE CASCADE,
+  page text NOT NULL DEFAULT '',
+  fields jsonb NOT NULL,
+  read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS form_submissions_draft ON form_submissions (draft_id, created_at);

@@ -1,0 +1,45 @@
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { cleanFields, readFormKey } from "@/lib/forminbox";
+import { hit, ipOf } from "@/lib/ratelimit";
+
+/* Public: a visitor's message from a website built in the CMS. Kept in the draft's form inbox (form_submissions).
+   A normal form post gets a short thank-you page with a link back; a fetch() with Accept: application/json gets JSON. */
+
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept" };
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function reply(req: Request, ok: boolean, message: string, status: number) {
+  if ((req.headers.get("accept") ?? "").includes("application/json")) return Response.json({ ok, message }, { status, headers: CORS });
+  const back = req.headers.get("referer"); const link = back && /^https?:\/\//i.test(back) ? `<p><a href="${esc(back)}">Back to the website</a></p>` : "";
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${ok ? "Message sent" : "Message not sent"}</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f6f4;color:#1c1c1c}main{max-width:460px;padding:32px 24px;text-align:center}h1{font-size:24px;margin:0 0 8px}a{color:inherit}</style></head>
+<body><main><h1>${ok ? "Thank you" : "Sorry"}</h1><p>${esc(message)}</p>${link}</main></body></html>`;
+  return new Response(html, { status, headers: { ...CORS, "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex" } });
+}
+
+export function OPTIONS() { return new Response(null, { status: 204, headers: CORS }); }
+
+export async function POST(req: Request, { params }: { params: Promise<{ key: string }> }) {
+  const draftId = readFormKey((await params).key);
+  if (!draftId) return reply(req, false, "This form is not connected to an inbox.", 404);
+  if (Number(req.headers.get("content-length") ?? 0) > 64_000) return reply(req, false, "The message is too long.", 413);
+  // at most 10 messages per visitor per site in 10 minutes (the address is only used, hashed, as the counter's key and is not kept with the message)
+  const who = createHash("sha256").update(ipOf(req)).digest("hex").slice(0, 24);
+  if (await hit(`form:${draftId}:${who}`, 10, 10 * 60_000)) return reply(req, false, "Too many messages in a short time. Please try again later.", 429);
+  let entries: [string, unknown][] = [];
+  try {
+    const type = req.headers.get("content-type") ?? "";
+    if (type.includes("application/json")) { const j = await req.json(); if (j && typeof j === "object") entries = Object.entries(j as Record<string, unknown>).map(([k, v]) => [k, typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : null]); }
+    else entries = [...(await req.formData()).entries()];
+  } catch { return reply(req, false, "The message could not be read.", 400); }
+  const { fields, spam } = cleanFields(entries);
+  if (spam) return reply(req, true, "Your message was sent.", 200);   // a bot filled the hidden field: answer as if sent, keep nothing
+  if (!Object.values(fields).some((v) => v.trim())) return reply(req, false, "The form was empty.", 422);
+  const [draft] = await db.select({ id: schema.siteDrafts.id }).from(schema.siteDrafts).where(eq(schema.siteDrafts.id, draftId));
+  if (!draft) return reply(req, false, "This form is not connected to an inbox.", 404);
+  let page = ""; try { const r = req.headers.get("referer"); if (r) page = new URL(r).pathname.slice(0, 200); } catch { /* no page */ }
+  await db.insert(schema.formSubmissions).values({ draftId, page, fields });
+  return reply(req, true, "Your message was sent. We will get back to you soon.", 200);
+}

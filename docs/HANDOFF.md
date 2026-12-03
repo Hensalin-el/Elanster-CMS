@@ -40,8 +40,10 @@ Start the CMS from D: with `START-CMS.bat` (ports 3000 frontend, 3001 backend). 
 3. Online photos show places and food, rarely people; there is no people-photo search yet.
 4. Clients must still give menu prices, team names, social links: sites ask for them in "missing" questions instead of inventing them.
    There is no screen yet where the client answers those questions and the site is updated.
-5. Forms still use mailto: (opens the visitor's mail app). A real form inbox needs a submit endpoint, a `form_submissions` table
-   in the shared database and an inbox page: waiting for the owner's OK on the database change.
+5. Form inbox (done 2026-12-03): on publish/republish, mailto and post-nowhere forms are pointed at `/api/v1/forms/<signed key>`
+   (`forminbox.ts`); messages land in `form_submissions` (table created) and show at /drafts/<id>/inbox. Set `CMS_PUBLIC_URL` to the
+   CMS's public address in production, or forms post to the address the publish request came in on. Draft previews still use mailto.
+   No email notification of new messages yet.
 6. No icon library or icon picker; no video sections (background-video hero, video gallery).
 7. Kits in every path are wired but not yet run with a real AI key (cost and quality of a 15-kit build not measured).
 8. The build's refine step and fix pass were only tested with my answers; the AI-generated quality depends on the real model.
