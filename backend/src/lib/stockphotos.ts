@@ -116,3 +116,69 @@ export async function findStockPhotos(query: string, count: number, kind?: strin
   } catch { /* stock photos are a nice-to-have: a search failure must never fail the whole generation */ }
   return out;
 }
+
+/* CUT-OUT PICTURES: a subject with no background (a croissant, a coffee cup, a flower pot), as a transparent PNG, for designs that float objects
+   over the page (a bakery hero with pastries around the heading). Only free pictures that may be used without asking (CC0 / public domain) from
+   Openverse and Wikimedia Commons; never from "free PNG" sites, whose pictures are often copied. Each one is checked, not trusted: it must really be
+   transparent around the edges and show one solid subject, then it is trimmed to the subject and made at most 900 px. */
+export async function findCutouts(query: string, count: number): Promise<StockPhoto[]> {
+  const out: StockPhoto[] = [];
+  try {
+    const sharp = (await import("sharp")).default;
+    const q = query.slice(0, 80);
+    const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !/^(png|the|and|with|transparent|isolated|background|cutout|cut|out)$/.test(w));
+    const lists = await Promise.all([
+      (async () => { const j = await J<{ results?: Cand[] }>(`${API}?${new URLSearchParams({ q, license: "cc0", mature: "false", page_size: "30", extension: "png" })}`); return (j?.results ?? []).map((x) => ({ ...x, license: "CC0 (public domain)" })); })(),
+      (async () => {
+        const j = await J<{ query?: { pages?: Record<string, { title?: string; imageinfo?: { thumburl?: string; extmetadata?: Record<string, { value?: string }> }[] }> } }>(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", generator: "search", gsrnamespace: "6", gsrsearch: `${q} filemime:image/png`, gsrlimit: "30", prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "1000", origin: "*" })}`);
+        return Object.values(j?.query?.pages ?? {}).flatMap((p) => { const i = p.imageinfo?.[0]; const lic = i?.extmetadata?.LicenseShortName?.value ?? ""; if (!i?.thumburl || !/^(cc0|public domain|pd\b|cc[- ]?zero)/i.test(lic)) return []; return [{ url: i.thumburl, title: (p.title ?? "").replace(/^File:/, "").replace(/\.\w+$/, ""), creator: (i.extmetadata?.Artist?.value ?? "").replace(/<[^>]*>/g, "").slice(0, 60) || "Wikimedia Commons", foreign_landing_url: `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title ?? "")}`, tags: [], license: lic }]; });
+      })(),
+      // Pixabay (free key, free for business use) has the most high-quality cut-outs; its PNG files keep their transparency. Cartoons, mascots and
+      // vector drawings are left out, and pictures labelled as AI-made come after real ones.
+      (async () => {
+        const key = process.env.PIXABAY_API_KEY; if (!key) return [] as Cand[];
+        const seen = new Set<string>(); const all: (Cand & { ai: boolean })[] = [];
+        for (const term of [`${q} transparent background`, `${q} isolated png`, q]) {
+          const j = await J<{ hits?: { largeImageURL?: string; previewURL?: string; tags?: string; user?: string; pageURL?: string; type?: string }[] }>(`https://pixabay.com/api/?${new URLSearchParams({ key, q: term.slice(0, 100), image_type: "all", per_page: "60", safesearch: "true" })}`);
+          for (const h of j?.hits ?? []) {
+            const url = h.largeImageURL ?? ""; if (!/\.png$/i.test(url) || seen.has(url) || /vector/i.test(h.type ?? "")) continue;
+            if (/\b(cartoon|mascot|clip ?art|vector|drawing|anime|chibi|kawaii|emoji|icon|pattern|wallpaper|scrapbook\w*|frame|border)\b/i.test(h.tags ?? "")) continue;
+            seen.add(url); all.push({ url, thumbnail: h.previewURL, title: (h.tags ?? "").split(",").slice(0, 4).join(",").trim(), creator: h.user, foreign_landing_url: h.pageURL, tags: (h.tags ?? "").split(",").map((n) => ({ name: n.trim() })), license: "Pixabay licence (free to use)", ai: /ai generated/i.test(h.tags ?? "") });
+          }
+        }
+        return [...all.filter((x) => !x.ai), ...all.filter((x) => x.ai)] as Cand[];
+      })(),
+    ]);
+    // Pixabay first (best cut-outs), then the CC0 sources
+    lists.unshift(lists.pop()!);
+    const mixed: Cand[] = []; for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length && l[i].url) mixed.push(l[i]);
+    let tried = 0;
+    for (const item of mixed) {
+      if (out.length >= count || tried >= 24) break;
+      if (!photoOkFor(query, item)) continue;
+      const label = `${item.title ?? ""} ${(item.tags ?? []).map((t) => t.name ?? "").join(" ")}`;
+      if (/\b(logo|icon|map|flag|diagram|chart|coat of arms|emblem|symbol|text|font|screenshot|cartoon|clip[- ]?art|vector|animation|branded|ornament\w*|smiling|happy|face|character|cute)\b/i.test(label) || DRAWN.test(label)) continue;
+      // the search engines rank loosely ("croissant" returned a space station): the picture's own title or tags must name every word of the subject
+      const low = label.toLowerCase();
+      if (!words.every((w) => low.includes(w.slice(0, Math.max(4, w.length - 1))))) continue;
+      tried++;
+      try {
+        const img = await safeFetch(item.url, { maxBytes: 5_000_000, timeoutMs: 10_000, httpsOnly: true });
+        if (!img.ok || sniffImage(img.buf) !== "image/png") continue;
+        const meta = await sharp(img.buf).metadata(); if (!meta.hasAlpha || (meta.width ?? 0) < 200 || (meta.height ?? 0) < 200) continue;
+        // look at it small: the border must be see-through (a real cut-out, not a photo saved as PNG) and the subject must fill a fair part
+        const { data, info } = await sharp(img.buf).ensureAlpha().resize(48, 48, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+        const a = (x: number, y: number) => data[(y * info.width + x) * info.channels + 3];
+        let edge = 0, clear = 0, solid = 0;
+        for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) { const v = a(x, y); if (x === 0 || y === 0 || x === 47 || y === 47) { edge++; if (v < 24) clear++; } if (v > 200) solid++; }
+        const fill = solid / (48 * 48);
+        if (clear / edge < 0.85 || fill < 0.12 || fill > 0.8) continue;
+        const png = await sharp(img.buf).trim({ threshold: 1 }).resize(900, 900, { fit: "inside", withoutEnlargement: true }).png({ compressionLevel: 9 }).toBuffer();
+        const thumb = await sharp(png).resize(240, 240, { fit: "inside" }).flatten({ background: "#e8e2da" }).png().toBuffer();
+        out.push({ path: `images/cutout-${out.length + 1}.png`, content: png.toString("base64"), b64: true, title: (item.title ?? "").slice(0, 120) || undefined, thumb: thumb.toString("base64"), thumbType: "image/png",
+          credit: `"${(item.title ?? "Untitled").slice(0, 120)}" by ${(item.creator ?? "unknown").slice(0, 60)}, ${item.license}${item.foreign_landing_url ? ` — ${item.foreign_landing_url}` : ""}` });
+      } catch { /* not a usable cut-out; try the next */ }
+    }
+  } catch { /* cut-outs are a nice-to-have: never fail the build */ }
+  return out;
+}

@@ -3,6 +3,8 @@
    and a repeating grid, stripe or dot background. The result becomes plain instructions for the build ("draw the same lines"). Only geometry and the kind of
    line are reported: never the reference's words, files or pictures. */
 
+import { compareFooter } from "./reffooter";
+
 export type Frame = {
   rails?: { left: number; right: number; width: number; color: string; tall: number };
   lines?: { xs: number[]; count: number };
@@ -66,20 +68,22 @@ const FRAME_KEYS: { id: string; re: RegExp; what: string; fix: string; severity:
   { id: "compare-frame-lines", re: /- \d+ thin vertical line/, what: "Thin vertical lines are missing", severity: "medium", fix: "Draw the thin vertical lines or column grid behind the sections as 1px lines." },
   { id: "compare-frame-hairlines", re: /- horizontal hairlines:/, what: "Section hairlines are missing", severity: "medium", fix: "Give each section and the footer a 1px border-top in a neutral tint." },
   { id: "compare-frame-ticks", re: /- small tick marks/, what: "Tick marks beside the side lines are missing", severity: "medium" as const, fix: "Draw small 1px tick marks just outside both side lines at the same spacing (repeating gradient on a full-height pseudo-element)." },
-  { id: "compare-frame-diamonds", re: /- d+ small diamond markers/, what: "Diamond markers at the section lines are missing", severity: "medium", fix: "Draw an 8px rotated square marker where each section line meets each side line." },
+  { id: "compare-frame-diamonds", re: /- \d+ small diamond markers/, what: "Diamond markers at the section lines are missing", severity: "medium", fix: "Draw an 8px rotated square marker where each section line meets each side line." },
   { id: "compare-frame-pattern", re: /- a repeating (grid|dots|stripes) background/, what: "A repeating grid or stripe background is missing", severity: "medium", fix: "Draw the repeating background in CSS (repeating-linear-gradient or a small inline SVG pattern) in a very faint tint of the client palette behind the same block." },
 ];
 const COMP_FIX: Record<string, string> = {
   dust: "use the kit's data-dust on the statement or hero section (dark field, content above it)", bigtitle: "add the huge muted section titles with data-bigtitle", accordion: "use the kit's data-accordion for the services",
   marquee: "add a looping ticker with data-marquee", scrollwords: "use data-scrollwords on the big statement", poly: "use data-poly for the floating faceted shapes",
+  isocube: "replace the still hero drawing with the kit's animated <div data-isocube=\"4\" data-band=\"1\"></div>",
+  pixels: "put data-pixels=\"70\" on the box of each product picture, product screen and card picture so it appears block by block as it scrolls in; where the client has no picture, put a drawn product screen (data-mockscreen) in that box",
   layerstack: "rebuild the pinned layer drawing with data-layerstack (inline svg, layers as data-layer-part groups) so the matching layer lights up as each text block scrolls by",
 };
 export function compareFacts(refFacts: string, mineFacts: string, mineHtml = ""): G[] {
   const out: G[] = [];
   for (const k of FRAME_KEYS) if (k.re.test(refFacts) && !k.re.test(mineFacts)) out.push({ id: k.id, severity: k.severity, what: k.what, ref: "present", mine: "missing", fix: k.fix });
-  const comps = (t: string) => new Set([...t.matchAll(/^- (dust|bigtitle|accordion|marquee|scrollwords|poly|layerstack): the reference has/gm)].map((m) => m[1]));
+  const comps = (t: string) => new Set([...t.matchAll(/^- (dust|bigtitle|accordion|marquee|scrollwords|poly|layerstack|isocube|pixels): the reference has/gm)].map((m) => m[1]));
   const mine = comps(mineFacts); mine.delete("layerstack");   // a still picture pinned beside text looks the same to the probe: only the kit's scroll-linked stack counts
-  for (const c of ["dust", "bigtitle", "accordion", "marquee", "scrollwords", "poly", "layerstack"]) if (new RegExp(`\\bdata-${c}\\b`).test(mineHtml)) mine.add(c);   // a kit component drawn by script is not seen by the page probe: its attribute counts
+  for (const c of ["dust", "bigtitle", "accordion", "marquee", "scrollwords", "poly", "layerstack", "isocube", "pixels"]) if (new RegExp(`\\bdata-${c}\\b`).test(mineHtml)) mine.add(c);   // a kit component drawn by script is not seen by the page probe: its attribute counts
   for (const c of comps(refFacts)) if (!mine.has(c)) out.push({ id: `compare-component-${c}`, severity: "medium", what: `The ${c} component is missing`, ref: "present", mine: "missing", fix: COMP_FIX[c] });
-  return out;
+  return out.concat(compareFooter(refFacts, mineFacts));
 }

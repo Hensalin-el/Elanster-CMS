@@ -131,9 +131,9 @@ export default function DraftPage() {
       setD((x) => (x ? { ...x, files: r.files ?? x.files, name: patch.name ?? x.name } : x)); setSaved("Saved"); setErr(""); } catch (e) { setSaved(""); setErr((e as Error).message); } }, 700);
   };
   // true when it worked, otherwise the reason in plain words (the Ask AI panel shows it in its own conversation)
-  const applyChange = async (text: string = feedback): Promise<true | string> => { if (!d) return "The draft is not loaded yet."; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
-    try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief ?? { name: d.name.slice(0, 80), kind: "Website", about: `The existing website "${d.name.slice(0, 60)}". Keep its real content, its pages and its design; change only what is asked.` }, previous: { files: d.files.filter((f) => !f.b64), feedback: text } } });
-      await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${text.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); return true; } catch (e) { const m = (e as Error).message || "The AI did not answer."; setErr(m); return m; } finally { setBusy(""); } };
+  const applyChange = async (text: string = feedback, rid?: string): Promise<true | string> => { if (!d) return "The draft is not loaded yet."; setErr(""); setBusy("The AI is changing your website. This takes 1 to 3 minutes…");
+    try { const r = await api("/api/v1/admin/ai/generate", { method: "POST", body: { brief: d.source.brief ?? { name: d.name.slice(0, 80), kind: "Website", about: `The existing website "${d.name.slice(0, 60)}". Keep its real content, its pages and its design; change only what is asked.` }, previous: { files: d.files.filter((f) => !f.b64), feedback: text }, ...(rid ? { rid } : {}) } });
+      await api(`/api/v1/admin/drafts/${id}`, { method: "PUT", body: { files: r.files, label: `AI: ${text.trim().slice(0, 70)}` } }); await reload(); setFeedback(""); toast("Changed"); return true; } catch (e) { const m = (e as Error).message || "The AI did not answer."; if (!/^Stopped/.test(m)) setErr(m); return m; } finally { setBusy(""); } };
   // the publish check's problems (placeholders, contact fallback, broken links, a page still being built): shown as a list, with "Publish anyway"
   const [pubProblems, setPubProblems] = useState<{ id: string; page?: string; message: string }[]>([]);
   const publish = async (force = false) => { setErr(""); setBusy("Publishing…");
@@ -143,7 +143,7 @@ export default function DraftPage() {
   if (!d) return err ? <p className="err-text">{err}</p> : <div className="skel" aria-busy="true"><div /><div /><div /></div>;
   return (<>
     <div className="head"><div><h1>{d.name}</h1><p>{d.source.clone ? "Cloned from reference" : d.kind === "ai" ? "Made with AI" : "From a template"} · change anything, nothing is published until the last step.</p></div><Link className="btn" href="/drafts"><ArrowLeft size={15} /> All drafts</Link></div>
-    <BuildReport source={d.source as Parameters<typeof BuildReport>[0]["source"]} />
+    <BuildReport draftId={id} source={d.source as Parameters<typeof BuildReport>[0]["source"]} />
     {d.kind === "ai" && <BlankPicturesBanner draftId={id} files={d.files} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />}
     <RepairBanner draftId={id} files={d.files} isClone={!!d.source.clone} onApplied={(f, t) => { onApplied(f, t); clearSel(); }} />
     {busy && <div className="card" role="status" style={{ marginBottom: 14 }}><b>{busy}</b><div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /></div></div>}
@@ -208,7 +208,7 @@ background:conic-gradient(from 210deg,#f26f2c,#ff9a5a,#e8501a,#f26f2c);box-shado
       </div>
       {d.kind === "ai" ? (aiOpen ? <div className="ed-pub" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {err && !pubProblems.length && !pubOpen && <p className="err-text" role="alert" style={{ margin: 0 }}>{err}</p>}
-        <AiPanel ref={aiRef} draftId={id} page={page} sel={sel} secs={secs} busy={!!busy} onApplied={onClickSaved} onClearSel={clearSel} wholeSite={(t) => applyChange(t)}
+        <AiPanel ref={aiRef} draftId={id} page={page} sel={sel} secs={secs} busy={!!busy} onApplied={onClickSaved} onClearSel={clearSel} wholeSite={(t, rid) => applyChange(t, rid)}
           presets={[{ label: "Make it look less AI-made", text: LESS_AI }, { label: "Full check and polish", text: FULL_POLISH }, { label: "Bigger, bolder hero", text: "Make the first section bigger and bolder, with a stronger headline and one clear button." }]}
           onClose={() => setAiPanel(false)} onSectionAction={(index, action) => secAct(index, action)} />
       </div> : err && !pubProblems.length && !pubOpen ? <p className="err-text" role="alert" style={{ gridColumn: "1 / -1", margin: 0 }}>{err}</p> : null) : <div style={{ display: "contents" }}>

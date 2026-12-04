@@ -32,7 +32,7 @@ import { finalVerify } from "./finalverify";
 import { behaviourChecks } from "./sitebehaviour";
 import { buildKit, pickKit, pruneKit } from "./motionkit";
 import { pickLibs, vendorLibs, vendorTags } from "./techcatalog";
-import { findStockPhotos } from "./stockphotos";
+import { findCutouts, findStockPhotos } from "./stockphotos";
 import { enforceBrand } from "./brand";
 import { bindContacts } from "./contactbind";
 import { safeDataUris } from "./htmlfix";
@@ -46,7 +46,13 @@ import { ACCESSIBILITY, ANTI_SLOP, COLOUR, CRAFT, LAYOUT, MOTION, RESPONSIVE, TY
    runs the checks and the click tests, and fixes what is wrong, again and again. The deterministic repairs (brand colour, the client's contacts, safe data
    addresses, unused kit modules) run afterwards, because they must not depend on a model remembering them. */
 
+/** The build's parts in order (only the ones this build will run), the one it is in (0-based), and inside an AI part the step and the most steps it may take. */
+export type BuildProgress = { parts: string[]; part: number; step?: number; maxSteps?: number };
 export type ClaudeBuildOptions = { existing?: string; clientSite?: string; logo?: { name: string; type: string; b64: string }; images?: { name: string; type: string; b64: string }[]; screens?: AIImage[]; prompt?: string; onStep?: (s: string) => void; onFiles?: (files: DraftFile[]) => void;
+  /** where the build is, for the progress bar: which part of how many, and inside the AI parts the step of how many at most */
+  onProgress?: (p: BuildProgress) => void;
+  /** CONTINUE an interrupted build: the files the earlier run had saved. They replace the starting files, and the agent is told to finish the site, not start over. */
+  resumeFiles?: DraftFile[];
   /** GitHub links to design skills (SKILL.md) the site is reviewed against at the end */
   skills?: string;
   /** design kit ids (designkits.ts); none = the defaults. Their rules go into the agent's instructions, like every other build path. */
@@ -171,6 +177,11 @@ async function readPage(url: string): Promise<string> {
 
 export async function claudeBuild(ref: Ref, brief: Brief, o: ClaudeBuildOptions = {}): Promise<ClaudeBuildResult> {
   const notes: string[] = []; const step = o.onStep ?? (() => {});
+  // the parts the person sees as "Part 2 of 5", so they know how far it is and when it will stop
+  const PARTS = ["Reading the reference", "Building the website", ...(o.skills?.trim() ? ["Checking against your skills"] : []), ...(process.env.CLAUDE_FINAL_PASS !== "0" ? ["Last pass over every page"] : []), "Final checks"];
+  const prog = (name: string, s?: number, max?: number) => { const part = PARTS.indexOf(name); if (part >= 0) o.onProgress?.({ parts: PARTS, part, ...(s ? { step: s, maxSteps: max } : {}) }); };
+  const stepNo = (s: string) => Number(/step (\d+)/i.exec(s)?.[1]) || undefined;
+  prog("Reading the reference");
   // the client's own pictures go in first, so the agent can place them
   const start: DraftFile[] = [];
   if (o.logo) start.push({ path: `images/logo.${ext(o.logo.type)}`, content: o.logo.b64, b64: true });
@@ -226,8 +237,12 @@ export async function claudeBuild(ref: Ref, brief: Brief, o: ClaudeBuildOptions 
   // the review and the last pass are new conversations: without this they would check "the client's facts" and the motion without seeing either
   const refImages = (): AIImage[] => [...picked.map((p) => p.s), ...(o.screens ?? []).slice(0, 4)].slice(0, 6);
   const refLook = () => picked.length || refBpText ? `\n\nTHE REFERENCE: ${picked.length ? `the attached picture(s) are the reference, in order: ${picked.map((p, i) => `${i + 1}) ${p.label}`).join("; ")}. ` : ""}Compare the finished site with it section by section (look_at_site next to look_at_reference, or compare_sections) and fix the biggest differences in composition, spacing, type and pictures first.${refBpText ? `\nREFERENCE BLUEPRINT (its sections in order):\n${refBpText.slice(0, 6000)}` : ""}` : "";
+  // continuing an interrupted build: what the earlier run wrote is the starting point (its own motion theme files included, so they stay as the pages use them)
+  const resumed = !!o.resumeFiles?.some((f) => f.path.endsWith(".html") && !/being built/.test(f.content));
+  if (resumed) { const have = new Set(o.resumeFiles!.map((f) => f.path)); state.files = [...state.files.filter((f) => !have.has(f.path)), ...o.resumeFiles!]; notes.push(`Continued an interrupted build from the ${o.resumeFiles!.length} file(s) it had saved (${o.resumeFiles!.filter((f) => f.path.endsWith(".html")).length} page(s)).`); }
   const context = (t: string) => `THE ORIGINAL TASK (the client's own words, facts, index, motion theme and the reference's measurements; the site was built from it):\n${t}\n\n---\n\n`;
-  const task = `${prompt}\n\n${motionThemePrompt(motionTheme)}${measured ? `\n\nMEASURED ON THE REFERENCE (a real browser, before you started)\n${measured}` : ""}${partnersText ? `\n\n${partnersText}` : ""}`;
+  const resumeNote = resumed ? `CONTINUING AN INTERRUPTED BUILD. An earlier run of this same task was stopped part-way (the server restarted). The files it wrote are already in the site: run list_files and read what is there FIRST. Keep everything that is good, do not rewrite finished pages from scratch, then write the pages and parts that are missing and run every check as the task below says.\n\n` : "";
+  const task = `${resumeNote}${prompt}\n\n${motionThemePrompt(motionTheme)}${measured ? `\n\nMEASURED ON THE REFERENCE (a real browser, before you started)\n${measured}` : ""}${partnersText ? `\n\n${partnersText}` : ""}`;
   // what the agent really checked: reference sections it compared side by side, and whether the checks ran after its last change
   const compared = new Set<number>(); const comparedInner = new Set<string>(); let writes = 0, checkedAt = -1, qaAt = -1; let qaFails: string[] = [];
   const changed = () => { writes++; o.onFiles?.(state.files); };
@@ -345,6 +360,14 @@ export async function claudeBuild(ref: Ref, brief: Brief, o: ClaudeBuildOptions 
           changed(); return paths.length ? { text: `Added:\n${lines.join("\n")}\nLook at the previews: a photo that does not show "${String(a.query).slice(0, 60)}" must not be used.`, images } : { text: "No suitable photo was found. Try another subject, or draw the picture in SVG." }; }
         catch (e) { return { text: `The photo search failed: ${(e as Error).message}` }; }
       } },
+    { name: "find_cutouts", description: "Find free cut-out pictures: one object with NO background, as a transparent PNG (a croissant, a donut, a coffee cup, a potted plant, a pair of scissors). Use them only where the reference design floats cut-out objects over the page (pastries around a bakery heading, leaves around a garden hero): absolutely positioned, a few degrees of tilt, a soft drop-shadow, a gentle float or parallax. Returns paths with previews; do not use one that does not show the subject cleanly. Subjects are plain object names, one per call.", parameters: { type: "object", properties: { query: { type: "string" }, count: { type: "number" } }, required: ["query"] },
+      run: async (a) => {
+        try { const got = await findCutouts(String(a.query).slice(0, 60), Math.min(4, Math.max(1, Number(a.count) || 2))); const paths: string[] = [], lines: string[] = [], images: AIImage[] = [];
+          for (const p of got) { const name = `images/cutout-${String(a.query).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${paths.length + 1}.png`; put(name, p.content, true); paths.push(name); credits.push(`${name}: ${p.credit}`);
+            lines.push(`- ${name}: "${p.title ?? "untitled"}" (preview ${images.length + 1}, shown on a tinted square; the file itself is transparent)`); if (p.thumb && p.thumbType) images.push({ type: p.thumbType, b64: p.thumb }); }
+          changed(); return paths.length ? { text: `Added:\n${lines.join("\n")}\nThese are transparent PNGs: place them with no frame, no radius and no background behind them.`, images } : { text: "No clean cut-out was found for that subject. Try a simpler object name, or use a normal photo in a frame instead." }; }
+        catch (e) { return { text: `The cut-out search failed: ${(e as Error).message}` }; }
+      } },
   ];
 
   const system = `You are a senior web designer and front-end developer building a client's website with tools, the way a careful person works at a computer: study first, then build, then look at the result and fix it, again and again. You see through look_at_reference and look_at_site; you never claim to have seen what a tool did not show you.
@@ -353,7 +376,7 @@ ${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACC
   // the step and time budget grows with the pages: the home page plus a share for each further page (CLAUDE_MODE_STEPS and _MINUTES are the base)
   const budget = budgetFor(plan.pages.length, { steps: Number(process.env.CLAUDE_MODE_STEPS) || 60, minutes: Number(process.env.CLAUDE_MODE_MINUTES) || 40 });
   const maxSteps = budget.steps; const minutes = budget.minutes;
-  step("The AI is studying the reference and building your website (20 to 40 minutes)…");
+  step("The AI is studying the reference and building your website (20 to 40 minutes)…"); prog("Building the website", 1, maxSteps);
   // what the AI used over the whole build (the main agent, the skill review and the last pass): shown in the build notes with an estimated cost
   const usage = { input: 0, output: 0, cached: 0, calls: 0 };
   const add = (u?: { input: number; output: number; cached: number; calls: number }) => { if (u) { usage.input += u.input; usage.output += u.output; usage.cached += u.cached; usage.calls += u.calls; } };
@@ -385,14 +408,14 @@ ${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACC
       if (qaFails.length) asks.push(`fix what the final browser check failed (phone, tablet, desktop, motion): ${qaFails.join(" | ").slice(0, 2500)}`);
       return asks.length ? `NOT FINISHED YET. Before your report: ${asks.join(" Then ")}` : null;
     };
-    res = await runAgent({ beforeFinish, maxNudges: budget.nudges, signal: o.signal, system, task, images: [...picked.map((p) => p.s), ...(o.screens ?? []).slice(0, 4)], tools, maxSteps, maxTokens: 32_000, deadlineMs: minutes * 60_000, requestTimeoutMs: 10 * 60_000, tier: "strong", think: true, onStep: (s) => step(`${s.replace(/^Agent step/, "Step")} (of up to ${maxSteps})`) });
+    res = await runAgent({ beforeFinish, maxNudges: budget.nudges, signal: o.signal, system, task, images: [...picked.map((p) => p.s), ...(o.screens ?? []).slice(0, 4)], tools, maxSteps, maxTokens: 32_000, deadlineMs: minutes * 60_000, requestTimeoutMs: 10 * 60_000, tier: "strong", think: true, onStep: (s) => { step(`${s.replace(/^Agent step/, "Step")} (of up to ${maxSteps})`); prog("Building the website", stepNo(s), maxSteps); } });
     add(res.usage);
     if (o.skills?.trim() && skillSet.skills.length && !res.error && state.files.some((f) => f.path === "index.html")) {
       step("Reviewing the site against your skills…");
       const review = await runAgent({ beforeFinish, maxNudges: 3, images: refImages(), signal: o.signal, tools, maxSteps: Math.min(20, maxSteps), maxTokens: 32_000, deadlineMs: Math.max(10, Math.round(minutes / 3)) * 60_000, requestTimeoutMs: 10 * 60_000, tier: "strong", think: true,
         system: `${system}\n\n${skillsRubric(skillSet.skills)}`,
         task: `${context(task)}SKILL REVIEW. The website is built (its files are in list_files). Review it against EACH skill above, rule by rule: read the pages and css/style.css, look at the site (look_at_site, compare_sections), and write down every rule the site breaks. Then fix them with write_file, keeping the client's content and theme and the reference's composition (a skill never overrides the client's facts or theme). Then run test_responsive, test_motion and run_checks again.${refLook()} Finish with a short list: rule -> what you changed, and any rule you chose not to follow and why.`,
-        onStep: (x) => step(`Skill review ${x.replace(/^Agent step/, "step")}`) });
+        onStep: (x) => { step(`Skill review ${x.replace(/^Agent step/, "step")}`); prog("Checking against your skills", stepNo(x), Math.min(20, maxSteps)); } });
       add(review.usage);
       notes.push(`Skill review:${review.steps} step(s), ${review.calls.filter((c) => c.name === "write_file").length} file write(s).${review.text ? ` ${review.text.slice(0, 1500)}` : ""}`);
       if (review.error) notes.push(`The skill review stopped early: ${review.error}`);
@@ -407,7 +430,7 @@ ${forKind([TYPOGRAPHY, COLOUR, LAYOUT, MOTION, ANTI_SLOP, CRAFT, RESPONSIVE, ACC
 2. TEXT: read every heading, sentence, button and alt text on every page. Remove or replace any name, price, time, number, year, quote, review, award or link that is not in the client's facts or index (the CLIENT FACTS in the task above), keep facts the index lists as still missing out or as a short [placeholder], cut filler and AI wording, remove sentences that repeat, and make every button say what happens.
 3. ANIMATION: compare the motion with what was measured on the reference (MEASURED in the task above, and the reference's motion theme when one is listed): each section's entrance, staggers, hovers, sticky or pinned parts and loops should match its reference partner; nothing animates for no reason; prefers-reduced-motion is respected; nothing moves the layout or blocks reading. Use test_behaviour to prove it runs.
 ${o.wants?.trim() ? "4. CLIENT REQUESTS: check each of the client's own requests again on the site and fix what is not met.\n" : ""}Finish with a short list of what you changed, under the headings Skills, Text, Animation${o.wants?.trim() ? ", and the CLIENT REQUESTS list (MET / NOT MET, where)" : ""}.`,
-        onStep: (x) => step(`Last pass ${x.replace(/^Agent step/, "step")}`) });
+        onStep: (x) => { step(`Last pass ${x.replace(/^Agent step/, "step")}`); prog("Last pass over every page", stepNo(x), Math.min(16, maxSteps)); } });
       add(last.usage);
       notes.push(`Last pass (skills, text, animation):${last.steps} step(s), ${last.calls.filter((c) => c.name === "write_file").length} file write(s).${last.text ? ` ${last.text.slice(0, 1500)}` : ""}`);
       if (last.error) notes.push(`The last pass stopped early: ${last.error}`);
@@ -420,7 +443,7 @@ ${o.wants?.trim() ? "4. CLIENT REQUESTS: check each of the client's own requests
   if (!state.files.some((f) => f.path === "index.html")) throw new Error(res.error ? `The AI could not build the site: ${res.error}` : "The AI finished without writing index.html.");
 
   // the repairs that must not depend on the model
-  step("Final checks…");
+  step("Final checks…"); prog("Final checks");
   let files = state.files;
   files = enforceBrand(files, brief.color).files;
   // a service site must look finished on the demo: a picture slot whose file is missing or empty gets a designed, marked placeholder (never a made-up photo),

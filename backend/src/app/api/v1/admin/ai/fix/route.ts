@@ -30,7 +30,7 @@ export const POST = admin(async (req, _c, user) => {
   // what only a browser can see (contrast on the real colours, sideways scroll on a phone, a menu or keyboard that fails) joins the first round;
   // findings about pictures are left out, because the pictures are not sent here (the AI must never "fix" a picture by removing it)
   let extra: Check[] = [];
-  try { const r = await renderCheck(files, { shots: false }); if (r.available) extra = r.checks.filter((c) => c.status !== "ok" && /^render-(contrast|overflow|keyboard|menu|errors|blank)$/.test(c.id)).map((c) => ({ id: c.id, group: "Rendered" as const, status: c.status, label: c.label, detail: c.detail })); } catch { extra = []; }
+  try { const r = await renderCheck(files, { shots: false }); if (r.available) extra = r.checks.filter((c) => c.status !== "ok" && /^render-(contrast|overflow|keyboard|menu|errors|blank|space)$/.test(c.id)).map((c) => ({ id: c.id, group: "Rendered" as const, status: c.status, label: c.label, detail: c.detail })); } catch { extra = []; }
   const fx = await fixLoop(files, d.brief, { system, extra, rounds: 2 });
   const changed = fx.files.filter((f) => files.find((o) => o.path === f.path)?.content !== f.content);
   return json({ files: changed.map((f) => ({ path: f.path, content: f.content })), notes: fx.notes.length ? fx.notes : ["The checks found nothing the fix pass could improve."] });

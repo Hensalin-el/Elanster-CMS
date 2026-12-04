@@ -6,7 +6,7 @@ import { admin, fail, json } from "@/lib/http";
 import { checkFiles } from "@/lib/aisite";
 import { fileSchema, renderTemplateDraft } from "@/lib/drafts";
 import { draftFields } from "@/lib/draftfields";
-import { commitDraft } from "@/lib/drafthistory";
+import { commitDraft, saveDraftFiles } from "@/lib/drafthistory";
 import { loadDraft } from "@/lib/draftcache";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -41,6 +41,7 @@ export const PUT = admin<Ctx>(async (req, c) => {
   }
   // An AI change is recorded in the draft's history (undo / redo); a template draft is rebuilt from its answers and is not.
   if (cur.kind === "ai" && set.files) { const { files: next, ...rest } = set; await commitDraft(cur, next as DraftFile[], d.label || "AI change", { set: rest }); }
+  else if (set.files) { const { files: next, ...rest } = set; await saveDraftFiles(cur.id, next as DraftFile[], rest); }   // pictures once, as references
   else await db.update(schema.siteDrafts).set(set).where(eq(schema.siteDrafts.id, cur.id));
   return json({ ok: true, files: set.files });
 }, { superOnly: true });

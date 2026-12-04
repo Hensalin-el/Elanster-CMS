@@ -6,7 +6,10 @@ import { fontsReady, openBrowser } from "./rendercheck";
 import { motionScript, entranceScript, type CapturedMotion } from "./refmotion";
 import { HERO_TRACK, heroMoves, heroTimelineLines, type HeroTrack } from "./refhero";
 import { FRAME_PROBE, frameLines, type Frame } from "./refframe";
+import { FOOTER_PROBE, footerLines, type Footer } from "./reffooter";
 import { COMPONENT_PROBE, componentLines, type SeenComponent } from "./refcomponents";
+import { SPACING_PROBE, type Spacing } from "./spacingcheck";
+import { BOT_WALL_PROBE, WALL_NOTE } from "./botwall";
 
 /* Reads a LIVE reference the way a designer does: in a real browser that runs the page, not from its raw HTML (which for a builder site such as Framer looks nearly empty: a
    static reader saw one "hero" and a 12px body text on a page with ten sections). It measures the fonts really used (and finds the mono uppercase label style), the sections in order
@@ -16,7 +19,7 @@ import { COMPONENT_PROBE, componentLines, type SeenComponent } from "./refcompon
 
 export type ScanShot = { type: "image/jpeg"; b64: string; label: string };
 export type MotionRow = { pct: number; moving: number; canvases: number; running: number };
-export type ScanResult = { available: boolean; shots: ScanShot[]; facts: string; error?: string; /** an opening layer (preloader) was seen */ preloader?: boolean; /** the measurements behind the facts, for comparing two pages */ scan?: Scan; motionRows?: MotionRow[]; /** the REAL motion (timings, easings, keyframes, GSAP, measured hovers): refmotion.ts motionThemeFrom() turns it into a theme */ motionCapture?: CapturedMotion; /** the opening sequence measured frame by frame (refhero.ts) */ heroTimeline?: string[]; /** the ready kit components the reference is made of (refcomponents.ts) */ components?: SeenComponent[] };
+export type ScanResult = { /** the page answered with a security check or a launcher, not the design (botwall.ts) */ blocked?: boolean; /** empty bands and empty grid columns at desktop width (spacingcheck.ts) */ spacing?: Spacing; available: boolean; shots: ScanShot[]; facts: string; error?: string; /** an opening layer (preloader) was seen */ preloader?: boolean; /** the measurements behind the facts, for comparing two pages */ scan?: Scan; motionRows?: MotionRow[]; /** the REAL motion (timings, easings, keyframes, GSAP, measured hovers): refmotion.ts motionThemeFrom() turns it into a theme */ motionCapture?: CapturedMotion; /** the opening sequence measured frame by frame (refhero.ts) */ heroTimeline?: string[]; /** the ready kit components the reference is made of (refcomponents.ts) */ components?: SeenComponent[] };
 type Fam = { family: string; count: number; upper: number; size: string; weight: string; tracking: string };
 type Block = { y: number; h: number; bg: string; dark: boolean; headings: number; buttons: number; images: number; svgs: number; canvases: number; videos: number; cols: number; sticky: number };
 export type Scan = { styled: number; anim: number; trans: number; pictures: number; videos: number; families: Fam[]; h1?: { size: string; weight: string; tracking: string; family: string }; body?: { size: string; family: string }; blocks: Block[]; canvases: { y: number; w: number; h: number }[]; height: number; sticky: number; fixed: number; /** large rounded panels with a dark, image, gradient or grain ground (the product screens usually sit on these) */ panels?: number; /** the median size of the card headings (h3), in px */ h3?: number };
@@ -36,14 +39,17 @@ for(var i=0;i<all.length&&i<5000;i++){var e=all[i],s=cs(e);if(s.position==='stic
 var list=[];for(var q in fam)list.push(fam[q]);list.sort(function(a,b){return b.count-a.count;});out.families=list.slice(0,8);
 var h1=document.querySelector('h1');if(h1){var hs=cs(h1);out.h1={size:hs.fontSize,weight:hs.fontWeight,tracking:hs.letterSpacing,family:hs.fontFamily.split(',')[0].replace(/["']/g,'')};}
 var bk=null,bc=0;for(var q2 in lfam){if(lfam[q2]>bc){bc=lfam[q2];bk=q2;}}if(bk){var pr=bk.split('|');out.body={family:pr[0],size:pr[1]};}
-var cand=[];for(var j=0;j<all.length&&j<6000;j++){var el=all[j],r2=el.getBoundingClientRect();if(r2.width>=innerWidth*0.85&&r2.height>=220&&r2.height<=1500)cand.push({el:el,top:r2.top+scrollY,h:r2.height});}
+var cand=[];for(var j=0;j<all.length&&j<6000;j++){var el=all[j],r2=el.getBoundingClientRect();if(r2.width>=innerWidth*0.85&&r2.height>=220&&r2.height<=2600&&r2.top+scrollY>-20&&cs(el).position!=='absolute'&&cs(el).position!=='fixed')cand.push({el:el,top:r2.top+scrollY,h:r2.height});}
 cand.sort(function(a,b){return a.top-b.top||b.h-a.h;});var chosen=[];
 for(var c=0;c<cand.length;c++){var cc=cand[c],clash=false;for(var d=0;d<chosen.length;d++){var o=chosen[d],ov=Math.min(o.top+o.h,cc.top+cc.h)-Math.max(o.top,cc.top);if(ov>0.5*Math.min(o.h,cc.h)){clash=true;break;}}if(!clash)chosen.push(cc);}
 chosen.sort(function(a,b){return a.top-b.top;});
 for(var n=0;n<chosen.length&&n<24;n++){var b=chosen[n],el2=b.el,bg=bgOf(el2),st=0,cols=1;var kids=el2.querySelectorAll('*');for(var z=0;z<kids.length&&z<800;z++){if(cs(kids[z]).position==='sticky')st++;}
- var ws=[].slice.call(el2.children).map(function(k){return Math.round(k.getBoundingClientRect().width);}).filter(function(w){return w>40;});if(ws.length>1)cols=ws.length;
+ var flow=[].slice.call(el2.children).filter(function(k){var p=cs(k).position,q=k.getBoundingClientRect();return p!=='absolute'&&p!=='fixed'&&q.width>40&&q.height>40;});var rs=flow.map(function(k){return k.getBoundingClientRect();});
+ for(var a=0;a<rs.length;a++){var row=1;for(var c2=0;c2<rs.length;c2++){if(c2!==a&&rs[c2].top<rs[a].bottom-20&&rs[c2].bottom>rs[a].top+20&&(rs[c2].left>=rs[a].right-4||rs[c2].right<=rs[a].left+4))row++;}if(row>cols)cols=row;}
+ /* the cards often sit one or two levels down (a wrapper holding the heading and then the grid): the widest row found in any wide container of the section counts (page builders nest the cards five or more levels down), cards only (80px tall or more, so a row of buttons is not a column layout) */
+ var sub=[].slice.call(el2.querySelectorAll('*'),0,1500).filter(function(k){return k.children.length>=2&&k.getBoundingClientRect().width>=innerWidth*0.5});for(var s2=0;s2<sub.length&&s2<300;s2++){var inner=[].slice.call(sub[s2].children||[]).filter(function(k){var p=cs(k).position;return p!=='absolute'&&p!=='fixed'}).map(function(k){return k.getBoundingClientRect();}).filter(function(q){return q.width>60&&q.height>80&&q.left>-4&&q.right<innerWidth+4;});for(var a2=0;a2<inner.length;a2++){var row2=1;for(var c3=0;c3<inner.length;c3++){if(c3!==a2&&inner[c3].top<inner[a2].bottom-20&&inner[c3].bottom>inner[a2].top+20&&(inner[c3].left>=inner[a2].right-4||inner[c3].right<=inner[a2].left+4))row2++;}if(row2>cols)cols=row2;}}
  out.blocks.push({y:Math.round(b.top),h:Math.round(b.h),bg:hex(bg),dark:lum(bg)<0.35,headings:el2.querySelectorAll('h1,h2,h3').length,buttons:el2.querySelectorAll('button,a[role=button],[class*=button],[class*=btn]').length,images:el2.querySelectorAll('img,picture').length,svgs:el2.querySelectorAll('svg').length,canvases:el2.querySelectorAll('canvas').length,videos:el2.querySelectorAll('video').length,cols:cols,sticky:st});}
-out.styled+=document.querySelectorAll('[data-reveal],[data-aos],[data-animate],[data-framer-appear-id],[class*="reveal"]').length;var cv=document.querySelectorAll('canvas');for(var v=0;v<cv.length&&v<24;v++){var cr=cv[v].getBoundingClientRect();if(cr.width>60&&cr.height>60)out.canvases.push({y:Math.round(cr.top+scrollY),w:Math.round(cr.width),h:Math.round(cr.height)});}
+out.styled+=document.querySelectorAll('[data-reveal],[data-aos],[data-animate],[data-framer-appear-id],[class*="reveal"],[data-from],[data-stagger]>*,[data-words],[data-scrollwords],[data-parallax],[data-drift],[data-tilt],[data-mask]').length;var cv=document.querySelectorAll('canvas');for(var v=0;v<cv.length&&v<24;v++){var cr=cv[v].getBoundingClientRect();if(cr.width>60&&cr.height>60)out.canvases.push({y:Math.round(cr.top+scrollY),w:Math.round(cr.width),h:Math.round(cr.height)});}
 var pn=0;for(var p1=0;p1<all.length&&p1<6000;p1++){var pe=all[p1],pr=pe.getBoundingClientRect();if(pr.width>=innerWidth*0.4&&pr.width<innerWidth*0.97&&pr.height>=240&&pr.height<=1400){var ps=cs(pe),br=parseFloat(ps.borderTopLeftRadius)||0,bi=ps.backgroundImage&&ps.backgroundImage!=='none',bcol=ps.backgroundColor,dk=bcol&&bcol!=='rgba(0, 0, 0, 0)'&&lum(bcol)<0.35;if(br>=8&&(bi||dk))pn++;}}
 out.panels=pn;var hh=document.querySelectorAll('h3'),h3s=[];for(var h4=0;h4<hh.length&&h4<200;h4++){var hr=hh[h4].getBoundingClientRect();if(hr.width>2&&hr.height>2)h3s.push(parseFloat(cs(hh[h4]).fontSize)||0);}h3s.sort(function(a,b){return a-b;});out.h3=h3s.length?h3s[Math.floor(h3s.length/2)]:0;
 return out;})()`;
@@ -115,11 +121,15 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     const heroInj = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: HERO_TRACK }, sessionId).catch(() => null) as { identifier?: string } | null;
     const probe = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELOAD_PROBE }, sessionId).catch(() => null) as { identifier?: string } | null;
     await open(1440, 900);
-    const preload = preloadFact((await evalv<Preload>("window.__cmsPreload || null")) ?? null);
+    // a security check or a marketplace launcher is not the design: give it a few seconds to move on by itself, then report it instead of measuring it
+    if (await evalv<boolean>(BOT_WALL_PROBE)) { await wait(6000); if (await evalv<boolean>(BOT_WALL_PROBE)) return { available: true, shots: [], facts: "", blocked: true, error: WALL_NOTE }; }
+    const preload =preloadFact((await evalv<Preload>("window.__cmsPreload || null")) ?? null);
     if (probe?.identifier) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: probe.identifier }, sessionId).catch(() => undefined);
     if (heroInj?.identifier) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: heroInj.identifier }, sessionId).catch(() => undefined);
     const heroLines = heroTimelineLines(heroMoves(await evalv<HeroTrack>("window.__heroTrack || null").catch(() => undefined)));
     const scan = await evalv<Scan>(SCAN);
+    // components are probed at the top too: some are only there before they play (a picture's block grid is removed once it has been revealed by the scroll below)
+    const compTop = await evalv<SeenComponent[]>(COMPONENT_PROBE).catch(() => undefined);
     await evalv(entranceScript("snap")).catch(() => undefined);   // below-the-fold elements still in their hidden start state: where each will come from
     await evalv(motionScript("load")).catch(() => undefined);   // what is moving right after load (entrances): kept in the page for the final read
     // hover: what a button or link does under the pointer
@@ -135,8 +145,15 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     let extras = Math.max(0, cap - (stops + 2));   // frames beyond one per stop, the top and the phone view: spent only where something really moves
     for (let i = 0; i <= stops; i++) {
       const y = i === 0 ? 0 : Math.round(((height - 900) * i) / stops);
-      if (i > 0) { await evalv(`window.scrollTo(0, ${y})`); await wait(220); await evalv(entranceScript("mid")).catch(() => undefined); await wait(780); await shot(`desktop, scrolled to ${Math.round((y / Math.max(1, height - 900)) * 100)}% of the page`); }
-      const s1 = await evalv<{ sig: string[]; canvases: number; running: number }>(SAMPLE); await evalv(motionScript("scroll")).catch(() => undefined); await wait(700); const s2 = await evalv<{ sig: string[]; canvases: number; running: number }>(SAMPLE);
+      // the two motion samples are taken right after the scroll, while the entrances it set off are still playing (sampled after the screenshot, a 650 ms
+      // entrance had always finished, so only endless loops counted as "moving" on the reference and on the build alike)
+      type Sample = { sig: string[]; canvases: number; running: number };
+      let s1: Sample | undefined, s2: Sample | undefined;
+      if (i > 0) {
+        await evalv(`window.scrollTo(0, ${y})`); await wait(150); s1 = await evalv<Sample>(SAMPLE); await wait(70); await evalv(entranceScript("mid")).catch(() => undefined);
+        await wait(480); s2 = await evalv<Sample>(SAMPLE); await evalv(motionScript("scroll")).catch(() => undefined); await wait(300);
+        await shot(`desktop, scrolled to ${Math.round((y / Math.max(1, height - 900)) * 100)}% of the page`);
+      } else { s1 = await evalv<Sample>(SAMPLE); await evalv(motionScript("scroll")).catch(() => undefined); await wait(700); s2 = await evalv<Sample>(SAMPLE); }
       if (s1 && s2) {
         const moving = s1.sig.reduce((n, v, k) => n + (s2.sig[k] !== undefined && s2.sig[k] !== v ? 1 : 0), 0);
         motionRows.push({ pct: Math.round((y / Math.max(1, height - 900)) * 100), moving, canvases: s2.canvases, running: s2.running });
@@ -149,10 +166,12 @@ export async function scanReference(url: string, o: { allowLocal?: boolean; maxS
     }
     const captured = await evalv<CapturedMotion | null>(motionScript("final")).catch(() => null);
     if (captured) { captured.hovers = hovers; const en = await evalv<NonNullable<CapturedMotion["entrances"]>>(entranceScript("read")).catch(() => undefined); if (en?.length) captured.entrances = en; }
-    const compSeen = await evalv<SeenComponent[]>(COMPONENT_PROBE).catch(() => undefined); const compLines = componentLines(compSeen);
+    const compEnd = await evalv<SeenComponent[]>(COMPONENT_PROBE).catch(() => undefined); const compSeen = [...(compEnd ?? []), ...(compTop ?? []).filter((c) => !(compEnd ?? []).some((e) => e.id === c.id))]; const compLines = componentLines(compSeen);
     const frameSeen = await evalv<Frame>(FRAME_PROBE).catch(() => undefined); const frameText = frameLines(frameSeen);
+    const footSeen = await evalv<Footer | null>(FOOTER_PROBE).catch(() => null); const footText = footerLines(footSeen);   // the closing band, for the shared _footer.html
+    const spacing = await evalv<Spacing>(SPACING_PROBE).catch(() => undefined);   // empty bands and empty grid columns at desktop width, to judge the build against
     await open(390, 844); await shot("phone, top of the page", true);
-    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload, heroLines.join("\n"), compLines.join("\n"), frameText.join("\n")].filter(Boolean).join("\n") : "", ...(heroLines.length ? { heroTimeline: heroLines } : {}), ...(compSeen?.length ? { components: compSeen } : {}), scan, motionRows, ...(captured ? { motionCapture: captured } : {}) };
+    return { available: true, shots, preloader: !!preload, facts: scan ? [scanFacts(scan, hovers, motion), preload, heroLines.join("\n"), compLines.join("\n"), frameText.join("\n"), footText.join("\n")].filter(Boolean).join("\n") : "", ...(heroLines.length ? { heroTimeline: heroLines } : {}), ...(compSeen?.length ? { components: compSeen } : {}), scan, motionRows, ...(captured ? { motionCapture: captured } : {}), ...(spacing ? { spacing } : {}) };
   } catch (e) { return { available: true, shots, facts: "", error: (e as Error).message }; }
   finally { await b.close(); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }

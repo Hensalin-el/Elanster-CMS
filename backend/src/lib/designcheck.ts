@@ -56,7 +56,7 @@ export function designChecks(files: DraftFile[]): Result[] {
   }
   const repeated = [...sig].filter(([, n]) => n >= 3);
   add("same-grid", "Sections do not repeat one card grid", repeated.length > 0, `The same grid of identical blocks appears in ${repeated[0]?.[1]} sections. Give each section its own composition (a list, a split, a wide picture, a timeline).`, "Sections vary in composition.");
-  add("pills", "No small label above every heading", pills >= 3, `${pills} headings have a small pill or label above them. Keep it only where it says something real.`, "No label-above-heading habit.");
+  add("pills", "No small label above every heading", pills >= 3, `${pills} headings have a small pill or label above them. Keep it only where it says something real. When you remove one that sat in its own grid column, let the heading take the full width (no empty column left behind).`, "No label-above-heading habit.");
   add("emoji", "No emoji used as icons", emoji >= 3, `${emoji} emoji in the pages. Use one consistent set of drawn icons or none.`, "No emoji icons.");
   add("icon-circles", "Icons are not all in circles", iconCircles >= 3, `${iconCircles} icons sit in coloured circles or boxes, the classic template look. Draw them plainly or remove them.`, "Icons are plain.");
   return out;

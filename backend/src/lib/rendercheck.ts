@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { BAND_LIMIT, SPACING_PROBE, spacingIssues, type Spacing } from "./spacingcheck";
 import type { ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -238,7 +239,7 @@ export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: b
     const jobs: { page: string; width: number }[] = [320, 390, 768, 1024, 1440].map((width) => ({ page: home, width }));
     if (o.deep) for (const page of pages.filter((p) => p !== home).slice(0, 4)) for (const width of [390, 1440]) jobs.push({ page, width });
 
-    const qa: Qa[] = []; let firstError = "";
+    const qa: Qa[] = []; let firstError = ""; const space: string[] = [];
     for (const job of jobs) {
       runtimeErrors = [];
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: job.width, height: widthHeight(job.width), deviceScaleFactor: 1, mobile: false }, sessionId);
@@ -252,6 +253,7 @@ export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: b
       await wait(1100);
       const res = await cdp.send("Runtime.evaluate", { expression: QA_EXPR, returnByValue: true, awaitPromise: true }, sessionId) as { result?: { value?: Qa }; exceptionDetails?: { text?: string; exception?: { description?: string; value?: unknown } } };
       const q = res.result?.value;
+      if (job.width === 1440) { const sp = await cdp.send("Runtime.evaluate", { expression: SPACING_PROBE, returnByValue: true }, sessionId).catch(() => null) as { result?: { value?: Spacing } } | null; space.push(...spacingIssues(sp?.result?.value, job.page)); }   // empty bands and empty grid columns at desktop width
       if (q) {
         if (runtimeErrors.length) q.errors = [...new Set([...q.errors, ...runtimeErrors])].slice(0, 10);
         qa.push(q);
@@ -308,6 +310,7 @@ export async function renderCheck(files: DraftFile[], o: { id?: string; deep?: b
     checks.push({ id: "render-errors", group: "Rendered", status: errors.length ? "warn" : "ok", label: "Scripts run without errors",
       detail: errors.length ? `${list(errors.map((x) => `${label(x.q)}: ${x.e}`))}. A blocked external script or a copied template script is the usual cause.` : "No page errors or console errors were reported." });
     const blank = qa.filter((q) => q.textLength < 80);
+    checks.push({ id: "render-space", group: "Rendered", status: space.length ? "warn" : "ok", label: "No empty holes in the layout", detail: space.length ? `${space.slice(0, 6).join(". ")}.` : "No empty band taller than " + BAND_LIMIT + "px and no empty grid column at desktop width." });
     checks.push({ id: "render-blank", group: "Rendered", status: blank.length ? "warn" : "ok", label: "Pages have visible content",
       detail: blank.length ? `${list(blank.map((q) => `${label(q)} has only ${q.textLength} characters of visible text`))}. A blank section or a page that failed to render looks like this.` : "Every checked page has real visible text." });
     const alt = qa.reduce((n, q) => n + q.missingAlt, 0);

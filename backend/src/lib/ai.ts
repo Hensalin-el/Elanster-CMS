@@ -6,8 +6,9 @@
    model with `tier: "small"` (ANTHROPIC_SMALL_MODEL / GEMINI_SMALL_MODEL). */
 
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { jobCall, jobSignal, jobStage, StoppedError, untilStopped } from "./aijob";
 
 export type AIImage = { type: "image/png" | "image/jpeg" | "image/webp"; b64: string };
 /** `images` (user messages only) lets the model SEE pictures, such as a reference website's cover picture. */
@@ -59,6 +60,10 @@ function statusError(status: number, service: string, body = ""): Error {
   return new RequestError(`The AI service answered ${status}${sfx}`);
 }
 
+/* Gemini 3.x thinks before it answers, and its thinking counts against maxOutputTokens: with the answer's own size as the limit, a short
+   job (a 20-token check, a 300-token alt text) came back empty or cut off after the thinking used it up (seen in the real key check,
+   2026-12-04). So Gemini gets room for its thinking on top; only the tokens actually used are billed. GEMINI_THINK_ROOM changes it. */
+export const GEMINI_THINK_ROOM = () => Math.max(0, Number(process.env.GEMINI_THINK_ROOM ?? 8192) || 0);
 async function askGemini(system: string, messages: AIMessage[], maxTokens: number, timeoutMs: number, key: string, modelName?: string, search = false): Promise<AIResult> {
   // gemini-2.0-flash was retired. gemini-3.8-flash is Google's newest and was returning 503 (overloaded) when checked
   // live 2026-11-24; gemini-3.5-flash answered a real test call successfully at the same time, so that's the default.
@@ -67,9 +72,9 @@ async function askGemini(system: string, messages: AIMessage[], maxTokens: numbe
   const contents = messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [...(m.images ?? []).map((i) => ({ inlineData: { mimeType: i.type, data: i.b64 } })), { text: m.content }] }));
   let res: Response;
   try {
-    res = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
+    res = await fetch(url, { method: "POST", cache: "no-store", signal: callSignal(timeoutMs),
       headers: { "x-goog-api-key": key, "content-type": "application/json" },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 1 }, ...(search ? { tools: [{ google_search: {} }] } : {}) }) });
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: maxTokens + GEMINI_THINK_ROOM(), temperature: 1 }, ...(search ? { tools: [{ google_search: {} }] } : {}) }) });
   } catch { throw new BusyError("Could not reach the AI service (or it took too long). Try again."); }
   if (!res.ok) {
     // A used-up quota is not "busy" for long, but the other provider (when configured) can take over now.
@@ -93,7 +98,7 @@ async function askAnthropic(system: string, messages: AIMessage[], maxTokens: nu
   for (let turn = 0; turn < (search ? 4 : 1); turn++) {
     let res: Response;
     try {
-      res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
+      res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", cache: "no-store", signal: callSignal(timeoutMs),
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         // The system prompt is the same on every request (skills.ts), so it is cached: later requests read it at a fraction of the price.
         body: JSON.stringify({ model: modelName || process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5", max_tokens: think ? maxTokens + 8000 : maxTokens, ...(think ? { thinking: { type: "adaptive" } } : {}), system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }], messages: wire,
@@ -119,7 +124,7 @@ async function askCompat(system: string, messages: AIMessage[], maxTokens: numbe
   const msgs = [{ role: "system", content: system }, ...messages.map((m) => (m.images?.length ? { role: m.role, content: [...m.images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.type};base64,${i.b64}` } })), { type: "text", text: m.content }] } : { role: m.role, content: m.content }))];
   let res: Response;
   try {
-    res = await fetch(`${base}/chat/completions`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
+    res = await fetch(`${base}/chat/completions`, { method: "POST", cache: "no-store", signal: callSignal(timeoutMs),
       headers: { authorization: `Bearer ${process.env.OPENAI_COMPAT_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }) });
   } catch { throw new BusyError("Could not reach the AI service (or it took too long). Try again."); }
@@ -131,6 +136,8 @@ async function askCompat(system: string, messages: AIMessage[], maxTokens: numbe
 
 /** The "queue" provider: instead of calling a model, each request is written as files into a folder (AI_QUEUE_DIR, default backend/.ai-queue) and the CMS waits until an answer file appears. A person, or an assistant
     working in the project, reads the request and writes the answer: the CMS then behaves exactly as it does with a real API. Use it when there is no API key yet. Pictures are saved as files so they can be looked at. */
+/** The time limit for one model call, joined with the Stop signal of the Ask AI request it runs for (if any). */
+const callSignal = (ms: number): AbortSignal => { const s = jobSignal(); return s ? AbortSignal.any([AbortSignal.timeout(ms), s]) : AbortSignal.timeout(ms); };
 export const queueDir = () => process.env.AI_QUEUE_DIR || join(process.cwd(), ".ai-queue");
 const stageOf = (system: string, text: string) => text.includes("Write the SHARED foundation") ? "foundation" : text.includes("Write ONE page of the website") ? `page ${/THIS PAGE: ([\w.-]+\.html)/.exec(text)?.[1] ?? "?"}` : text.includes("The site below was checked") ? "fix pass" : system.includes("design director of a small studio") ? "plan" : "other";
 async function askQueue(system: string, messages: AIMessage[], maxTokens: number, tier: AITier, think: boolean): Promise<AIResult> {
@@ -149,6 +156,7 @@ async function askQueue(system: string, messages: AIMessage[], maxTokens: number
   await writeFile(join(dir, `${id}.request.tmp`), JSON.stringify(req, null, 1)); await rename(join(dir, `${id}.request.tmp`), join(dir, `${id}.request.json`));   // appears all at once
   const answer = join(dir, `${id}.response.txt`); const until = Date.now() + (Number(process.env.AI_QUEUE_TIMEOUT_MIN) || 45) * 60_000;
   while (Date.now() < until) {
+    if (jobSignal()?.aborted) { for (const name of [`${id}.request.json`, ...out.flatMap((m) => m.images)]) await rm(join(dir, name), { force: true }); throw new StoppedError(); }   // the person stopped the request: it is withdrawn from the queue
     if (await stat(answer).then(() => true, () => false)) {
       await new Promise((r) => setTimeout(r, 150));   // let the writer finish
       const text = await readFile(answer, "utf8");
@@ -162,6 +170,17 @@ async function askQueue(system: string, messages: AIMessage[], maxTokens: number
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* The AI call log (AI_LOG=1): one JSON line per call in logs/ai-calls.jsonl with the provider, model, which part of the CMS asked
+   (the first caller outside this file), the stage, how long it took, the tokens, whether the answer was cut off, and the error.
+   It never holds a key, a prompt or an answer. `npm run ai:report` sums it up. */
+const LOG = () => process.env.AI_LOG === "1";
+const modelOf = (p: Prov, tier: AITier) => p === "anthropic" ? anthropicModel(tier) : p === "gemini" ? geminiModel(tier) : p === "compat" ? (tier === "small" ? process.env.OPENAI_COMPAT_SMALL_MODEL : tier === "strong" ? process.env.OPENAI_COMPAT_STRONG_MODEL : undefined) || process.env.OPENAI_COMPAT_MODEL || "" : "queue";
+export const callerOf = () => (new Error().stack ?? "").split("\n").slice(2).map((l) => /(?:src[\\/](?:lib|app)|scripts)[\\/]([^\s:()[\]]+?\.ts)\b(?:[^:]*?:(\d+))?/.exec(l)).find((m) => m && !["ai.ts", "aijob.ts", "agent.ts"].includes(m[1]))?.slice(1, 3).filter(Boolean).join(":") ?? "?";
+export async function logCall(row: Record<string, unknown>) {
+  if (!LOG()) return;
+  try { const dir = join(process.cwd(), "logs"); await mkdir(dir, { recursive: true }); await appendFile(join(dir, "ai-calls.jsonl"), JSON.stringify({ at: new Date().toISOString(), ...row }) + "\n"); } catch { /* the log never breaks a request */ }
+}
 const BACKOFF_MS = [4000, 10000]; // two retries: wait 4s, then 10s, before giving up
 
 /** Sends one conversation to whichever AI is configured and returns its reply as plain text. Every caller stays
@@ -185,11 +204,20 @@ export async function askAI(opts: { system: string; messages: AIMessage[]; maxTo
     : which === "compat" ? askCompat(opts.system, opts.messages, opts.maxTokens, timeoutMs, tier).then((r) => (search ? { ...r, sources: [], searched: false } : r))
     : askAnthropic(opts.system, opts.messages, opts.maxTokens, timeoutMs, process.env.ANTHROPIC_API_KEY!, anthropicModel(tier), !!opts.think && process.env.AI_THINKING !== "0", search);
   // A reply must hold text before it goes to the next stage; an empty one is treated like a temporary failure.
-  const valid = async (p: Prov): Promise<AIResult> => { const r = await call(p); if (!r.text.trim()) throw new BusyError("The AI service returned an empty answer. Try again."); return r; };
+  const caller = LOG() ? callerOf() : "";
+  const valid = async (p: Prov): Promise<AIResult> => {
+    jobCall(); const t0 = Date.now(); const base = { provider: p, model: modelOf(p, tier), tier, caller, stage: jobStage(), think: !!opts.think, search, maxTokens: opts.maxTokens, promptChars: opts.system.length + opts.messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 0), 0) };
+    try {
+      const r = await untilStopped(call(p));
+      void logCall({ ...base, ms: Date.now() - t0, ok: !!r.text.trim(), truncated: r.truncated, usage: r.usage, answerChars: r.text.length });
+      if (!r.text.trim()) throw new BusyError("The AI service returned an empty answer. Try again."); return r;
+    } catch (e) { if (!(e instanceof BusyError && /empty answer/.test((e as Error).message))) void logCall({ ...base, ms: Date.now() - t0, ok: false, error: (e as Error).name + ": " + String((e as Error).message).slice(0, 300) }); throw e; }
+  };
   let first: unknown;
   for (let attempt = 0; ; attempt++) {
     try { return await valid(order[0]); }
     catch (e) {
+      if (e instanceof StoppedError || jobSignal()?.aborted) throw new StoppedError();
       first = e;
       if (e instanceof BusyError && attempt < BACKOFF_MS.length) { await sleep(BACKOFF_MS[attempt]); continue; }
       break;
@@ -200,7 +228,7 @@ export async function askAI(opts: { system: string; messages: AIMessage[]; maxTo
   // Busy, out of quota, unreachable or unusable as configured: the next providers with a key take over, so one outage does not stop the job.
   for (const p of order.slice(1)) {
     try { const r = await valid(p); console.warn(`[ai] ${order[0]} failed (${(first as Error).message}); ${p} answered instead`); return r; }
-    catch (e) { if (e instanceof RequestError) throw e; }
+    catch (e) { if (e instanceof StoppedError || jobSignal()?.aborted) throw new StoppedError(); if (e instanceof RequestError) throw e; }
   }
   if (first instanceof BusyError && order[0] === "gemini") {
     try { return await askGemini(opts.system, opts.messages, opts.maxTokens, timeoutMs, process.env.GEMINI_API_KEY!, process.env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash"); } catch { /* the first error is the one to report */ }

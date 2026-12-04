@@ -48,7 +48,17 @@ var o=io(function(es){seen=es[0].isIntersecting});if(o)o.observe(box);if(!rm)set
     css: String.raw`.js [data-bigtitle]{opacity:0;transform:translateY(70px);transition:opacity .9s ease,transform .9s cubic-bezier(.22,.8,.2,1)}
 .js [data-bigtitle].is-in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.js [data-bigtitle]{opacity:1;transform:none;transition:none}}` },
+  { id: "pixels", use: "a product picture or product screen that appears square by square: a grid of blocks in the page's ground colour covers it and the blocks vanish one at a time in random order when it scrolls into view (the reference's featured product and article cards)",
+    doc: `data-pixels on the box that holds a product picture, a drawn product screen (data-mockscreen, canvas data-art, data-isocube) or the client's photo: <figure data-pixels><img ...></figure>. Optional data-pixels="70" sets the block size in pixels (default 70; 40 to 90 looks right), data-pixels-color="#16171a" the block colour (default: the section's background, else --bg). The kit lays the blocks over the box (the content underneath is complete and unchanged, so without JavaScript or for reduced motion it simply shows), and when the box is a fifth in view they vanish one by one in random order over about 1.1 s. Use it on every product picture and card picture of the section the reference does this in, not on text.`,
+    js: String.raw`function pixels(){each('[data-pixels]',function(box){if(box.__px||rm)return;box.__px=1;var sz=Math.max(24,Math.min(160,parseInt(box.getAttribute('data-pixels'),10)||70)),col=box.getAttribute('data-pixels-color');if(!col){var p=box.parentElement;while(p&&!col){var c=getComputedStyle(p).backgroundColor;if(c&&c!=='transparent'&&!/rgba\([^)]*,\s*0\)$/.test(c))col=c;p=p.parentElement}col=col||(getComputedStyle(d.documentElement).getPropertyValue('--bg')||'#fff').trim()}
+if(getComputedStyle(box).position==='static')box.style.position='relative';var g=d.createElement('div');g.className='px-grid';g.setAttribute('aria-hidden','true');box.appendChild(g);var cells=[];function lay(){var r=box.getBoundingClientRect(),cs=Math.ceil(r.width/sz),rs=Math.ceil(r.height/sz),n=Math.min(cs*rs,900);g.style.gridTemplateColumns='repeat('+cs+','+sz+'px)';g.style.gridAutoRows=sz+'px';while(cells.length<n){var c=d.createElement('i');c.style.background=col;g.appendChild(c);cells.push(c)}while(cells.length>n)g.removeChild(cells.pop())}lay();addEventListener('resize',function(){if(g.parentNode)lay()});
+var o=io(function(es){if(!es[0].isIntersecting)return;o.unobserve(box);var order=cells.slice();for(var i=order.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=order[i];order[i]=order[j];order[j]=t}var step=1100/Math.max(1,order.length);order.forEach(function(c,k){setTimeout(function(){c.style.opacity='0'},k*step)});setTimeout(function(){if(g.parentNode)g.parentNode.removeChild(g)},1500)},{threshold:.2});if(o)o.observe(box);else g.parentNode.removeChild(g)})}`,
+    css: String.raw`[data-pixels]{overflow:hidden}
+.px-grid{position:absolute;inset:0;display:grid;pointer-events:none;z-index:2}
+.px-grid i{display:block;transition:opacity .12s linear}
+@media (prefers-reduced-motion:reduce){.px-grid{display:none}}
+@media print{.px-grid{display:none}}` },
 ];
 
 /** The data attribute that triggers each component module (merged into motionkit's TRIGGERS). */
-export const COMPONENT_TRIGGERS: Record<string, string> = { dust: "data-dust", accordion: "data-accordion", bigtitle: "data-bigtitle" };
+export const COMPONENT_TRIGGERS: Record<string, string> = { dust: "data-dust", accordion: "data-accordion", bigtitle: "data-bigtitle", pixels: "data-pixels" };

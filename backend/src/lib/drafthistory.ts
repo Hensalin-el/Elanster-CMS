@@ -44,7 +44,8 @@ async function toStored(db: Db, draftId: string, files: DraftFile[]): Promise<Ve
     const have = new Set((await db.select({ h: B.hash }).from(B).where(and(eq(B.draftId, draftId), inArray(B.hash, [...unknown])))).map((r) => r.h));
     const fresh = new Map<string, string>();
     for (const f of bin) { const h = hashes.get(f)!; if (unknown.has(h) && !have.has(h)) fresh.set(h, f.content); }
-    if (fresh.size) await db.insert(B).values([...fresh].map(([hash, content]) => ({ draftId, hash, content }))).onConflictDoNothing();
+    // one picture per statement: 25 photos in one insert was a 20 MB statement that ran into the query time limit on a small database
+    for (const [hash, content] of fresh) await db.insert(B).values({ draftId, hash, content }).onConflictDoNothing();
     for (const f of bin) { const h = hashes.get(f)!; if (unknown.has(h)) remember(draftId, h, f.content); }
   }
   return files.map((f) => (f.b64 ? { path: f.path, content: "", b64: true, hash: hashes.get(f)! } : { path: f.path, content: f.content }));
@@ -65,6 +66,14 @@ async function fromStored(db: Db, draftId: string, files: VersionFile[], lenient
     }
     return { path: f.path, content: c, b64: true };
   });
+}
+
+/** Saves a draft's files the light way, WITHOUT a History version: pictures go to the blobs table once (by hash) and the row keeps only references.
+    Every writer of `site_drafts.files` uses this (AI builds save often while they work): writing the pictures into the row sent the whole site (20-30 MB)
+    on each save and overloaded the database. `set` adds other columns to the same update. */
+export async function saveDraftFiles(draftId: string, files: DraftFile[], set: Partial<typeof D.$inferInsert> = {}, db: Db = defaultDb): Promise<void> {
+  const stored = await toStored(db, draftId, files);
+  await db.update(D).set({ updatedAt: new Date(), ...set, files: stored }).where(eq(D.id, draftId));
 }
 
 /** A draft row's files with its pictures put back (the row keeps them as {hash} references). A missing picture is logged, not thrown. */

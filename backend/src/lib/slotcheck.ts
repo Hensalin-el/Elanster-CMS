@@ -5,6 +5,7 @@ import type { Brief } from "./aibrief";
 import { isProductIndex, parseProductIndex } from "./productindex";
 import { openBrowser } from "./rendercheck";
 import { readBlueprint, type BpSection, type Blueprint } from "./refblueprint";
+import { BOT_WALL_PROBE } from "./botwall";
 
 /* THE SLOT CHECK (docs/product-index-plan.md, gap 2): before a site is planned, every section of the REFERENCE is compared with what the CLIENT really has.
    A build used to leave this to the AI, which quietly dropped every section it had no content for: a reference with eight sections became a site with four, and
@@ -193,6 +194,8 @@ export async function readReference(url: string): Promise<Reference | null> {
     const b = await openBrowser(join(dir, "p"), true); if (!b) return null;
     try {
       const { bp } = await readBlueprint(b, url, "reference"); if (!bp.sections.length) return null;
+      // a security check or a marketplace launcher is not the reference: its one "hero" must never become the slot list the new site is built from
+      try { const w = (await b.cdp.send("Runtime.evaluate", { expression: BOT_WALL_PROBE, returnByValue: true }, b.sessionId, 15_000)) as { result?: { value?: boolean } }; if (w.result?.value) return null; } catch { /* the page is read as before */ }
       let menu: RefMenuItem[] = [];
       try { const r = (await b.cdp.send("Runtime.evaluate", { expression: MENU_SCRIPT, returnByValue: true }, b.sessionId, 15_000)) as { result?: { value?: string } }; menu = JSON.parse(r.result?.value ?? "[]"); } catch { menu = []; }
       const ref = { bp, menu }; cache.set(url, { at: Date.now(), ref }); return ref;

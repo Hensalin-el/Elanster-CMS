@@ -34,7 +34,10 @@ import type { Ref } from "./framerrefs";
 import { ICON_TEXT, VECTOR_TEXT, SAMPLE_TEXT } from "./iconset";
 import { uniquePictures } from "./uniquepictures";
 import { compareFacts } from "./refframe";
+import { footerBlock } from "./reffooter";
 import { measureMotion, compareMotion, type MotionSummary } from "./motiondiff";
+import { timelineText } from "./motionrecord";
+import { compareSpacing } from "./spacingcheck";
 import { compareBlocks } from "./refblocks";
 import { repairRails } from "./rails";
 import { motionTest } from "./motiontest";
@@ -80,10 +83,10 @@ const FOUNDATION_BASE = `Write the SHARED foundation of the website from the pla
 - _head.html: the tags that go inside <head> after the title and description (meta viewport and theme-color, the Google Fonts link with preconnect, the stylesheet link, a favicon link: rel="icon" href="favicon.svg" type="image/svg+xml" (or images/logo if a logo asset exists)).
 - _header.html: the site header with the logo (the logo asset if there is one, otherwise the business name set in type), and the menu; put the exact text {{NAV}} where the menu list items go; each item will be <li><a href="...">Name</a></li>. Include the mobile menu button.
 - favicon.svg: a small drawn favicon in the client's colours, as a plain SVG file (never a data address in the head).
-- _footer.html: the footer with the business name, address, opening or service times, contact links (tel and mailto) and social links, only from the brief; the same facts as the rest of the site.
+- _footer.html: the footer with the business name, address, opening or service times, contact links (tel and mailto) and social links, only from the brief; the same facts as the rest of the site. When a FOOTER MEASURED block is given, build the footer's shape from it (its height, panels, huge name, canvas, badge): the footer is the last thing seen on every page.
 Use relative links and paths. No external scripts. No code comments.`;
 
-const PAGE_BASE = `Write ONE page of the website. Output ONLY one file in the file format, named as given: it contains ONLY the page's content, a sequence of <section> elements for inside <main> (no <html>, <head>, header, footer or script tags). Use ONLY the CSS classes that exist in css/style.css below (add nothing new except through a second file css/<page>.css if the page truly needs extra styles; link nothing yourself). Use the motion attributes and classes the stylesheet defines. Use exactly one h1. Content comes only from the client's brief; invent no real facts, names, times, numbers or quotes. Where the brief gives nothing for a section the reference has, build the section anyway with SAMPLE CONTENT (generic, plausible, obviously an example), each such block carrying the attribute data-sample and one small visible tag <span class="sample-tag">Sample</span>, so the client can edit or delete it. Use ONLY the picture files listed as assets (with alt text that describes the picture plainly and never claims it shows the client's own place or people unless the brief says so). Every link goes to a page of this site, a tel:, a mailto: or a real address from the brief.`;
+const PAGE_BASE = `Write ONE page of the website. Output ONLY one file in the file format, named as given: it contains ONLY the page's content, a sequence of <section> elements for inside <main> (no <html>, <head>, header, footer or script tags). Use ONLY the CSS classes that exist in css/style.css below (add nothing new except through a second file css/<page>.css if the page truly needs extra styles; link nothing yourself). Use the motion attributes and classes the stylesheet defines. Use exactly one h1. Content comes only from the client's brief; invent no real facts, names, times, numbers or quotes. Where the brief gives nothing for a section the reference has, build the section anyway with SAMPLE CONTENT (generic, plausible, obviously an example), each such block carrying the attribute data-sample and one small visible tag <span class="sample-tag">Sample</span>, so the client can edit or delete it. A sample figure is a plausible number marked Sample (never a dash, a blank or [number] in its place); if no number would be honest, leave the figure row out. Use ONLY the picture files listed as assets (with alt text that describes the picture plainly and never claims it shows the client's own place or people unless the brief says so). Every link goes to a page of this site, a tel:, a mailto: or a real address from the brief.`;
 
 export const PLAN_FULL = [PLAN_SYSTEM, REFERENCE_ANALYSIS, CONTENT_RESEARCH, DESIGN_SKILLS, CONTENT_MAPPING, MISSING_RULE, OUTPUT_TYPE, PAGE_COUNT, SOURCES, EXISTING_PROJECT, MOTION_PLAN].join("\n\n");
 const FOUNDATION_TASK = [FOUNDATION_BASE, FUNCTIONAL, ARCHITECTURE, SEO_PERFORMANCE, ANTI_SLOP].join("\n\n");
@@ -91,7 +94,12 @@ const FOUNDATION_TASK = [FOUNDATION_BASE, FUNCTIONAL, ARCHITECTURE, SEO_PERFORMA
 /** The checks the fix pass must leave alone because the reference itself does what they flag: a reference with a drawn or animated background
     (a canvas, a gradient, a glow, a mesh, a grain) keeps it in the client's site; "fixing" it away was why rebuilt sites lost the reference's
     background animation. */
-export const refKeeps = (facts: string | undefined): RegExp | undefined => (/CANVASES|gradient|glow|mesh|grain|noise|blur/i.test(facts ?? "") ? /^slop-(gradients|glow)$/ : undefined);
+export const refKeeps = (facts: string | undefined): RegExp | undefined => {
+  const keep: string[] = [];
+  if (/CANVASES|gradient|glow|mesh|grain|noise|blur/i.test(facts ?? "")) keep.push("gradients", "glow");
+  if (/uppercase label style|label above heading/i.test(facts ?? "")) keep.push("pills");   // the reference labels its headings: removing them made the build less like it and left empty grid columns
+  return keep.length ? new RegExp(`^slop-(${keep.join("|")})$`) : undefined;
+};
 const PAGE_TASK = [PAGE_BASE, FUNCTIONAL, IMAGES, SEO_PERFORMANCE].join("\n\n");
 
 /* The plan is the model's reply, so nothing in it is trusted: every field is checked, a list keeps only its strings, and a page
@@ -165,6 +173,10 @@ No second colour was given: use a light tint of the brand colour (same hue) and 
   // 1) study the reference
   step("Studying the reference design…");
   const intel = await refIntel(ref);
+  // what the reference does WHILE you scroll (pinned drawings, highlights that follow the scroll, scrub, loops, counters), recorded once and given to the plan and the pages,
+  // so the motion is built in from the start and not only patched by the compare afterwards
+  let refMotion: MotionSummary | null | undefined;
+  if (intel.scan) { step("Recording how the reference moves while you scroll…"); refMotion = await measureMotion(ref.url).catch(() => null); const tl = timelineText(refMotion?.timeline); if (tl) { intel.facts = [intel.facts, tl].filter(Boolean).join("\n"); notes.push(tl); } }
   // everything the model is shown: the reference's cover picture, screenshots of its LIVE site taken by a browser (top, scrolled, phone), then screenshots the client supplied (inner pages, or their own product screens such as a dashboard)
   const refShots: AIImage[] = intel.shots ?? [];
   const screenPics: AIImage[] = (o.screens ?? []).map((s) => ({ type: s.type, b64: s.b64 }));
@@ -219,7 +231,7 @@ REFERENCE: "${ref.name}"${ref.creator ? ` by ${ref.creator}` : ""}\n${intel.fact
 
   // 3) foundation
   step("Writing the shared design, header, footer and motion…");
-  const found = await ask({ system: SYS, messages: [{ role: "user", content: `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\nPICTURE ASSETS\n${assetList}\n\n${sectionRulesText(pages.flatMap((q) => q.sections))}\n\n${libText}\n\n${kit.doc}\n\nPAGE FILES THE MENU LINKS TO: ${pages.map((p) => `${p.file} (${p.name})`).join(", ")}\n\n${picNote}\n\n${FOUNDATION_TASK}`, ...(foundationShots.length ? { images: foundationShots } : {}) }], maxTokens: 30000, timeoutMs: 240_000, tier: "strong", think: true });
+  const found = await ask({ system: SYS, messages: [{ role: "user", content: `CLIENT BRIEF\n${factText}\n\nPLAN\n${planText}\n\nPICTURE ASSETS\n${assetList}\n\n${sectionRulesText(pages.flatMap((q) => q.sections))}\n\n${libText}\n\n${kit.doc}\n\nPAGE FILES THE MENU LINKS TO: ${pages.map((p) => `${p.file} (${p.name})`).join(", ")}\n\n${picNote}\n\n${footerBlock(intel.facts) ? footerBlock(intel.facts) + "\n\n" : ""}${FOUNDATION_TASK}`, ...(foundationShots.length ? { images: foundationShots } : {}) }], maxTokens: 30000, timeoutMs: 240_000, tier: "strong", think: true });
   const base = parseFiles(found.text); const get = (p: string) => base.find((f) => f.path === p)?.content ?? "";
   const css = get("css/style.css"), js = get("js/main.js"), head = get("_head.html"), header = get("_header.html"), footer = get("_footer.html");
   if (css.length < 400 || header.length < 40) throw new Error("The AI did not return a usable design. Try again.");
@@ -277,9 +289,8 @@ Rebuild each section's COMPOSITION as you see it, not as a plain default: card s
   // measure the built site against the reference the same way (a real browser), so the fix step is told the measured differences, not just "make it closer"
   const measure = async (fs: DraftFile[]): Promise<Gap[]> => {
     if (!intel.scan) return [];
-    try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }).concat(compareBlocks(intel.scan, m.scan)).concat(compareFacts(intel.facts, m.facts, fs.filter((x) => !x.b64 && /\.html?$/i.test(x.path)).map((x) => x.content).join(String.fromCharCode(10)))) : []; } catch { return []; }
+    try { const m = await withServedSite(fs, (base, home) => scanReference(`${base}/${home}`, { allowLocal: true, maxShots: 3, stops: 7 })); return m.scan ? compareScans(intel.scan, m.scan, intel.motionRows ?? [], m.motionRows ?? [], { refPreloader: intel.preloader, minePreloader: m.preloader }).concat(compareBlocks(intel.scan, m.scan)).concat(compareSpacing(intel.spacing, m.spacing)).concat(compareFacts(intel.facts, m.facts, fs.filter((x) => !x.b64 && /\.html?$/i.test(x.path)).map((x) => x.content).join(String.fromCharCode(10)))) : []; } catch { return []; }
   };
-  let refMotion: MotionSummary | null | undefined;
   const motionGaps = async (fs: DraftFile[]): Promise<Gap[]> => {
     try { if (refMotion === undefined) refMotion = await measureMotion(ref.url); if (!refMotion) return []; const mm = await withServedSite(fs, (base, home) => measureMotion(`${base}/${home}`, { allowLocal: true })); return mm ? compareMotion(refMotion, mm) : []; } catch { return []; }
   };

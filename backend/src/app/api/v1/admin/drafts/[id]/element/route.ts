@@ -8,6 +8,7 @@ import { repointImage } from "@/lib/draftassets";
 import { swapColour } from "@/lib/recolor";
 import { duplicateElement, moveElement, moveElementInto, removeElement } from "@/lib/elementremove";
 import { embedSrc, safeUrl } from "@/lib/elements";
+import { jobStep, StoppedError, withJob } from "@/lib/aijob";
 import { applyVariant, deleteSection, pasteSection, duplicateSection, instructSection, listSections, moveSection, toggleSection } from "@/lib/sectionstyles";
 import { setThemeVars } from "@/lib/theme";
 import { hasAiKey } from "@/lib/aisite";
@@ -34,7 +35,7 @@ const body = z.union([
   z.object({ op: z.literal("move"), ...where, to: z.number().int().min(0).max(5000) }),
   z.object({ op: z.literal("moveInto"), ...where, toPath: z.array(z.number().int().min(0).max(5000)).min(1).max(40), toTags: z.array(z.string().max(20)).min(1).max(40), at: z.number().int().min(0).max(5000) }),
   z.object({ op: z.literal("paste"), from: z.object({ page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), hash: z.string().max(80).optional() }), page: z.string().min(1).max(200), after: z.number().int().min(0).max(300).nullable(), cut: z.boolean() }),
-  z.object({ op: z.literal("instruct"), page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), instruction: z.string().trim().min(3).max(500) }),
+  z.object({ op: z.literal("instruct"), page: z.string().min(1).max(200), index: z.number().int().min(0).max(300), instruction: z.string().trim().min(3).max(500), rid: z.string().max(64).optional() }),
 ]);
 
 type Source = { brief?: { name?: string; tone?: string } };
@@ -80,11 +81,15 @@ export const PUT = admin<Ctx>(async (req, c, user) => {
       const page = files.find((x) => x.path === d.page && !x.b64); if (!page) return fail("That page was not found", 404);
       const sec = listSections(page.content)[d.index]; if (!sec) return fail("That part of the page was not found. Click it again.", 404);
       const src = cur.source as Source;
+      // the editor shows these real stages while it waits, and can stop the request (lib/aijob.ts)
       try {
-        const { variant, original } = await instructSection({ files, page: d.page, section: sec, instruction: d.instruction, brand: src.brief?.name, tone: src.brief?.tone });
-        const r = applyVariant(files, d.page, sec, original, variant); if (!r.ok) return fail(r.error, 409);
-        return done(r.files, `AI: ${d.instruction.slice(0, 60)}`);
-      } catch (e) { return fail((e as Error).message, 502); }
+        return await withJob(d.rid, user.id, ["Reading the section", "The AI is rewriting the section", "Checking the new version", "Saving it to your draft"], async () => {
+          jobStep(1);
+          const { variant, original } = await instructSection({ files, page: d.page, section: sec, instruction: d.instruction, brand: src.brief?.name, tone: src.brief?.tone });
+          jobStep(2); const r = applyVariant(files, d.page, sec, original, variant); if (!r.ok) return fail(r.error, 409);
+          jobStep(3); return done(r.files, `AI: ${d.instruction.slice(0, 60)}`);
+        });
+      } catch (e) { return fail((e as Error).message, e instanceof StoppedError ? 409 : 502); }
     }
   }
 }, { superOnly: true });

@@ -9,7 +9,10 @@ import { ANTI_SLOP, TESTING } from "./prompts";
    corrected files, and keeps them only when the check really got better. Up to four rounds (the first two close measured gaps and motion problems; later ones only continue while the checks keep improving), and when a pass as a whole does not help, its files are tried one by one so a good file is not lost with a bad one. It never makes a site worse. */
 
 import { preserved } from "./finalverify";
-import { addKitModules } from "./motionkit";
+import { addKitModules, kitNeeds } from "./motionkit";
+
+/** The kit modules the pages now drive through their attributes are shipped too: a fix that adds data-preloader, data-from or data-carousel brings its module along, or the attribute would do nothing (and the check would still see nothing). */
+const withKit = (fs: DraftFile[]): DraftFile[] => { const html = fs.filter((f) => !f.b64 && /\.html?$/i.test(f.path)).map((f) => f.content).join("\n"); const need = kitNeeds(html); return need.length && fs.some((f) => f.path === "js/kit.js") ? addKitModules(fs, need) : fs; };
 
 type Brief = NonNullable<Parameters<typeof probeSite>[1]> & { name?: string };
 const FIXABLE = /^(slop-.+|section-.+|alive|reveal|parallax|hover|reduced|mq|fixed|carousel|alt|h1|desc|slop|contrast|counter-format|stray-tint|h1-long|brand|brackets|compare-.+|motion-.+)$/;
@@ -52,7 +55,7 @@ export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: nu
     const changed = got.filter((g) => send.some((f) => f.path === g.path) && g.content.trim() && g.content !== send.find((f) => f.path === g.path)!.content);
     if (!changed.length) break;
     const tryFiles = async (set: typeof changed) => {
-      const cand = cur.map((f) => set.find((g) => g.path === f.path) ? { ...f, content: set.find((g) => g.path === f.path)!.content } : f);
+      const cand = withKit(cur.map((f) => set.find((g) => g.path === f.path) ? { ...f, content: set.find((g) => g.path === f.path)!.content } : f));
       const ok = checkFiles(cand.filter((f) => !f.b64 && !isVendor(f.path)).map((f) => ({ path: f.path, content: f.content })));
       return { cand, cs: ok.ok ? await probe(cand) : null };
     };
@@ -70,7 +73,6 @@ export async function fixLoop(files: DraftFile[], brief: Brief, o: { rounds?: nu
     notes.push(`Fix pass ${round}: checks went from ${score(checks)} to ${score(nextChecks)} problem points (${usedChanged.map((c) => c.path).join(", ")}).`);
     cur = nextFiles; checks = nextChecks;
   }
-  // a fix that turned a row into a carousel brings the motion kit's carousel along (the site's other kit modules stay)
-  if (cur.some((f) => !f.b64 && /\.html?$/i.test(f.path) && /data-carousel/.test(f.content))) cur = addKitModules(cur, ["carousel"]);
+  cur = withKit(cur);
   return { files: cur, notes };
 }

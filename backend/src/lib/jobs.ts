@@ -4,13 +4,15 @@ import { randomUUID } from "node:crypto";
    limit and shows "Something went wrong" even though the work was going well. So the request starts the job and answers at once; the screen asks how it is going every few
    seconds and opens the draft when it is done. Jobs live in memory of the running server (they are short-lived and only the person who started one can read it). */
 
-export type Job = { id: string; userId: string; state: "running" | "done" | "error"; step: string; at: number; draftId?: string; pages?: number; notes?: string[]; error?: string };
+export type Job = { id: string; userId: string; state: "running" | "done" | "error"; step: string; at: number; draftId?: string; pages?: number; notes?: string[]; error?: string;
+  /** a long build's parts and steps, for the progress bar ("part 2 of 5, step 12 of up to 60") */
+  progress?: { parts: string[]; part: number; step?: number; maxSteps?: number } };
 const G = globalThis as unknown as { __cmsJobs?: Map<string, Job> };
 const jobs = (G.__cmsJobs ??= new Map<string, Job>());
 
 /** `set` lets a long job publish its draft early (draftId), so the screen can show the preview while the work goes on. */
 const stops = ((G as { __cmsJobStops?: Map<string, AbortController> }).__cmsJobStops ??= new Map<string, AbortController>());
-export function startJob(userId: string, run: (step: (s: string) => void, set: (p: Partial<Pick<Job, "draftId" | "notes">>) => void, signal: AbortSignal) => Promise<{ draftId: string; pages?: number; notes?: string[] }>): string {
+export function startJob(userId: string, run: (step: (s: string) => void, set: (p: Partial<Pick<Job, "draftId" | "notes" | "progress">>) => void, signal: AbortSignal) => Promise<{ draftId: string; pages?: number; notes?: string[] }>): string {
   // old jobs are forgotten: finished ones after 2 hours, a running one only after 6 (a long build must stay readable while it works)
   for (const [k, j] of jobs) if (Date.now() - j.at > (j.state === "running" ? 6 : 2) * 3_600_000) { jobs.delete(k); stops.delete(k); }
   const job: Job = { id: randomUUID().replace(/-/g, "").slice(0, 16), userId, state: "running", step: "Starting…", at: Date.now() };

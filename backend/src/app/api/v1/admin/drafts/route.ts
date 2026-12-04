@@ -1,4 +1,5 @@
 import { desc, isNull, sql } from "drizzle-orm";
+import { saveDraftFiles } from "@/lib/drafthistory";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { admin, fail, json } from "@/lib/http";
@@ -31,7 +32,7 @@ export const POST = admin(async (req, _c, user) => {
     if (badBin) return fail(`Not an allowed picture: ${badBin.path}`, 422);
     source = { brief: d.brief, ...(d.notes?.length ? { completion: { notes: d.notes } } : {}) }; files = [...c.files, ...bin];
   }
-  const [row] = await db.insert(schema.siteDrafts).values({ name: d.name, kind: d.kind, source, files, createdBy: user.id }).returning({ id: schema.siteDrafts.id });
+  const [row] = await db.insert(schema.siteDrafts).values({ name: d.name, kind: d.kind, source, files: [], createdBy: user.id }).returning({ id: schema.siteDrafts.id }); await saveDraftFiles(row.id, files);   // pictures once, as references (lib/drafthistory.ts)
   await db.insert(schema.activityLogs).values({ userId: user.id, action: "DRAFT_CREATE", entity: "draft", entityId: row.id, summary: `Started draft ${d.name}` });
   return json({ id: row.id }, 201);
 }, { superOnly: true });

@@ -27,7 +27,7 @@ export default function Reference({ params }: { params: Promise<{ slug: string }
       <div>
         <button type="button" onClick={() => setFull(true)} style={{ all: "unset", display: "block", width: "100%", cursor: "zoom-in" }} aria-label="Open full screen preview"><LivePreview r={r} big /></button>
         <button className="btn" style={{ marginTop: 10 }} onClick={() => setFull(true)}><Maximize2 size={15} /> Full screen preview</button>
-        <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 8 }}>This is the creator&rsquo;s own public preview, shown live from their site. {r.preview ? <>Use <a href={r.preview} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>Open live demo</a> to see the original in a new tab.</> : "If it stays blank, the creator&rsquo;s site does not allow framing: use the original listing link."}</p>
+        <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 8 }}>A live look at the design. Press &ldquo;Use as Design Reference&rdquo; and the AI builds your website in this style, with your own content.</p>
         <h2 style={{ margin: "30px 0 10px", fontSize: "1.5rem" }}>Design observations</h2>
         {a ? <>{LABELS.map(([k, l]) => <div key={k} style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}><b>{l}</b><p style={{ margin: "4px 0 0", color: "var(--muted)" }}>{a[k]}</p></div>)}
           <p style={{ fontSize: 13, color: "var(--muted)" }}>{a.basis || "Written by AI from the reference's public page (text and CSS), not from a screenshot. It may be incomplete."}</p></>
@@ -37,7 +37,6 @@ export default function Reference({ params }: { params: Promise<{ slug: string }
       </div>
       <aside className="mk-buy">
         <Link className="btn" href={`/inspiration/${r.slug}/redesign`}><Sparkles size={15} /> Use as Design Reference</Link>
-        {r.preview && <a className="btn" href={r.preview} target="_blank" rel="noopener noreferrer">Open live demo ↗</a>}
         <button className="btn" onClick={() => setFull(true)}><Maximize2 size={15} /> Full screen preview</button>
         <dl className="mk-dl"><dt>Creator</dt><dd>{r.creator ?? "Not captured"}</dd><dt>Category</dt><dd>{r.categoryLabels.join(", ") || "Not categorised"}</dd><dt>Status</dt><dd>{r.status}</dd></dl>
         <small className="mut">Template, name and design belong to their creator. This library uses it as inspiration for new, original work.</small>

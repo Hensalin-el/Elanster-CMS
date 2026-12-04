@@ -13,7 +13,7 @@ type Taste = { kind: string; styles: string[]; layout: string; color: string; ty
 const NO_TASTE: Taste = { kind: "", styles: [], layout: "", color: "", type: "", motion: "", visuals: [], avoid: [] };
 type Biz = { name: string; about: string; audience: string; services: string; pages: string[]; features: string[]; phone: string; email: string; whatsapp: string; address: string; social: string; language: string; color: string; color2: string; site: string; existing: string; notes: string };
 const NO_BIZ: Biz = { name: "", about: "", audience: "", services: "", pages: ["Home", "About", "Services", "Contact"], features: [], phone: "", email: "", whatsapp: "", address: "", social: "", language: "English", color: "#2563eb", color2: "", site: "", existing: "", notes: "" };
-type Match = { slug: string; name: string; creator: string | null; url: string; preview?: string; categoryLabels: string[]; description: string; points: number; outOf: number; reasons: string[]; purposeMatch: boolean };
+type Match = { slug: string; name: string; creator: string | null; url: string; preview?: string; categoryLabels: string[]; description: string; points: number; outOf: number; reasons: string[]; purposeMatch: boolean; tags?: string[]; measured?: boolean };
 type Result = { matches: Match[]; noGoodMatch: boolean; message: string; basis: string; rules: string[] };
 
 const KINDS = ["SaaS", "Technology", "Agency", "Business", "E-commerce", "Portfolio", "Startup", "Gym or fitness", "Restaurant", "Clinic or wellness", "Church", "School", "Other"];
@@ -111,7 +111,7 @@ export default function TasteDiscovery() {
   useEffect(() => { let off = false; api(`/api/v1/admin/ai/taste/examples?kind=${encodeURIComponent(exKind)}`).then((r) => { if (!off) setExs(r.examples ?? {}); }).catch(() => { /* the drawn tiles stay */ }); return () => { off = true; }; }, [exKind]);
   // save and resume on this device
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reading this device's saved answers after the first render (reading earlier would not match the server page)
-  useEffect(() => { try { const s = JSON.parse(localStorage.getItem(SAVE) ?? "null"); if (s?.t) { setT(s.t); setB({ ...NO_BIZ, ...s.b }); setOther(s.other ?? ""); setPhase(s.phase === "build" ? "match" : s.phase ?? "taste"); setQi(s.qi ?? 0); } } catch { /* nothing saved */ } loaded.current = true; }, []);
+  useEffect(() => { try { const s = JSON.parse(localStorage.getItem(SAVE) ?? "null"); if (s?.t) { setT(s.t); setB({ ...NO_BIZ, ...s.b }); setOther(s.other ?? ""); setPhase(s.phase === "build" || s.phase === "match" ? "business" : s.phase ?? "taste"); setQi(s.qi ?? 0); } } catch { /* nothing saved */ } loaded.current = true; }, []);
   useEffect(() => { if (!loaded.current) return; try { localStorage.setItem(SAVE, JSON.stringify({ t, b, other, phase, qi })); } catch { /* storage off */ } }, [t, b, other, phase, qi]);
 
   const kindText = t.kind === "Other" ? other.trim() : t.kind;
@@ -124,11 +124,18 @@ export default function TasteDiscovery() {
   const tog = (k: "pages" | "features", v: string) => setBiz(k, b[k].includes(v) ? b[k].filter((x) => x !== v) : [...b[k], v]);
 
   const bizOk = b.name.trim().length >= 2 && b.about.trim().length >= 10 && kindText.length >= 2;
+  // One press after the business step: the AI searches the library, takes the best reference it can really open (or the website the person named) and builds. The person is
+  // not asked to choose again at the end; the pick and its reasons are shown while the build runs, and "Change the reference" stays available after an error.
   const find = async () => { setErr(""); setBusy("Searching the reference library…");
-    try { const r: Result = await api("/api/v1/admin/ai/taste", { method: "POST", body: profile }); setRes(r); setPick(r.matches[0]?.slug ?? "");
-      // stop on the match step: the person sees the pick and can choose another or paste their own reference address before anything is built
-      setPhase("match"); return; }
-    catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
+    try { const r: Result = await api("/api/v1/admin/ai/taste", { method: "POST", body: profile });
+      let slug = r.matches[0]?.slug ?? ""; let out = r;
+      if (extUrl.trim().length >= 4) { setBusy("Opening the website you like…");
+        const l = await api("/api/v1/admin/inspiration/link", { method: "POST", body: { url: extUrl.trim() } });
+        out = { ...r, matches: [{ slug: l.slug, name: l.name, creator: null, url: l.url, preview: l.url, categoryLabels: [], description: "The website address you gave.", points: 0, outOf: 0, reasons: ["You named this website as the one you like."], purposeMatch: true }, ...r.matches.filter((m) => m.slug !== l.slug)] }; slug = l.slug; }
+      setRes(out); setPick(slug); setBusy("");
+      if (!slug) { setPhase("match"); return; }
+      await build(slug); }
+    catch (e) { setErr((e as Error).message); setBusy(""); } };
   const useUrl = async () => { setErr(""); setBusy("Checking that website…");
     try { const r = await api("/api/v1/admin/inspiration/link", { method: "POST", body: { url: extUrl.trim() } }); setRes((x) => x ? { ...x, matches: [{ slug: r.slug, name: r.name, creator: null, url: r.url, preview: r.url, categoryLabels: [], description: "The website address you gave.", points: 0, outOf: 0, reasons: ["You chose this website yourself."], purposeMatch: true }, ...x.matches.filter((m) => m.slug !== r.slug)] } : x); setPick(r.slug); setExtUrl(""); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
@@ -151,12 +158,12 @@ export default function TasteDiscovery() {
         if (j.state === "error" || j.state === "failed") throw new Error(j.error || "The build failed.");
         if (j.state === "done" && j.draftId) { try { localStorage.removeItem(SAVE); } catch { /* ok */ } toast("Draft created"); router.push(`/drafts/${j.draftId}`); return; }
         if (waited > 1800) throw new Error("This is taking much longer than expected. Check the Drafts list in a few minutes."); }
-    } catch (e) { setErr((e as Error).message); setBusy(""); setPhase("business"); } };
+    } catch (e) { setErr((e as Error).message); setBusy(""); setPhase("match"); } };
 
-  const steps = ["Your taste", "Your business", "Your reference", "Build"]; const si = ["taste", "business", "match", "build"].indexOf(phase);
+  const steps = ["Your taste", "Your business", "AI picks a reference and builds"]; const si = Math.min(2, ["taste", "business", "match", "build"].indexOf(phase));
   const head = <div style={{ marginBottom: 18 }}><h1 style={{ fontSize: "clamp(1.7rem,3.6vw,2.6rem)", margin: "0 0 6px" }}><Sparkles size={26} style={{ verticalAlign: "-4px" }} /> Create a website that feels like you</h1>
     <p className="mut" style={{ maxWidth: 680, margin: 0 }}>Tell us what you like. We search real websites in our library, pick the closest one and build yours in that design, with your own words.</p>
-    <div style={{ display: "flex", gap: 6, margin: "16px 0 0", maxWidth: 680 }} aria-label={`Step ${si + 1} of 4`}>{steps.map((s, i) => <div key={s} style={{ flex: 1 }}><div style={{ height: 6, borderRadius: 4, background: i <= si ? "var(--accent, #4f46e5)" : "#e5e7eb", transition: "background .3s" }} /><small className={i === si ? "" : "mut"} style={{ fontWeight: i === si ? 700 : 400 }}>{s}</small></div>)}</div></div>;
+    <div style={{ display: "flex", gap: 6, margin: "16px 0 0", maxWidth: 680 }} aria-label={`Step ${si + 1} of 3`}>{steps.map((s, i) => <div key={s} style={{ flex: 1 }}><div style={{ height: 6, borderRadius: 4, background: i <= si ? "var(--accent, #4f46e5)" : "#e5e7eb", transition: "background .3s" }} /><small className={i === si ? "" : "mut"} style={{ fontWeight: i === si ? 700 : 400 }}>{s}</small></div>)}</div></div>;
   const status = busy ? <div className="card" role="status" style={{ marginBottom: 14, maxWidth: 760 }}><b>{busy}</b>{phase === "build" && <p className="mut" style={{ margin: "6px 0 0" }}>The AI is designing your website. This takes a few minutes. Please keep this page open.</p>}<div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /><div /></div></div> : null;
   const css = <style>{`
     .tm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
@@ -208,17 +215,18 @@ export default function TasteDiscovery() {
         <div className="field"><label htmlFor="b-l">Website language</label><input id="b-l" type="text" value={b.language} onChange={(e) => setBiz("language", e.target.value)} maxLength={30} /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="b-ad">Address</label><input id="b-ad" type="text" value={b.address} onChange={(e) => setBiz("address", e.target.value)} maxLength={200} /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="b-so">Social links</label><input id="b-so" type="text" value={b.social} onChange={(e) => setBiz("social", e.target.value)} maxLength={300} /></div></div>}
+      <div className="field" style={{ marginTop: 12 }}><label htmlFor="b-like">A website you like <span className="mut">(optional: the AI builds in its design; leave empty and the AI picks the closest reference from your answers)</span></label><input id="b-like" type="url" inputMode="url" value={extUrl} onChange={(e) => setExtUrl(e.target.value)} placeholder="https://example.framer.website/" /></div>
       {err && <p className="err-text" role="alert">{err}</p>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16 }}><button className="btn" onClick={() => { setPhase("taste"); setQi(QS.length - 1); }}><ArrowLeft size={15} /> Back to your taste</button>
-        <button className="btn dark" disabled={!bizOk || !!busy} onClick={find}>Next: choose the reference <ArrowRight size={15} /></button></div>
+        <button className="btn dark" disabled={!bizOk || !!busy} onClick={find}><Wand2 size={15} /> Build my website</button></div>
     </div>{el}</>);
 
   if ((phase === "match" || phase === "build") && res) { const chosenM = res.matches.find((m) => m.slug === pick);
     return (<>{css}{head}{status}
-    {phase === "build" && chosenM && <div className="card tm-panel" style={{ maxWidth: 760, marginBottom: 14 }}><h2 style={{ marginTop: 0 }}>Building in the style of {chosenM.name}</h2><p style={{ marginTop: 0 }}>The AI picked the closest real reference for your answers:</p><ul style={{ margin: "0 0 8px 18px", padding: 0 }}>{chosenM.reasons.map((r) => <li key={r}>{r}</li>)}</ul>{chosenM.preview && <a className="btn sm" href={chosenM.preview} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Look at it</a>}</div>}
+    {phase === "build" && chosenM && <div className="card tm-panel" style={{ maxWidth: 760, marginBottom: 14 }}><h2 style={{ marginTop: 0 }}>Building in the style of {chosenM.name}</h2><p style={{ marginTop: 0 }}>The AI picked the closest real reference for your answers{chosenM.measured ? ", checked against its design measured on the live page" : ""}:</p>{chosenM.tags?.length ? <p className="mut" style={{ margin: "0 0 8px" }}>Its design: {chosenM.tags.join(" · ")}</p> : null}<ul style={{ margin: "0 0 8px 18px", padding: 0 }}>{chosenM.reasons.map((r) => <li key={r}>{r}</li>)}</ul>{chosenM.preview && <a className="btn sm" href={chosenM.preview} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Look at it</a>}</div>}
     <div className="tm-panel" style={{ maxWidth: 900, display: phase === "build" ? "none" : undefined }}>
       <div className="card" style={{ marginBottom: 14 }}>
-        <h2 style={{ marginTop: 0 }}>{res.noGoodMatch ? "No close match in our library" : `We picked ${res.matches[0]?.name} for you`}</h2>
+        <h2 style={{ marginTop: 0 }}>{err ? "The build stopped: choose another reference or try again" : res.noGoodMatch ? "No close match in our library" : `We picked ${res.matches[0]?.name} for you`}</h2>
         <p style={{ marginTop: 0 }}>{res.message}</p>
         <small className="mut">Matched on {res.basis}. You can change the pick below.</small></div>
       <div style={{ display: "grid", gap: 12 }}>{res.matches.map((m, i) => { const on = m.slug === pick;
@@ -226,6 +234,7 @@ export default function TasteDiscovery() {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <b style={{ fontSize: 17 }}>{i === 0 && !res.noGoodMatch ? "★ " : ""}{m.name}{m.creator ? <span className="mut" style={{ fontWeight: 400 }}> · {m.creator}</span> : null}</b>
             <span className="mut">{m.outOf ? `${m.points} of ${m.outOf} points` : "chosen by you"}{m.categoryLabels.length ? ` · ${m.categoryLabels.join(", ")}` : ""}</span></div>
+          {m.tags?.length ? <small className="mut">Its design: {m.tags.join(" · ")}</small> : null}
           <ul style={{ margin: "2px 0 4px 18px", padding: 0 }}>{m.reasons.length ? m.reasons.map((r) => <li key={r}>{r}</li>) : <li className="mut">No question matched this reference&apos;s listing text.</li>}</ul>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {m.preview && <a className="btn sm" href={m.preview} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Look at it</a>}

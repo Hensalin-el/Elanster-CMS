@@ -8,6 +8,7 @@ import { assetPathFor, dataUrl, type DFile, type SelAttrs, type Selection } from
 import type { DraftFields } from "@/components/DraftTextEditor";
 import type { PageSection } from "@/components/useSections";
 import { parseHex } from "@/components/colour";
+import { GradientPicker, ShapePicker } from "@/components/StylePickers";
 
 type Applied = (files: DFile[], textFields: DraftFields) => void;
 export type InspectorActions = { saveText: (before: string, after: string) => void; chooseImage: (src: string) => void; editVector: (index: number) => void };
@@ -68,6 +69,8 @@ export function DraftInspector({ draftId, files, page, pages, sel, secs, referen
     try { const r = await api(`/api/v1/admin/drafts/${draftId}/element`, { method: "PUT", body }); onApplied(r.files, r.textFields); setOk(done); setTimeout(() => setOk(""), 1800); return true; }
     catch (e) { setErr((e as Error).message); return false; } finally { setBusy(""); }
   };
+  // the site's own colours (its stylesheet's :root), offered first as ready-made gradients
+  const siteColours = useMemo(() => { const css = files.find((f) => /(^|\/)style\.css$/.test(f.path) && !f.b64)?.content ?? ""; const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? ""; return [...new Set(root.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi) ?? [])].slice(0, 40); }, [files]);
   const style = (props: Record<string, string>, wait = 0) => {
     if (!sel) return; setSt((s) => (s ? { ...s, ...props } as typeof s : s));
     if (timer.current) clearTimeout(timer.current);
@@ -190,9 +193,17 @@ export function DraftInspector({ draftId, files, page, pages, sel, secs, referen
     {(showColor || sel.kind === "image") && <>
       <Head icon={<Palette size={14} />}>Colour &amp; shape</Head>
       {showColor && <Row label="Colour"><ColorField label="Text colour" value={st?.color ?? ""} onChange={(c, typed) => style({ color: c }, typed ? 0 : 500)} /></Row>}
+      {sel.kind === "text" && !isLinkish && <details style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "6px 10px" }}><summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13 }}>Gradient text</summary><GradientPicker label="Gradient text" text siteColours={siteColours} onApply={(g) => style({ textGradient: g })} onRemove={() => style({ textGradient: "" })} /></details>}
+      {sel.kind === "text" && isLinkish && <>
+        <Row label="Button colour"><span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><ColorField label="Button colour" value={st?.background ?? ""} onChange={(c, typed) => style({ background: c, gradient: "" }, typed ? 0 : 500)} /><button type="button" className="btn sm" onClick={() => style({ background: "transparent", gradient: "" })}>None</button></span></Row>
+        <details style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "6px 10px" }}><summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13 }}>Gradient button</summary><GradientPicker label="Button gradient" siteColours={siteColours} onApply={(g) => style({ gradient: g })} onRemove={() => style({ gradient: "" })} /></details>
+        <Row label="Corners"><span style={{ display: "flex", gap: 6, flexWrap: "wrap" }} role="group" aria-label="Button corners">{[["0px", "Square"], ["8px", "Soft"], ["16px", "Round"], ["999px", "Pill"]].map(([v, n]) => <button key={v} type="button" className={"btn sm" + (st?.borderRadius === v ? " dark" : "")} aria-pressed={st?.borderRadius === v} onClick={() => style({ borderRadius: v })}>{n}</button>)}</span></Row>
+      </>}
       {sel.kind === "block" && <Row label="Background"><span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <ColorField label="Background colour" value={st?.background ?? ""} onChange={(c, typed) => style({ background: c }, typed ? 0 : 500)} />
         <button type="button" className="btn sm" onClick={() => style({ background: "transparent" })}>None</button></span></Row>}
+      {sel.kind === "block" && <details style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "6px 10px" }}><summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13 }}>Gradient background</summary><GradientPicker label="Gradient background" siteColours={siteColours} onApply={(g) => style({ gradient: g })} onRemove={() => style({ gradient: "" })} /></details>}
+      {(sel.kind === "image" || sel.kind === "block") && <Row label="Shape"><ShapePicker onPick={(s) => style({ shape: s })} /></Row>}
       {sel.kind === "text" && <>
         <Row label="Size"><select aria-label="Text size" value={st?.fontSize ?? ""} onChange={(e) => style({ fontSize: e.target.value })} style={{ width: "100%" }}>{sizes.map((s) => <option key={s} value={s}>{s}</option>)}</select></Row>
         <Row label="Weight"><select aria-label="Text weight" value={WEIGHTS.some(([v]) => v === st?.fontWeight) ? st?.fontWeight : ""} onChange={(e) => style({ fontWeight: e.target.value })} style={{ width: "100%" }}>{!WEIGHTS.some(([v]) => v === st?.fontWeight) && <option value="">{st?.fontWeight}</option>}{WEIGHTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Row>

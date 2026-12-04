@@ -12,7 +12,12 @@ const CATS = { saas: "saas", software: "saas", apps: "saas", ai: "ai", fintech: 
   portfolio: "portfolio", artists: "creative", designers: "portfolio", photography: "creative", resume: "personal", ecommerce: "ecommerce", beauty: "ecommerce", digital: "ecommerce", fashion: "ecommerce", furniture: "ecommerce",
   "professional-services": "business", consulting: "business", business: "business", legal: "business", "home-services": "business", education: "education", health: "health", fitness: "health", medical: "health", therapy: "health", wellness: "health",
   publishing: "publishing", blogs: "publishing", entertainment: "publishing", magazines: "publishing", news: "publishing", "real-estate": "real-estate", agents: "real-estate", construction: "real-estate", listings: "real-estate", management: "real-estate",
-  hospitality: "restaurant", food: "restaurant", restaurants: "restaurant", hotels: "travel", travel: "travel", events: "events", conferences: "events", music: "events", sports: "events", weddings: "events", "landing-page": "landing-page", creative: "creative" };
+  hospitality: "restaurant", food: "restaurant", restaurants: "restaurant", hotels: "travel", travel: "travel", events: "events", conferences: "events", music: "events", sports: "events", weddings: "events", "landing-page": "landing-page", creative: "creative",
+  // local and small businesses (a category Framer does not have answers 404 and is skipped)
+  "small-business": "business", "local-business": "business", services: "business", cafe: "restaurant", cafes: "restaurant", bakery: "restaurant", bar: "restaurant",
+  salon: "health", spa: "health", gym: "health", yoga: "health", dental: "health", clinic: "health", law: "business", lawyer: "business", automotive: "business", cars: "business",
+  pets: "business", podcast: "publishing", podcasts: "publishing", kids: "education", school: "education", church: "church", "non-profit": "business", nonprofit: "business", community: "business",
+  photographers: "creative", interior: "agency", "interior-design": "agency", jewelry: "ecommerce", food: "restaurant", agriculture: "business", farm: "business", cleaning: "business", gardening: "business", landscaping: "business" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dec = (s) => s.replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
 async function get(url) {

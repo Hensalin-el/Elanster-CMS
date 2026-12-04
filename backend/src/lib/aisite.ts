@@ -50,11 +50,65 @@ export function checkFiles(files: SiteFile[]): { ok: true; files: SiteFile[] } |
   return { ok: true, files };
 }
 
+/** Small edits in a change answer: "=== EDIT: path ===", then FIND / REPLACE pairs, then "=== END EDIT ===". Each FIND is exact text
+    from the current file (its first match is replaced). A whole page repeated across the site (a footer in every page) then costs a few
+    lines per page instead of the whole page again. */
+export function parseEdits(text: string): { path: string; find: string; replace: string }[] {
+  const out: { path: string; find: string; replace: string }[] = [];
+  const block = /=== EDIT:\s*([^\n=]+?)\s*===\r?\n([\s\S]*?)\r?\n=== END EDIT ===/g;
+  for (let m; (m = block.exec(text)); ) {
+    const path = m[1].trim().replace(/^\.?\//, "");
+    const pair = /<<<<<<< FIND\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n?>>>>>>> REPLACE/g;
+    for (let p; (p = pair.exec(m[2])); ) if (p[1]) out.push({ path, find: p[1], replace: p[2] });
+  }
+  return out;
+}
+
+/** A change request's answer laid over the site: the files the AI returned replace or add, every other file stays as it was.
+    A cut-off answer is never applied (its last file may be half written and changes meant for later files are missing). */
+export function mergeChange(previous: SiteFile[], text: string, truncated: boolean): SiteFile[] {
+  if (truncated) throw new Error("The change was too big for one go, so nothing was changed. Ask for it in smaller parts (for example one page or one kind of element at a time).");
+  const changed = parseFiles(text); const edits = parseEdits(text);
+  if (!changed.length && !edits.length) throw new Error("The AI's answer had no changes in it, so nothing was changed. Try again, or describe the change differently.");
+  const byPath = new Map(previous.map((f) => [f.path, f] as const));
+  for (const f of changed) byPath.set(f.path, f);
+  // small edits: each FIND must be found in its file exactly as written, or nothing is changed at all (a half-applied change is worse than none)
+  for (const e of edits) {
+    const f = byPath.get(e.path); if (!f) throw new Error(`The AI changed a file that does not exist (${e.path}), so nothing was changed. Try again.`);
+    const at = f.content.indexOf(e.find); const atCrlf = at < 0 ? f.content.indexOf(e.find.replace(/\r?\n/g, "\r\n")) : -1;
+    const find = at >= 0 ? e.find : atCrlf >= 0 ? e.find.replace(/\r?\n/g, "\r\n") : null;
+    if (!find) throw new Error(`The AI's change did not match the current ${e.path} (the page may have changed since), so nothing was changed. Try again.`);
+    const pos = at >= 0 ? at : atCrlf; const repl = find === e.find ? e.replace : e.replace.replace(/\r?\n/g, "\r\n");
+    byPath.set(e.path, { ...f, content: f.content.slice(0, pos) + repl + f.content.slice(pos + find.length) });
+  }
+  const checked = checkFiles([...byPath.values()]);
+  if (!checked.ok) throw new Error(checked.error);
+  return checked.files;
+}
+
 /** Asks the connected AI to build (or change) the website. `previous` makes it a revision of an earlier result. */
 export async function generateSite(promptMd: string, previous?: { files: SiteFile[]; feedback: string }, system: string = SYSTEM): Promise<SiteFile[]> {
   const messages: { role: "user" | "assistant"; content: string }[] = [{ role: "user", content: promptMd }];
-  if (previous) messages.push({ role: "assistant", content: serialize(previous.files) }, { role: "user", content:
-    `Change the website as follows, keeping everything else:\n\n${previous.feedback}\n\nReturn ALL files again in the same format.` });
+  if (previous) {
+    /* A change returns only the files it changes, and the rest are kept as they are. Asking for ALL files again (as before) made a small change
+       ("pill buttons and one footer line") rewrite every page: the real Claude test (2026-12-04) took 140 s, hit the 32,000-token limit, was cut
+       off, and the pages after the cut were lost from the draft. */
+    // the motion library files are shared code a change never edits: not sent, kept as they are (they were ~17,000 characters a request)
+    const LIB = /^(js\/kit\.js|css\/kit\.css|js\/cms-motion\.js)$/; const hidden = previous.files.filter((f) => LIB.test(f.path)).map((f) => f.path);
+    messages.push({ role: "assistant", content: serialize(previous.files.filter((f) => !LIB.test(f.path))) + (hidden.length ? `\n\n(Library files not shown, kept as they are: ${hidden.join(", ")})` : "") }, { role: "user", content:
+      `Change the website as follows, keeping everything else:\n\n${previous.feedback}\n\nAnswer with ONLY what changes; files you do not mention are kept exactly as they are. For a change inside an existing file, send small edits, never the whole file:
+=== EDIT: path/name.ext ===
+<<<<<<< FIND
+exact lines copied from the current file (enough to be unique, usually 1 to 5 lines)
+=======
+the new lines
+>>>>>>> REPLACE
+=== END EDIT ===
+An EDIT block may hold several FIND/REPLACE pairs; something repeated on every page (the footer, the menu) needs one EDIT block per page. Send a whole file (=== FILE: ... === ... === END FILE ===) only for a new file or a file you rewrite almost completely. A change to how every page looks belongs in the stylesheet.` });
+    const editSystem = system + "\n\nWhen CHANGING an existing website, answer with EDIT blocks (FIND/REPLACE of exact current text) for files that change a little, and FILE blocks only for new or fully rewritten files; never repeat unchanged files.";
+    const { text, truncated } = await askAI({ system: editSystem, messages, maxTokens: 32000, timeoutMs: 280_000 });
+    return mergeChange(previous.files, text, truncated);
+  }
   const { text, truncated } = await askAI({ system, messages, maxTokens: 32000, timeoutMs: 280_000 });
   const checked = checkFiles(parseFiles(text));
   if (!checked.ok) throw new Error(truncated ? "The website was too long for one go. Try fewer pages." : checked.error);

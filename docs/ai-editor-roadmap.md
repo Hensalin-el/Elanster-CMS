@@ -320,3 +320,63 @@ Run `npm run db:update` in `backend/` once first: it adds `site_drafts.history_s
 - **The client's own HTML file** (wizard): its fonts, colours, spacing and section layout are read (`refdesign.ts` `detectFromFiles`) and become "the client's own look" in the master prompt; or the file itself is the starting point ("Use my own HTML file as the design") and goes through the same rewrite as a copied reference.
 - **Full check** (Page tab, `DraftCheck.tsx`, `drafts/[id]/polish`, `lib/sitecheck.ts`): pages, links and pictures, phones, animation and template leftovers counted from the files with no AI; one button corrects texts against the saved brief and makes the site phone-safe; for AI-built sites a second button loads the complete polish prompt (skills, latest rules, phones, animation, and last a strict content-fit pass).
 - The follow-up questions now ask about every page the client chose (blog, events, giving…) and about facts that would otherwise stay empty.
+
+## 12. Ask AI audit and the moving AI animation (2026-12-04)
+
+**Done in this step:** the Ask AI panel (`frontend/src/components/AiPanel.tsx`) now moves while it works, the way an AI assistant does:
+- the panel slides in; the empty state's star floats and the suggestion chips come in one after another;
+- while the AI works: the star in the header and in the status turns and breathes with two sparks circling it, the status line shimmers and changes step as time passes ("Reading every page" → "Looking at your design, colours and motion" → "Planning the change" → "Rewriting the pages" → "Checking phone, tablet and desktop" → "Putting it on the pages"; shorter steps for one section), a row of step marks fills in, the seconds so far are shown, and a light runs round the message box;
+- messages rise in; the AI's reply writes itself in with a blinking caret; the log scrolls to the newest message;
+- everything stops for `prefers-reduced-motion`. Tested in the real editor against the queue AI (a whole-website request, then Undo).
+The steps are timed, not reported by the server: the server sends no progress for an Ask AI request yet (see "missing" below).
+
+**What Ask AI can do today**
+- Knows what is selected (text, picture, icon, section, header, footer) and shows it as a removable chip; with nothing selected the request goes to the whole website.
+- Section requests: `drafts/[id]/element` op `instruct` rewrites the one section in the site's design. Whole-website requests: the page's `applyChange` sends the request with every file, the brief and the motion kit, and the AI returns every file.
+- Plain commands (delete, hide, show, duplicate this section) are done at once without the AI.
+- Three suggestion chips (less AI-made, full check and polish, bigger hero); Undo/Redo and History in the editor; autosave of every change.
+- The editor also has no-AI ops on the same route: style, attrs, link, video, svgcolor, reuse, recolor, theme, remove, duplicate.
+
+**Missing (from the pasted "Advanced Ask AI" brief)**
+1. Real progress from the server (stage names and a cancel) instead of timed steps.
+2. The conversation is lost on reload and is not sent back to the AI, so follow-ups ("make it bigger again") have no memory.
+3. No attachments: no screenshot upload and no reference URL in the panel (the reference scan exists in `refscan.ts`, it is not reachable from Ask AI).
+4. No variations: one answer per request; no "try three hero compositions" from the section library or kits.
+5. No before/after and no accept/reject: a change is applied at once and only Undo takes it back.
+6. Suggestions are the same three everywhere; they should follow the selected section (hero, services, footer, phone).
+7. Replies are fixed texts ("Done: the website was changed"); the AI does not say what it understood, changed and which sections it touched.
+8. Requests are not sorted into content / design / settings / integrations; integration requests should ask the user to connect the service.
+
+**Plan, in order (each step usable on its own)**
+1. Server progress: the whole-website and section routes stream stage events (or a polled job id) that the panel shows in place of the timed steps; a Stop button.
+2. A short summary from the AI with each change (what changed, which pages and sections), shown as the reply; the conversation kept per draft and the last turns sent with each request.
+3. Contextual suggestions per selected section kind and for the phone view.
+4. Preview before applying: the AI's files are shown in the preview with Apply / Discard (the History snapshot already holds the "before").
+5. Reference URL and screenshot attachments in the panel, using the existing reference scan and picture upload.
+6. Variations: two or three versions of a section built from the section library and kits, each rendered in a small preview, pick one.
+
+Step 1 is done (2026-12-04): the panel shows the server's real stages ("The AI is rewriting the pages… Step 3 of 5", the number of AI answers) and a Stop button; Stop ends the request at once, withdraws it from the AI queue and changes nothing.
+
+## 13. No-code UX audit: every editor flow as a person who cannot code (2026-12-04)
+
+The editor was walked as a site owner who has never seen CSS. The rule used: anything a person would otherwise need code for must be a click, with a preview, in plain words.
+
+**Fixed now**
+- Elements a site's own script adds while the page runs (a particle canvas at the start of the hero, a cloned marquee row) shifted the editor's count, so every edit in that part of the page failed with "That part of the page could not be found any more". The preview now notes the page's own elements before the site's scripts run and counts only those (`DraftPreview.tsx`: `orig`, the stamp script). On the Northbeam draft no style change in the hero worked before; now all do.
+- Gradients without typing CSS (`StylePickers.tsx`, checked again on the server in `elementstyle.ts`): gradient text for headings and words, gradient backgrounds for sections and boxes, gradient buttons. Straight or round, direction as arrows, 2 or 3 colours, a live preview, ready-made gradients made from the site's own brand colours first.
+- Buttons: a button colour (solid or none) and corners as Square / Soft / Round / Pill. Before, a button had no background or corner control at all.
+- Picture and box shapes as drawn buttons: rounded, circle, pill, arch, blob, hexagon, diamond, slanted edge, original. The server turns the name into fixed CSS; nothing typed reaches the page.
+
+**Still hard for a non-coder, in fix order**
+1. Words that are CSS: padding/margin boxes in px, shadow strings, display (flex/grid), rel, milliseconds and easing names. Each needs plain choices (Spacing: None / Small / Medium / Large; Shadow: None / Soft / Deep; Speed: Slow / Normal / Fast) with the exact value behind "More".
+2. Fonts: only six system fonts. Needs a Google Fonts list with live previews and heading/body pairs, applied to the whole site from Design.
+3. SEO in one place per page: title and description with the Google preview exist; still missing are a social share picture picker (OG image), the canonical address, a "hide from Google" switch, schema (business, opening hours, FAQ) as a form, and the favicon and logo as uploads.
+4. Forms: the form inbox only works after publishing and is not reachable from the editor. Needs: open the inbox from a selected form, email alerts and a webhook (Zapier, Google Sheets) set with a form, and the fields edited as a list (add, require, reorder) instead of by clicking inputs.
+5. Social feed and Reels: today pasted links. A real "Connect Instagram" (sign in once, the latest posts and Reels show and refresh) needs the platform's app review and is its own project; until then the paste box should accept a profile link and explain what will show.
+6. Header and footer have no editor of their own: the menu items (add a page, reorder, a button at the end) and the footer columns should be edited as lists, once for every page.
+7. Phone-only changes: there is a phone preview, but a style change applies to every screen size. Needs "Only on phone" next to each change.
+8. Danger in the wrong place: "Delete draft" sits in the Design panel next to colours. It belongs under Settings, behind a typed confirmation.
+9. Build notes repeat page names three times ("ServicesServicesServices", "404404404"): the reference reader takes the stacked menu text of builder sites (one copy per hover state) as one name. Collapse repeated runs when reading a reference menu.
+10. Missing outright: columns (split a box into 2/3/4), filters on pictures (brightness, black and white, blur), and a site-wide button style so every button changes together.
+
+The full platform brief (bookings, shop, business managers, automations) is beyond the editor and is planned separately.

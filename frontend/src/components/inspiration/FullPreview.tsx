@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Monitor, Smartphone, Sparkles, Tablet, X } from "lucide-react";
+import { Monitor, Smartphone, Sparkles, Tablet, X } from "lucide-react";
 import { api } from "@/components/ui";
 import { srcName, type Ref } from "@/lib/gallery";
 
@@ -23,8 +23,7 @@ export function FullPreview({ r, onClose }: { r: Ref; onClose: () => void }) {
       <span style={{ flex: 1 }} />
       {([["desktop", Monitor], ["tablet", Tablet], ["mobile", Smartphone]] as const).map(([d, I]) => <button key={d} className={"btn sm" + (dev === d ? " dark" : "")} aria-pressed={dev === d} onClick={() => setDev(d)} aria-label={d}><I size={14} /></button>)}
       <Link className="btn sm dark" href={`/inspiration/${r.slug}/redesign`}><Sparkles size={14} /> Use as Design Reference</Link>
-      {r.preview && <a className="btn sm" href={r.preview} target="_blank" rel="noopener noreferrer" title="Open the creator's live demo in a new tab"><ExternalLink size={14} /> Live demo</a>}
-      <a className="btn sm" href={r.url} target="_blank" rel="noopener noreferrer" title="Open the original listing in a new tab"><ExternalLink size={14} /> Listing</a>
+      {/* no links out to the creator's demo or listing: the person picks a design here, the CMS does the rest */}
     </div>
     <div style={{ flex: 1, display: "flex", justifyContent: "center", background: "var(--bg)", padding: dev === "desktop" ? 0 : 16, minHeight: 0 }}>
       {url === undefined ? <div className="skel" aria-busy="true" style={{ width: "100%", margin: 20 }}><div /><div /></div>
@@ -35,10 +34,8 @@ export function FullPreview({ r, onClose }: { r: Ref; onClose: () => void }) {
         : r.thumb && r.source !== "framer" ? <div style={{ overflow: "auto", width: "100%", display: "grid", justifyItems: "center", alignContent: "start", gap: 14, padding: 20 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- remote marketplace screenshot (any host, no-referrer), not optimisable by next/image */}
           <img src={r.thumb} alt={`${r.name} preview image from ${srcName(r)}`} referrerPolicy="no-referrer" style={{ width: "min(1200px, 100%)", height: "auto", borderRadius: 12, border: "1px solid var(--line)" }} />
-          <p className="mut" style={{ margin: 0, textAlign: "center" }}>{url && !embeddable ? "This marketplace demo opens on the creator's site." : "This site will not show inside another website."}{" "}
-            {url ? <a className="btn dark" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Open the live website</a> : <a href={r.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>Open the original listing</a>}</p></div>
-        : <div className="mk-empty" style={{ margin: "auto" }}>{url && !embeddable ? "This demo opens on the creator's site." : "No public preview was found for this listing."}{" "}
-            {url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>Open the live website</a> : <a href={r.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>Open the original listing</a>}.</div>}
+          <p className="mut" style={{ margin: 0, textAlign: "center" }}>This is a picture of the design. The AI still opens and studies the real pages when it builds your website.</p></div>
+        : <div className="mk-empty" style={{ margin: "auto" }}>{url ? "This design cannot be shown inside the CMS, but the AI can still study it when it builds your website." : "No preview was found for this design. Pick another one."}</div>}
     </div>
   </div>);
 }

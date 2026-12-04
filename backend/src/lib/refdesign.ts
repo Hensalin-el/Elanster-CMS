@@ -3,6 +3,7 @@ import type { AnyNode, Element } from "domhandler";
 import { safeFetch } from "./netguard";
 import { listSections } from "./sectionstyles";
 import type { Ref } from "./framerrefs";
+import { isBotWall } from "./botwall";
 
 /* Detects a reference's real design from its live page: fonts, colours, type sizes, corner radii, container widths and section
    structure. It reads the page's HTML and its stylesheets and counts what is actually used. No AI is involved, so it costs no tokens, and
@@ -90,6 +91,7 @@ export async function detectReferenceDesign(ref: Pick<Ref, "preview" | "name">):
   const url = ref.preview; if (!url || !/^https?:\/\//i.test(url)) return "";
   const hit = cache.get(url); if (hit && Date.now() - hit.at < 6 * 3_600_000) return hit.text;
   const page = await get(url, 1_500_000); if (!page) return "";
+  { const title = (/<title[^>]*>([^<]*)<\/title>/i.exec(page.text)?.[1] ?? ""); const body = page.text.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); if (isBotWall(title, body, /challenges\.cloudflare\.com|cf-turnstile|id="challenge-form"/i.test(page.text))) return ""; }   // a security check page is not the reference
   const doc = parseDocument(page.text);
   const css: string[] = []; const links: string[] = []; const gfonts = new Set<string>();
   (function walk(ns: AnyNode[]) {

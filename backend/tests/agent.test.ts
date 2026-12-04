@@ -106,7 +106,10 @@ test("agent: a model that wants to stop early is sent back while beforeFinish ha
     assert.ok(checked, "the nudge made it do the work");
     assert.equal(asked, 3, "asked at each attempt to stop");
     const msgs = s.bodies[1].messages as { role: string; content: unknown }[];
-    assert.equal(msgs[msgs.length - 1].content, "NOT FINISHED YET: call check.");
+    // the newest message is a text block marked as the prompt-cache point (markCache), so the next step reads the history from the cache
+    const last = msgs[msgs.length - 1].content as { type: string; text: string; cache_control?: unknown }[];
+    assert.equal(last[0].text, "NOT FINISHED YET: call check.");
+    assert.deepEqual(last[0].cache_control, { type: "ephemeral" });
   } finally { s.restore(); }
 });
 

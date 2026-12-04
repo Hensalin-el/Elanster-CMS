@@ -3,6 +3,11 @@ import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Loader2, MessageCircleQuestion, Sparkles } from "lucide-react";
+import { BuildProgress, type Progress } from "@/components/BuildProgress";
+
+/** A browser notification when a long build ends (only if the person allowed them; asked when the build starts). */
+const notify = (title: string, body: string) => { try { if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(title, { body }); } catch { /* not available here */ } };
+const askNotify = () => { try { if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission(); } catch { /* fine without */ } };
 import { api, useToast } from "@/components/ui";
 import type { Ref } from "@/lib/gallery";
 import { PromoArt } from "@/components/Illustrations";
@@ -76,12 +81,12 @@ const readFile = (f: File): Promise<Asset> => new Promise((ok, no) => {
 
 // Five steps, one screen at a time, each with its own plain-language "what is this for" hint — click through instead of one long scrolling form.
 const STEPS = [
-  { label: "About", help: "The basics: what the site is for, who it's for, and what you offer. Everything later is tailored to this." },
-  { label: "Taste", help: "Pick the feel: tone, light or dark, what the site should achieve, and your brand colours." },
-  { label: "Content", help: "Paste any text you already have, add a logo and photos, and set the website's language." },
-  { label: "Pages", help: "Choose which pages the site needs and any special features, like booking or a gallery." },
-  { label: "Contact", help: "How visitors reach you. Check everything, then create the website." },
+  { label: "Your business", help: "Tell us who you are and what you do. Have a website already? Paste its address and press Read: the form fills itself." },
+  { label: "Photos & contact", help: "Add your logo and photos, and how people reach you. Leave out anything you do not have." },
+  { label: "Build", help: "Check the pages and your colour, then press Build. Everything else is chosen for you." },
 ] as const;
+/** Quick picks for the business type, so nobody has to think of a word. */
+const KINDS = ["Gardening", "Cleaning service", "Cake shop", "Café", "Restaurant", "Tailor", "Salon", "Gym", "Clinic", "Plumber", "Church", "School", "Shop", "Photographer", "Podcast"];
 
 /** A row of numbered steps you click through, instead of one long scrolling form. A step can be revisited once reached;
     it cannot be skipped ahead of without passing the step before it. */
@@ -129,13 +134,17 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const [logo, setLogo] = useState<Asset | null>(null); const [imgs, setImgs] = useState<Asset[]>([]); const [screens, setScreens] = useState<Asset[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [touched, setTouched] = useState<Record<string, boolean>>({}); const touch = (k: string) => setTouched((t) => ({ ...t, [k]: true }));
   const [qs, setQs] = useState<Question[] | null>(null); const [qa, setQa] = useState<Record<string, string>>({}); const [qBusy, setQBusy] = useState(false); const [qErr, setQErr] = useState("");
-  const [step, setStep] = useState(0); const [furthest, setFurthest] = useState(0); const [how, setHow] = useState<"fresh" | "clone" | "claude">("fresh"); const [demoUrl, setDemoUrl] = useState(""); const [stepText, setStepText] = useState(""); const [oldSite, setOldSite] = useState(""); const [reading, setReading] = useState(false); const [readSummary, setReadSummary] = useState("");
+  const [step, setStep] = useState(0); const [furthest, setFurthest] = useState(0); const [how, setHow] = useState<"fresh" | "clone" | "claude">("claude"); /* one way only: the reference build */ const [demoUrl, setDemoUrl] = useState(""); const [stepText, setStepText] = useState(""); const [oldSite, setOldSite] = useState(""); const [reading, setReading] = useState(false); const [readSummary, setReadSummary] = useState("");
   const [restored, setRestored] = useState(false);
   // "Build like Claude": the big prompt made from this form (readable and editable before the build), and the draft that fills in while the AI works
   const [promptText, setPromptText] = useState(""); const [promptBusy, setPromptBusy] = useState(false); const [liveDraft, setLiveDraft] = useState("");
   // the prompt as it was made, and from which answers: a changed form makes it out of date, an edit by the person is kept
   const [promptBase, setPromptBase] = useState(""); const [promptKey, setPromptKey] = useState(""); const [researchAtBuild, setResearchAtBuild] = useState(false);
   const [jobId, setJobId] = useState("");
+  /** "part 2 of 5, step 12 of at most 60" while a build runs, and when it started (for the time so far and left) */
+  const [progress, setProgress] = useState<Progress | null>(null); const [startedAt, setStartedAt] = useState(0);
+  /** a "Build like Claude" draft whose build was cut off (a server restart): it can be continued from the files it saved */
+  const [resumeDraft, setResumeDraft] = useState("");
   // what this build will take and cost, worked out from the pages, pictures and model before it starts (shown under the prompt)
   const [estimate, setEstimate] = useState<{ steps: number; minutes: { low: number; high: number }; cost: { low: number; high: number; known: boolean }; basis: string } | null>(null);
   const loadedFrom = useRef<string | null>(null);
@@ -163,7 +172,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const contactReady = check("email", f.email, 0, 120).ok && check("phone", f.phone, 0, 60).ok && check("whatsapp", f.whatsapp, 0, 40).ok;
   const ok = basicsReady && f.pages.length > 0 && contactReady;
   // What each step itself needs before moving on (step 2 "Content" and step 1 "Taste" have no hard requirement).
-  const stepReady = [basicsReady, true, true, f.pages.length > 0, contactReady];
+  const stepReady = [basicsReady, contactReady, f.pages.length > 0];
   const goTo = (i: number) => { if (i <= furthest) setStep(i); };
   const next = () => { touch("purpose"); touch("name"); touch("about"); if (!stepReady[step]) return; const n = Math.min(step + 1, STEPS.length - 1); setStep(n); setFurthest((f0) => Math.max(f0, n)); setRestored(false); };
   const askQuestions = async () => { setQErr(""); setQBusy(true);
@@ -194,16 +203,20 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
     try {
       for (let waited = 0; ; waited += 3) {
         await new Promise((r) => setTimeout(r, 3000));
-        let j: { state: string; step?: string; draftId?: string; error?: string };
+        let j: { state: string; step?: string; draftId?: string; error?: string; progress?: Progress; startedAt?: number };
         try { j = await api(`/api/v1/admin/inspiration/${slug}/${rt}?job=${job}`); }
         catch (x) {
           // the job is gone (the server restarted or it finished long ago): ask the draft instead
-          if (rt === "claude" && draftId) { j = await api(`/api/v1/admin/inspiration/${slug}/claude?draft=${draftId}`); if (j.state === "building") continue; }
+          // (a busy database or network for a moment is not the end of the build: it keeps asking)
+          if (rt === "claude" && draftId) { const d = await api(`/api/v1/admin/inspiration/${slug}/claude?draft=${draftId}`).catch(() => null) as typeof j | null; if (!d || d.state === "building") { setStepText("Waiting for the server to answer…"); continue; } j = d; }
           else throw x;
         }
-        setStepText(j.step ?? ""); if (j.draftId) { setLiveDraft(j.draftId); draftId = j.draftId; saveJob({ job, route: rt, draftId }); }
+        setStepText(j.step ?? ""); if (j.progress) setProgress(j.progress); if (j.startedAt) setStartedAt(j.startedAt);
+        if (j.state === "done") notify("Website build finished", "Open the draft to see it.");
+        if (j.state === "error" || j.state === "failed") notify("Website build stopped", j.error ?? "Open Drafts to see what was made.");
+        if (j.draftId) { setLiveDraft(j.draftId); draftId = j.draftId; saveJob({ job, route: rt, draftId }); }
         if (j.state === "error" || j.state === "failed") throw new Error(j.error || "The build failed.");
-        if (j.state === "interrupted") throw new Error(`${j.error ?? "The build was interrupted."} The draft is in Drafts.`);
+        if (j.state === "interrupted") { if (rt === "claude" && draftId) setResumeDraft(draftId); throw new Error(`${j.error ?? "The build was interrupted."} Press "Continue the build" to go on from what it saved.`); }
         if (j.state === "done" || j.state === "stopped") return j.draftId ?? draftId ?? "";
         if (waited > limit) throw new Error("This is taking much longer than expected. Check the Drafts list in a few minutes.");
       }
@@ -220,7 +233,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
     follow(saved.job, saved.route, saved.draftId).then((id) => { saveJob(null); if (id) { toast("Draft created"); router.push(`/drafts/${id}`); } })
       .catch((x) => { saveJob(null); setErr((x as Error).message); setBusy(false); });
   }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
-  const create = async () => { if (step !== STEPS.length - 1 || !ok || busy) return; setErr(""); setBusy(true); setLiveDraft("");
+  const create = async () => { if (step !== STEPS.length - 1 || !ok || busy) return; setErr(""); setBusy(true); setLiveDraft(""); setProgress(null); askNotify();
     try {
       // an out-of-date prompt the person did not touch is not sent: the server makes it again from the current answers
       const prompt = !promptText || (promptStale && !promptEdited) ? "" : promptText;
@@ -231,6 +244,13 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
       if (d.job) { saveJob({ job: d.job, route }); id = await follow(d.job, route); saveJob(null); }   // the work runs in the background; ask how it is going until it is done
       clearSaved(slug); toast("Draft created"); router.push(`/drafts/${id}`);
     } catch (x) { saveJob(null); setErr((x as Error).message); setBusy(false); } };
+  /** Continues an interrupted build: same draft, same task, starting from the pages it had already written (the form goes along for builds saved before this existed). */
+  const resumeBuild = async () => { const draftId = resumeDraft; if (!draftId || busy) return; setErr(""); setBusy(true); setResumeDraft(""); setLiveDraft(draftId); setProgress(null); askNotify();
+    try {
+      const d = await api(`/api/v1/admin/inspiration/${slug}/claude`, { method: "POST", body: { resume: draftId, name: f.name.trim(), brief: briefBody(), existing: f.existing, clientSite: oldSite.trim(), skills: f.skills, wants: f.wants } });
+      saveJob({ job: d.job, route: "claude", draftId }); const id = await follow(d.job, "claude", draftId); saveJob(null);
+      clearSaved(slug); toast("Draft created"); router.push(`/drafts/${id}`);
+    } catch (x) { saveJob(null); setErr((x as Error).message); setBusy(false); } };
   const go = (e: React.FormEvent) => { e.preventDefault(); if (step < STEPS.length - 1) next(); };
   const pick = async (files: FileList | null, one: boolean) => { try { const a = await Promise.all(Array.from(files ?? []).slice(0, one ? 1 : 6).map(readFile)); if (one) setLogo(a[0] ?? null); else setImgs((p) => [...p, ...a].slice(0, 6)); } catch (x) { toast((x as Error).message, true); } };
   const pickScreens = async (files: FileList | null) => { try { const a = await Promise.all(Array.from(files ?? []).slice(0, 5).map(readFile)); setScreens((p) => [...p, ...a].slice(0, 5)); } catch (x) { toast((x as Error).message, true); } };
@@ -238,9 +258,9 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
   const last = step === STEPS.length - 1;
 
   return (<div className="mk"><Link className="mk-link" href={`/inspiration/${slug}`} style={{ display: "inline-block", margin: "6px 0 18px" }}><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Back to reference</Link>
-    <span className="mk-eyebrow" style={{ display: "block" }}>Redesign workflow</span>
-    <h1 style={{ fontSize: "clamp(1.8rem,4vw,2.8rem)", margin: "10px 0 6px" }}>New website inspired by {ref?.name ?? "…"}</h1>
-    <p style={{ color: "var(--muted)", maxWidth: 680, marginBottom: 24 }}>The more detail you give, the more the result fits this business, instead of reading as a generic site. The AI uses the reference only for inspiration and builds an original site from your own content. Nothing is published until the last step, after this.</p>
+    <span className="mk-eyebrow" style={{ display: "block" }}>New website</span>
+    <h1 style={{ fontSize: "clamp(1.8rem,4vw,2.8rem)", margin: "10px 0 6px" }}>Your website in the {ref?.name ?? "…"} design</h1>
+    <p style={{ color: "var(--muted)", maxWidth: 680, marginBottom: 24 }}>Three short steps. Only the name and what you do are needed; the AI writes the rest in this design, and nothing goes live until you publish.</p>
     {restored && <div className="card" role="status" style={{ margin: "0 0 18px", maxWidth: 680, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <span>Picked up where you left off — your answers were saved on this device. <small className="mut">(Any logo or photos you&apos;d picked need adding again.)</small></span>
       <button type="button" className="btn sm" onClick={startOver}>Start over instead</button></div>}
@@ -248,6 +268,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
       {liveDraft && <p style={{ margin: "8px 0 0" }}><a className="btn sm" href={`/drafts/${liveDraft}`} target="_blank" rel="noopener noreferrer">Watch the preview</a> <small className="mut">Opens the draft in a new tab; reload it to see the latest.</small></p>}
       {how === "claude" && jobId && <p style={{ margin: "8px 0 0" }}><button type="button" className="btn sm" onClick={stop}>Stop the build</button> <small className="mut">The AI stops after its current step and the draft keeps what it made. You can close this page: coming back picks the build up again.</small></p>}
       <div className="skel" aria-busy="true" style={{ marginTop: 10 }}><div /><div /></div></div>}
+    <style>{".more-box{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 0}.more-box>summary{cursor:pointer;font-weight:600;font-size:14px}.more-in{margin-top:12px}"}</style>
     <div className="redesign-wrap" style={{ display: "grid", gridTemplateColumns: "minmax(0,680px) minmax(240px,300px)", gap: 24, alignItems: "start" }}>
     <form onSubmit={go} onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); if (step < STEPS.length - 1) next(); } }}>
       <Stepper step={step} furthest={furthest} onJump={goTo} />
@@ -255,62 +276,7 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
         <p className="mut" style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 0, fontSize: 13 }}><CircleHelp size={15} style={{ flexShrink: 0, marginTop: 1 }} /> {STEPS[step].help}</p>
 
         {step === 0 && <>
-          <IndexUpload form={f} onApply={(fill, text, replace) => {
-            // the index fills only what is still empty (or still the default); a typed value stays and is listed as a conflict
-            for (const [k, v] of Object.entries(fill)) {
-              const key = k as keyof typeof f; const cur = f[key];
-              const empty = Array.isArray(cur) ? cur.length === 0 : !String(cur ?? "").trim() || cur === DEFAULT_F[key];
-              if (key in DEFAULT_F && empty) set(key, v);
-            }
-            // the whole file goes to the AI as the client's content, before anything that was already pasted
-            // a researched index already holds the pasted text (under ## 14), so it replaces the content instead of being added to it
-            const before = replace || f.existing.trim().startsWith("# PRODUCT INDEX") ? "" : f.existing.trim();
-            set("existing", [text.trim(), before].filter(Boolean).join("\n\n").slice(0, 60000));
-          }} onUse={(k, v) => set(k as keyof typeof f, k === "goals" ? v.split(", ") : v)} />
-          <div className="field"><label htmlFor="r-p">Website purpose *</label><input id="r-p" value={f.purpose} onChange={(e) => set("purpose", e.target.value)} onBlur={() => touch("purpose")} placeholder="Church website, IT company, restaurant…" /><FieldCheck touched={!!touched.purpose} state={check("purpose", f.purpose, 2, 80)} /></div>
-          <div className="field"><label htmlFor="r-n">Business name *</label><input id="r-n" value={f.name} onChange={(e) => set("name", e.target.value)} onBlur={() => touch("name")} /><FieldCheck touched={!!touched.name} state={check("name", f.name, 2, 80)} /></div>
-          <div className="field"><label htmlFor="r-a">What you do, in 2 or 3 sentences *</label><textarea id="r-a" rows={3} value={f.about} onChange={(e) => set("about", e.target.value)} onBlur={() => touch("about")} /><FieldCheck touched={!!touched.about} state={check("about", f.about, 10, 1200)} /></div>
-          <div className="field"><label htmlFor="r-aud">Who is this website for? <span className="mut">(your typical visitor)</span></label><input id="r-aud" value={f.audience} onChange={(e) => set("audience", e.target.value)} placeholder={examplesFor(f.purpose).audience} /></div>
-          <div className="field"><label htmlFor="r-sv">Services or offerings <span className="mut">(optional, one per line)</span></label><textarea id="r-sv" rows={3} value={f.services} onChange={(e) => set("services", e.target.value)} placeholder={examplesFor(f.purpose).services} /></div>
-          <div className="field"><label htmlFor="r-w">What you want, in your own words <span className="mut">(optional: describe the website like you would to a designer)</span></label>
-            <textarea id="r-w" rows={4} maxLength={6000} value={f.wants} onChange={(e) => set("wants", e.target.value)} placeholder={examplesFor(f.purpose).wants} />
-            <small className="mut">This comes first: where it disagrees with any choice below or with the reference, your words win. With Build like Claude, the finished site is checked against each point and you see which were met.</small></div>
-          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14, marginTop: 4 }}>
-            <button type="button" className="btn sm" disabled={!basicsReady || qBusy} onClick={askQuestions}><MessageCircleQuestion size={14} /> {qBusy ? <><Loader2 size={13} className="spin" /> Thinking of questions…</> : qs ? "Ask again" : "Ask AI for questions about this business"}</button>
-            {!basicsReady && <small className="mut" style={{ display: "block", marginTop: 6 }}>Fill in the purpose, name and description above first.</small>}
-            {qErr && <p className="err-text" role="alert">{qErr}</p>}
-            {qs && qs.length > 0 && <div style={{ marginTop: 12 }}>
-              <small className="mut" style={{ display: "block", marginBottom: 8 }}>Answer any that apply — these go straight into the brief the AI builds from.</small>
-              {qs.map((q) => (<div className="field" key={q.key}><label htmlFor={"qa-" + q.key}>{q.question}</label>
-                <input id={"qa-" + q.key} value={qa[q.key] ?? ""} onChange={(e) => setQa((o) => ({ ...o, [q.key]: e.target.value }))} placeholder={q.placeholder} /></div>))}
-            </div>}
-          </div>
-        </>}
-
-        {step === 1 && <>
-          <div className="field"><label>How close to the reference?</label><div className="mk-chips" style={{ marginTop: 0 }}>{[["close", "Look like it"], ["inspired", "Same layout, my colours"], ["loose", "Just the mood"]].map(([k, l]) => <button type="button" key={k} className={"mk-chip" + ((f.fidelity || "close") === k ? " on" : "")} aria-pressed={(f.fidelity || "close") === k} onClick={() => set("fidelity", k)}>{l}</button>)}</div>
-            <small className="mut">Words, pictures, icons and code are always new. &ldquo;Look like it&rdquo; keeps the reference&rsquo;s layout, spacing, type feel and colour mood.</small></div>
-          <div className="field"><label>Image style</label><div className="mk-chips" style={{ marginTop: 0 }}>{[["reference", "Same style as the reference"], ["photos", "Real photos"], ["illustrations", "Illustrations"]].map(([k, l]) => <button type="button" key={k} className={"mk-chip" + ((f.imageStyle || "reference") === k ? " on" : "")} aria-pressed={(f.imageStyle || "reference") === k} onClick={() => set("imageStyle", k)}>{l}</button>)}</div>
-            <small className="mut">Every picture shows your own subject for its section. You can replace any image after the website is made, by clicking it.</small></div>
-          <div className="field"><label>Tone *</label><div className="mk-chips" style={{ marginTop: 0 }}>{TONES.map((t) => <button type="button" key={t.key} className={"mk-chip" + (f.tone === t.key ? " on" : "")} aria-pressed={f.tone === t.key} onClick={() => set("tone", t.key)} title={t.help}>{t.key}</button>)}</div>
-            <small className="mut">{TONES.find((t) => t.key === f.tone)?.help}</small></div>
-          <div className="field"><label>Light or dark?</label><div className="mk-chips" style={{ marginTop: 0 }}>{["Light", "Dark", "Auto"].map((m) => <button type="button" key={m} className={"mk-chip" + (f.mode === m ? " on" : "")} aria-pressed={f.mode === m} onClick={() => set("mode", m)}>{m}</button>)}</div></div>
-          <div className="field"><label>What should this website achieve? <span className="mut">(pick any that apply)</span></label><div className="mk-chips" style={{ marginTop: 0 }}>{GOALS.map((g) => <button type="button" key={g} className={"mk-chip" + (f.goals.includes(g) ? " on" : "")} aria-pressed={f.goals.includes(g)} onClick={() => tog("goals", g)}>{g}</button>)}</div></div>
-          <div className="field"><label>Brand colours</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><input id="r-c" type="color" value={f.color} onChange={(e) => set("color", e.target.value)} style={{ width: 54, height: 40, padding: 2 }} /><label htmlFor="r-c" className="mut" style={{ fontWeight: 400, fontSize: 13 }}>Main</label></div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><input id="r-c2" type="color" value={f.color2 || "#111111"} onChange={(e) => set("color2", e.target.value)} style={{ width: 54, height: 40, padding: 2 }} /><label htmlFor="r-c2" className="mut" style={{ fontWeight: 400, fontSize: 13 }}>Second <span className="mut">(optional)</span></label></div>
-            </div></div>
-        </>}
-
-        {step === 2 && <>
-          <div className="field"><label htmlFor="r-pn">What worries someone before their first visit? <span className="mut">(one per line, with your answer if you have one)</span></label>
-            <textarea id="r-pn" rows={4} value={f.pains ?? ""} onChange={(e) => set("pains", e.target.value)} maxLength={1200} placeholder={examplesFor(f.purpose).pains} />
-            <small className="mut">The writing is built from real facts like these. The more you give, the less the website reads like AI.</small></div>
-          <div className="field"><label htmlFor="r-df">What is true about you that is not true of {examplesFor(f.purpose).others}? <span className="mut">(optional)</span></label>
-            <textarea id="r-df" rows={2} value={f.different ?? ""} onChange={(e) => set("different", e.target.value)} maxLength={600} placeholder={examplesFor(f.purpose).different} /></div>
-          <div className="field"><label htmlFor="r-lm">What are you not, or what do you not do? <span className="mut">(optional)</span></label>
-            <textarea id="r-lm" rows={2} value={f.limits ?? ""} onChange={(e) => set("limits", e.target.value)} maxLength={400} placeholder={examplesFor(f.purpose).limits} /></div>
+          {/* STEP 1, plain words: who you are and what you do. A live website fills this in by itself. */}
           <div className="field"><label htmlFor="r-old">Your current website <span className="mut">(optional: if you have one live, the CMS reads it and fills this form from it)</span></label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><input id="r-old" type="url" inputMode="url" placeholder={examplesFor(f.purpose).site} value={oldSite} onChange={(e) => setOldSite(e.target.value)} autoComplete="off" spellCheck={false} style={{ flex: "1 1 260px" }} />
               <button type="button" className="btn dark sm" disabled={reading || oldSite.trim().length < 4} onClick={async () => {
@@ -329,54 +295,101 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
               }}>{reading ? "Reading your site…" : "Read my website"}</button></div>
             {readSummary && <small role="status" className="mut" style={{ display: "block", marginTop: 6 }}>{readSummary}</small>}
             <small className="mut" style={{ display: "block", marginTop: 4 }}>Only its words, contact details, logo, colour and photos are used. Its design and code are never copied.</small></div>
+          <div className="field"><label htmlFor="r-n">Business name *</label><input id="r-n" value={f.name} onChange={(e) => set("name", e.target.value)} onBlur={() => touch("name")} /><FieldCheck touched={!!touched.name} state={check("name", f.name, 2, 80)} /></div>
+          <div className="field"><label htmlFor="r-p">Website purpose *</label><input id="r-p" value={f.purpose} onChange={(e) => set("purpose", e.target.value)} onBlur={() => touch("purpose")} placeholder="Church website, IT company, restaurant…" /><FieldCheck touched={!!touched.purpose} state={check("purpose", f.purpose, 2, 80)} /></div>
+          <div className="mk-chips" style={{ margin: "-6px 0 12px" }} aria-label="Quick picks">{KINDS.map((k) => <button type="button" key={k} className={"mk-chip" + (f.purpose === k ? " on" : "")} aria-pressed={f.purpose === k} onClick={() => set("purpose", k)}>{k}</button>)}</div>
+          <div className="field"><label htmlFor="r-a">What you do, in 2 or 3 sentences *</label><textarea id="r-a" rows={3} value={f.about} onChange={(e) => set("about", e.target.value)} onBlur={() => touch("about")} /><FieldCheck touched={!!touched.about} state={check("about", f.about, 10, 1200)} /></div>
+          <div className="field"><label htmlFor="r-sv">Services or offerings <span className="mut">(optional, one per line)</span></label><textarea id="r-sv" rows={3} value={f.services} onChange={(e) => set("services", e.target.value)} placeholder={examplesFor(f.purpose).services} /></div>
+          <details className="more-box"><summary>More about your business (optional)</summary><div className="more-in">
+          <div className="field"><label htmlFor="r-aud">Who is this website for? <span className="mut">(your typical visitor)</span></label><input id="r-aud" value={f.audience} onChange={(e) => set("audience", e.target.value)} placeholder={examplesFor(f.purpose).audience} /></div>
+          <div className="field"><label htmlFor="r-w">What you want, in your own words <span className="mut">(optional: describe the website like you would to a designer)</span></label>
+            <textarea id="r-w" rows={4} maxLength={6000} value={f.wants} onChange={(e) => set("wants", e.target.value)} placeholder={examplesFor(f.purpose).wants} />
+            <small className="mut">This comes first: where it disagrees with any choice below or with the reference, your words win. With Build like Claude, the finished site is checked against each point and you see which were met.</small></div>
+          <div className="field"><label htmlFor="r-pn">What worries someone before their first visit? <span className="mut">(one per line, with your answer if you have one)</span></label>
+            <textarea id="r-pn" rows={4} value={f.pains ?? ""} onChange={(e) => set("pains", e.target.value)} maxLength={1200} placeholder={examplesFor(f.purpose).pains} />
+            <small className="mut">The writing is built from real facts like these. The more you give, the less the website reads like AI.</small></div>
+          <div className="field"><label htmlFor="r-df">What is true about you that is not true of {examplesFor(f.purpose).others}? <span className="mut">(optional)</span></label>
+            <textarea id="r-df" rows={2} value={f.different ?? ""} onChange={(e) => set("different", e.target.value)} maxLength={600} placeholder={examplesFor(f.purpose).different} /></div>
+          <div className="field"><label htmlFor="r-lm">What are you not, or what do you not do? <span className="mut">(optional)</span></label>
+            <textarea id="r-lm" rows={2} value={f.limits ?? ""} onChange={(e) => set("limits", e.target.value)} maxLength={400} placeholder={examplesFor(f.purpose).limits} /></div>
           <div className="field"><label htmlFor="r-e">Your full content <span className="mut">(paste everything you have: product or service description, features, roles, plans and prices, steps, FAQs, your current website&apos;s text; up to 40,000 characters. The more real content, the more of the reference&apos;s sections can be filled.)</span></label><textarea id="r-e" rows={10} maxLength={40000} value={f.existing} onChange={(e) => set("existing", e.target.value)} />
             <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}><label className="btn sm" style={{ cursor: "pointer" }}>Load an HTML or text file<input type="file" accept=".html,.htm,.txt,.md,text/html,text/plain" hidden onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (!file) return; try { const t = await textFromFile(file); if (!t) { toast("No readable text was found in that file", true); return; } set("existing", ((f.existing ? f.existing.trim() + "\n\n" : "") + t).slice(0, 40000)); toast("Content loaded. Only its words are used, never its design or code."); } catch (x) { toast((x as Error).message, true); } }} /></label>
               <small className="mut">Only the words are read (headings, paragraphs, buttons). Scripts, styles and pictures are ignored.</small></div></div>
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14, marginTop: 4 }}>
+            <button type="button" className="btn sm" disabled={!basicsReady || qBusy} onClick={askQuestions}><MessageCircleQuestion size={14} /> {qBusy ? <><Loader2 size={13} className="spin" /> Thinking of questions…</> : qs ? "Ask again" : "Ask AI for questions about this business"}</button>
+            {!basicsReady && <small className="mut" style={{ display: "block", marginTop: 6 }}>Fill in the purpose, name and description above first.</small>}
+            {qErr && <p className="err-text" role="alert">{qErr}</p>}
+            {qs && qs.length > 0 && <div style={{ marginTop: 12 }}>
+              <small className="mut" style={{ display: "block", marginBottom: 8 }}>Answer any that apply — these go straight into the brief the AI builds from.</small>
+              {qs.map((q) => (<div className="field" key={q.key}><label htmlFor={"qa-" + q.key}>{q.question}</label>
+                <input id={"qa-" + q.key} value={qa[q.key] ?? ""} onChange={(e) => setQa((o) => ({ ...o, [q.key]: e.target.value }))} placeholder={q.placeholder} /></div>))}
+            </div>}
+          </div>
+          <IndexUpload form={f} onApply={(fill, text, replace) => {
+            // the index fills only what is still empty (or still the default); a typed value stays and is listed as a conflict
+            for (const [k, v] of Object.entries(fill)) {
+              const key = k as keyof typeof f; const cur = f[key];
+              const empty = Array.isArray(cur) ? cur.length === 0 : !String(cur ?? "").trim() || cur === DEFAULT_F[key];
+              if (key in DEFAULT_F && empty) set(key, v);
+            }
+            // the whole file goes to the AI as the client's content, before anything that was already pasted
+            // a researched index already holds the pasted text (under ## 14), so it replaces the content instead of being added to it
+            const before = replace || f.existing.trim().startsWith("# PRODUCT INDEX") ? "" : f.existing.trim();
+            set("existing", [text.trim(), before].filter(Boolean).join("\n\n").slice(0, 60000));
+          }} onUse={(k, v) => set(k as keyof typeof f, k === "goals" ? v.split(", ") : v)} />
+          </div></details>
+        </>}
+
+        {step === 1 && <>
+          {/* STEP 2: what the visitor sees and how they reach you */}
           <div className="field"><label htmlFor="r-l">Logo <span className="mut">(PNG, JPG or WebP, up to 2.4 MB)</span></label><input id="r-l" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pick(e.target.files, true)} />{logo && <small>Selected: {logo.name}</small>}</div>
           <div className="field"><label htmlFor="r-i">Your own images <span className="mut">(up to 6)</span></label><input id="r-i" type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(e) => pick(e.target.files, false)} />{imgs.length > 0 && <small>{imgs.length} selected: {imgs.map((i) => i.name).join(", ")}</small>}
             <small>Only use pictures you own or have the right to use.</small></div>
-          <div className="field"><label htmlFor="r-s">Screenshots to look at <span className="mut">(up to 5, optional)</span></label><input id="r-s" type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(e) => pickScreens(e.target.files)} />{screens.length > 0 && <small>{screens.length} selected: {screens.map((i) => i.name).join(", ")} <button type="button" className="btn sm" onClick={() => setScreens([])}>Clear</button></small>}
-            <small>Pages of the reference, or screens of your own product such as a dashboard. The AI looks at them to understand the layout. They are never put on the website and never used as facts about your business.</small></div>
-          <div className="field"><label htmlFor="r-lang">Language</label><input id="r-lang" value={f.language} onChange={(e) => set("language", e.target.value)} /></div>
-        </>}
-
-        {step === 3 && <>
-          <div className="field"><label>Required pages *</label><div className="mk-chips" style={{ marginTop: 0 }}>{[...pagesFor(f.purpose), ...f.pages.filter((x) => !pagesFor(f.purpose).includes(x))].map((p) => <button type="button" key={p} className={"mk-chip" + (f.pages.includes(p) ? " on" : "")} aria-pressed={f.pages.includes(p)} onClick={() => set("pages", f.pages.includes(p) ? f.pages.filter((x) => x !== p) : inOrder([...f.pages, p]))}>{p}</button>)}</div>
-            {!f.pages.length && <small className="err-text" style={{ display: "block", marginTop: 6 }}>Pick at least one page.</small>}</div>
-          <div className="field"><label>Special functionality</label><div className="mk-chips" style={{ marginTop: 0 }}>{FUNC.map((p) => <button type="button" key={p} className={"mk-chip" + (f.features.includes(p) ? " on" : "")} aria-pressed={f.features.includes(p)} onClick={() => tog("features", p)}>{p}</button>)}</div>
-            <textarea rows={2} style={{ marginTop: 8 }} value={f.extra} onChange={(e) => set("extra", e.target.value)} placeholder="Anything else (booking form, member area, donation link…)" /></div>
-        </>}
-
-        {step === 4 && <>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div className="field"><label htmlFor="r-ph">Phone</label><input id="r-ph" value={f.phone} onChange={(e) => set("phone", e.target.value)} onBlur={() => touch("phone")} /><FieldCheck touched={!!touched.phone} state={check("phone", f.phone, 0, 60)} /></div>
             <div className="field"><label htmlFor="r-em">Email</label><input id="r-em" value={f.email} onChange={(e) => set("email", e.target.value)} onBlur={() => touch("email")} /><FieldCheck touched={!!touched.email} state={check("email", f.email, 0, 120)} /></div>
             <div className="field"><label htmlFor="r-wa">WhatsApp</label><input id="r-wa" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} onBlur={() => touch("whatsapp")} /><FieldCheck touched={!!touched.whatsapp} state={check("whatsapp", f.whatsapp, 0, 40)} /></div>
             <div className="field"><label htmlFor="r-ad">Address</label><input id="r-ad" value={f.address} onChange={(e) => set("address", e.target.value)} /></div></div>
+          <details className="more-box"><summary>Social links and language (optional)</summary><div className="more-in">
           <div className="field"><label htmlFor="r-so">Social links <span className="mut">(optional, one per line)</span></label><textarea id="r-so" rows={2} value={f.social} onChange={(e) => set("social", e.target.value)} /></div>
-          <small className="mut">Used exactly as given on the website — nothing is invented.</small>
+          <div className="field"><label htmlFor="r-lang">Language</label><input id="r-lang" value={f.language} onChange={(e) => set("language", e.target.value)} /></div>
+          </div></details>
         </>}
 
-        {last && <fieldset style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 14, margin: "18px 0 0" }}>
-          <legend style={{ fontSize: 14, fontWeight: 600, padding: "0 6px" }}>How should it be made?</legend>
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0", cursor: "pointer" }}><input type="radio" name="how" checked={how === "claude"} onChange={() => setHow("claude")} style={{ marginTop: 4 }} />
-            <span><b>Build like Claude</b> <span className="mk-badge" style={{ marginLeft: 6 }}>Best quality</span><small className="mut" style={{ display: "block" }}>One long AI worker gets a full prompt made from this form. It opens {ref?.name ?? "the reference"} in a real browser and scrolls through it, reads your current website, builds every page in your colours and fonts with matching animations (and your product screen in code), then looks at its own result and fixes it, again and again. About 20 to 40 minutes. Needs the Claude AI key.</small></span></label>
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0", cursor: "pointer" }}><input type="radio" name="how" checked={how === "fresh"} onChange={() => setHow("fresh")} style={{ marginTop: 4 }} />
-            <span><b>A fresh website in this design, written from my content</b> <span className="mk-badge" style={{ marginLeft: 6 }}>Recommended</span><small className="mut" style={{ display: "block" }}>The AI studies {ref?.name ?? "the reference"} (its look, layout feel and animation) and builds a brand-new site with your pages, your words, your colour and your logo. Works for every reference. About 3 to 8 minutes.</small></span></label>
-          {/* The "exact copy of the reference" choice was taken out: a copy keeps the reference's own pictures, colours and errors, and only the
-              words change. Every site is now rebuilt from the reference's screenshots with the client's content, photos and the motion kit. */}
-        </fieldset>}
-          {how === "clone" && last && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && <div className="field"><label htmlFor="r-demo">Live demo address of this template <span className="mut">(needed once)</span></label>
-            <input id="r-demo" type="url" inputMode="url" placeholder="https://…" value={demoUrl} onChange={(e) => setDemoUrl(e.target.value)} autoComplete="off" spellCheck={false} />
-            <small className="mut" style={{ display: "block", marginTop: 6 }}>ThemeForest hides the real website behind a security check that only a person in a browser can pass, so the CMS cannot read it for you. Three steps, once per template: <b>1.</b> press the button below, <b>2.</b> on that page press the small <b>×</b> (&ldquo;Remove frame&rdquo;) at the top right, <b>3.</b> copy the address of the website that is shown and paste it above. It is remembered for this template.</small>
-            {ref?.preview && <a className="btn sm" href={ref.preview} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8 }}>Open the live preview in a new tab</a>}</div>}
-        {last && how === "clone" && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && !/^https:\/\/\S+\.\S+/.test(demoUrl.trim()) && <p role="status" style={{ margin: "10px 0 0", fontSize: 13, color: "#b45309" }}>The button is waiting for the template&apos;s live demo address (the box above). Paste it and the button turns on.</p>}
+        {step === 2 && <>
+          {/* STEP 3: check the pages and the colour, then build. The rest has good defaults. */}
+          <div className="field"><label>Required pages *</label><div className="mk-chips" style={{ marginTop: 0 }}>{[...pagesFor(f.purpose), ...f.pages.filter((x) => !pagesFor(f.purpose).includes(x))].map((p) => <button type="button" key={p} className={"mk-chip" + (f.pages.includes(p) ? " on" : "")} aria-pressed={f.pages.includes(p)} onClick={() => set("pages", f.pages.includes(p) ? f.pages.filter((x) => x !== p) : inOrder([...f.pages, p]))}>{p}</button>)}</div>
+            {!f.pages.length && <small className="err-text" style={{ display: "block", marginTop: 6 }}>Pick at least one page.</small>}</div>
+          <div className="field"><label>Brand colours</label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><input id="r-c" type="color" value={f.color} onChange={(e) => set("color", e.target.value)} style={{ width: 54, height: 40, padding: 2 }} /><label htmlFor="r-c" className="mut" style={{ fontWeight: 400, fontSize: 13 }}>Main</label></div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><input id="r-c2" type="color" value={f.color2 || "#111111"} onChange={(e) => set("color2", e.target.value)} style={{ width: 54, height: 40, padding: 2 }} /><label htmlFor="r-c2" className="mut" style={{ fontWeight: 400, fontSize: 13 }}>Second <span className="mut">(optional)</span></label></div>
+            </div></div>
+          <details className="more-box"><summary>More options: style, features, screenshots (optional)</summary><div className="more-in">
+          <div className="field"><label>How close to the reference?</label><div className="mk-chips" style={{ marginTop: 0 }}>{[["close", "Look like it"], ["inspired", "Same layout, my colours"], ["loose", "Just the mood"]].map(([k, l]) => <button type="button" key={k} className={"mk-chip" + ((f.fidelity || "close") === k ? " on" : "")} aria-pressed={(f.fidelity || "close") === k} onClick={() => set("fidelity", k)}>{l}</button>)}</div>
+            <small className="mut">Words, pictures, icons and code are always new. &ldquo;Look like it&rdquo; keeps the reference&rsquo;s layout, spacing, type feel and colour mood.</small></div>
+          <div className="field"><label>Image style</label><div className="mk-chips" style={{ marginTop: 0 }}>{[["reference", "Same style as the reference"], ["photos", "Real photos"], ["illustrations", "Illustrations"]].map(([k, l]) => <button type="button" key={k} className={"mk-chip" + ((f.imageStyle || "reference") === k ? " on" : "")} aria-pressed={(f.imageStyle || "reference") === k} onClick={() => set("imageStyle", k)}>{l}</button>)}</div>
+            <small className="mut">Every picture shows your own subject for its section. You can replace any image after the website is made, by clicking it.</small></div>
+          <div className="field"><label>Tone *</label><div className="mk-chips" style={{ marginTop: 0 }}>{TONES.map((t) => <button type="button" key={t.key} className={"mk-chip" + (f.tone === t.key ? " on" : "")} aria-pressed={f.tone === t.key} onClick={() => set("tone", t.key)} title={t.help}>{t.key}</button>)}</div>
+            <small className="mut">{TONES.find((t) => t.key === f.tone)?.help}</small></div>
+          <div className="field"><label>Light or dark?</label><div className="mk-chips" style={{ marginTop: 0 }}>{["Light", "Dark", "Auto"].map((m) => <button type="button" key={m} className={"mk-chip" + (f.mode === m ? " on" : "")} aria-pressed={f.mode === m} onClick={() => set("mode", m)}>{m}</button>)}</div></div>
+          <div className="field"><label>What should this website achieve? <span className="mut">(pick any that apply)</span></label><div className="mk-chips" style={{ marginTop: 0 }}>{GOALS.map((g) => <button type="button" key={g} className={"mk-chip" + (f.goals.includes(g) ? " on" : "")} aria-pressed={f.goals.includes(g)} onClick={() => tog("goals", g)}>{g}</button>)}</div></div>
+          <div className="field"><label>Special functionality</label><div className="mk-chips" style={{ marginTop: 0 }}>{FUNC.map((p) => <button type="button" key={p} className={"mk-chip" + (f.features.includes(p) ? " on" : "")} aria-pressed={f.features.includes(p)} onClick={() => tog("features", p)}>{p}</button>)}</div>
+            <textarea rows={2} style={{ marginTop: 8 }} value={f.extra} onChange={(e) => set("extra", e.target.value)} placeholder="Anything else (booking form, member area, donation link…)" /></div>
+          <div className="field"><label htmlFor="r-s">Screenshots to look at <span className="mut">(up to 5, optional)</span></label><input id="r-s" type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(e) => pickScreens(e.target.files)} />{screens.length > 0 && <small>{screens.length} selected: {screens.map((i) => i.name).join(", ")} <button type="button" className="btn sm" onClick={() => setScreens([])}>Clear</button></small>}
+            <small>Pages of the reference, or screens of your own product such as a dashboard. The AI looks at them to understand the layout. They are never put on the website and never used as facts about your business.</small></div>
+          </div></details>
+        </>}
+
+        {/* One way only: the reference build. The person asked for no "fresh" or "copy" choice, so there is nothing to decide here. */}
+        {last && <p className="card" style={{ margin: "18px 0 0", padding: 14, fontSize: 14, boxShadow: "none" }}>
+          <b>The AI builds your website in this design.</b> It studies the design you picked page by page, writes every page with your words, photos, colours and logo, then checks its own work and fixes it. About 20 to 40 minutes; you can leave this page while it works.</p>}
         {/* No kit picker: every build follows all design kits, always (backend/src/lib/designkits.ts defaultKitIds). */}
-        {last && how === "claude" && <details className="field" style={{ marginTop: 14 }}><summary style={{ cursor: "pointer" }}>Advanced: extra design skills</summary>
+        {last && how === "claude" && <details className="more-box"><summary>For experts: extra design skills and the AI prompt</summary><div className="more-in">
           <p className="mut" style={{ fontSize: 13, margin: "8px 0" }}>Good web-design skills are already applied to every website, so the client never has to ask for them. Add more here only if you want them: links to a GitHub repository, a skill folder or a SKILL.md, one per line. Your own links get their own review of the finished site, which is then fixed.</p>
           <label htmlFor="r-sk" className="sr-only">Extra design skills from GitHub</label>
-          <textarea id="r-sk" rows={2} value={f.skills} onChange={(e) => set("skills", e.target.value)} placeholder="https://github.com/your-name/your-skills/tree/main/skills/web-design" spellCheck={false} /></details>}
-        {last && how === "claude" && <div className="field" style={{ marginTop: 14 }}>
+          <textarea id="r-sk" rows={2} value={f.skills} onChange={(e) => set("skills", e.target.value)} placeholder="https://github.com/your-name/your-skills/tree/main/skills/web-design" spellCheck={false} />
+        <div className="field" style={{ marginTop: 14 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><button type="button" className="btn sm" disabled={!ok || promptBusy || busy} onClick={showPrompt}>{promptBusy ? <><Loader2 size={13} className="spin" /> Writing the prompt…</> : promptText ? "Make the prompt again from the form" : "See the prompt"}</button>
             <small className="mut">Free: no AI is used to write it. Read it and change anything before you build.</small></div>
           {promptText && <><label htmlFor="r-prompt" style={{ display: "block", marginTop: 10 }}>The prompt the AI will work from</label>
@@ -384,12 +397,15 @@ export default function Redesign({ params }: { params: Promise<{ slug: string }>
             <small className="mut">When the build starts, the measured facts and screenshots of the reference are added below this.{researchAtBuild ? " There is no researched index yet, so the build first researches your field and adds what it finds (topics and wording, never facts) and the facts still missing." : ""}</small>
             {estimate && <p role="status" style={{ margin: "6px 0 0", fontSize: 13 }}><b>Estimate for this build:</b> about {estimate.minutes.low} to {estimate.minutes.high} minutes{estimate.cost.known ? `, roughly $${estimate.cost.low.toFixed(2)} to $${estimate.cost.high.toFixed(2)} of AI use` : ""}. <span className="mut">{estimate.basis}</span></p>}
             {promptStale && <p role="status" style={{ margin: "6px 0 0", fontSize: 13, color: "var(--warn, #b54708)" }}>Your answers changed after this prompt was made. {promptEdited ? "You edited it, so your edited prompt is used as it is (your own words are put back on top if missing). Make it again to include the new answers." : "It will be made again from your current answers when you build."} <button type="button" className="btn sm" onClick={showPrompt} disabled={promptBusy}>Make it again now</button></p>}</>}
-        </div>}
-        {busy && stepText && <p role="status" aria-live="polite" style={{ margin: "12px 0 0", fontSize: 13.5 }}><Loader2 size={14} style={{ verticalAlign: -2, marginRight: 6 }} className="spin" />{stepText}</p>}
+        </div></div></details>}
+        {busy && (stepText || progress) && <div style={{ margin: "12px 0 0" }}><BuildProgress progress={progress} startedAt={startedAt} step={stepText} /></div>}
         {err && <p className="err-text" role="alert">{err}</p>}
+        {resumeDraft && !busy && <p style={{ margin: "8px 0 0", display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="btn primary" onClick={resumeBuild}>Continue the build</button>
+          <button type="button" className="btn" onClick={() => router.push(`/drafts/${resumeDraft}`)}>Open what it made</button></p>}
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 20, borderTop: "1px solid var(--line)", paddingTop: 16 }}>
           <button type="button" className="btn" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}><ArrowLeft size={14} /> Back</button>
-          {last ? <button type="button" className="btn dark" disabled={!ok || busy || (how === "clone" && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && !/^https:\/\/\S+\.\S+/.test(demoUrl.trim()))} onClick={create}><Sparkles size={15} /> {busy ? (how === "clone" ? "Working…" : "Building…") : how === "clone" ? "Copy it and use my content" : how === "claude" ? "Generate like Claude" : "Create my website"}</button>
+          {last ? <button type="button" className="btn dark" disabled={!ok || busy || (how === "clone" && /(full_screen_preview|screenfull|preview\/iframe)/i.test(ref?.preview ?? "") && !/^https:\/\/\S+\.\S+/.test(demoUrl.trim()))} onClick={create}><Sparkles size={15} /> {busy ? (how === "clone" ? "Working…" : "Building…") : how === "clone" ? "Copy it and use my content" : how === "claude" ? "Build my website" : "Create my website"}</button>
             : <button type="button" className="btn dark" disabled={!stepReady[step]} onClick={next}>Next <ArrowRight size={14} /></button>}
         </div>
       </div>

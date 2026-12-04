@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertPublicUrl } from "./netguard";
 import { fontsReady, openBrowser } from "./rendercheck";
+import { compareTimelines, recordTimeline, type Timeline } from "./motionrecord";
 
 /* FRAME-BY-FRAME MOTION COMPARE. A page is replayed in a real browser the same way every time: open at 1440x900, then scroll to evenly spaced stops; right after each stop
    the page is sampled every 100 ms for about 1.5 seconds. For every visible element the opacity, the offset (translate) and the scale are recorded at each sample. An
@@ -12,7 +13,7 @@ import { fontsReady, openBrowser } from "./rendercheck";
 
 export type Kind = "up" | "down" | "left" | "right" | "scale" | "fade";
 export type Entrance = { kind: Kind; dist: number; fade: boolean; ms: number };
-export type MotionSummary = { stops: number; total: number; byKind: Partial<Record<Kind, { n: number; dist: number; ms: number }>> };
+export type MotionSummary = { stops: number; total: number; byKind: Partial<Record<Kind, { n: number; dist: number; ms: number }>>; /** what happens while scrolling, per section (motionrecord.ts) */ timeline?: Timeline | null };
 export type MotionGap = { id: string; severity: "high" | "medium" | "low"; what: string; ref: string; mine: string; fix: string };
 
 /** in-page: snapshot of the visible elements (ES5, never throws, writes nothing to the page except one marker attribute) */
@@ -75,17 +76,18 @@ export function compareMotion(ref: MotionSummary, mine: MotionSummary): MotionGa
     if (r.dist >= 12 && (m.dist < r.dist * 0.6 || m.dist > r.dist * 1.6)) out.push({ id: `compare-motion-${k}-distance`, severity: "low", what: `The distance of the "${WORD[k]}" entrance is off`, ref: `${r.dist}px`, mine: `${m.dist}px`, fix: `Set data-dist to about ${r.dist} on the elements that ${WORD[k]}.` });
     if (r.ms >= 150 && (m.ms < r.ms * 0.6 || m.ms > r.ms * 1.6)) out.push({ id: `compare-motion-${k}-time`, severity: "low", what: `The speed of the "${WORD[k]}" entrance is off`, ref: `${r.ms}ms`, mine: `${m.ms}ms`, fix: `Set the duration to about ${r.ms}ms (data-dur or the kit's duration variable) for these elements.` });
   }
+  if (ref.timeline && mine.timeline) out.push(...compareTimelines(ref.timeline, mine.timeline));
   for (const k of Object.keys(mine.byKind) as Kind[]) { const m = mine.byKind[k]!; if (!ref.byKind[k] && ref.total >= 3 && m.n / Math.max(1, mine.total) > 0.6) out.push({ id: `compare-motion-${k}-everywhere`, severity: "low", what: `Almost everything ${WORD[k]}, the reference mixes sides`, ref: Object.keys(ref.byKind).join(", "), mine: `${m.n} of ${mine.total}`, fix: "Vary the entrances like the reference: different sides and distances for different kinds of element." }); }
   return out;
 }
 
 /** replay a page in a real browser and summarise its entrances */
 /** one retry: a browser that failed to start or load once must not silently switch the animation check off */
-export async function measureMotion(url: string, o: { allowLocal?: boolean; stops?: number } = {}): Promise<MotionSummary | null> {
+export async function measureMotion(url: string, o: { allowLocal?: boolean; stops?: number; timeline?: boolean } = {}): Promise<MotionSummary | null> {
   return (await measureOnce(url, o)) ?? (await measureOnce(url, o));
 }
 
-async function measureOnce(url: string, o: { allowLocal?: boolean; stops?: number } = {}): Promise<MotionSummary | null> {
+async function measureOnce(url: string, o: { allowLocal?: boolean; stops?: number; timeline?: boolean } = {}): Promise<MotionSummary | null> {
   try { const u = new URL(url); if (!o.allowLocal) { if (u.protocol !== "https:") return null; await assertPublicUrl(u, true); } } catch { return null; }
   const dir = await mkdtemp(join(tmpdir(), "elanstercms-motion-")); await mkdir(join(dir, "p"), { recursive: true });
   const b = await openBrowser(join(dir, "p"), true); if (!b) { await rm(dir, { recursive: true, force: true }).catch(() => {}); return null; }
@@ -107,6 +109,7 @@ async function measureOnce(url: string, o: { allowLocal?: boolean; stops?: numbe
       for (let s = 0; s < 15; s++) { const els = (await evalv<Snap[]>(SAMPLER)) ?? []; samples.push({ t: Date.now() - t0, els }); await wait(90); }
       ents.push(...entrancesFrom(samples, seen));
     }
-    return summarize(ents, stops);
+    const timeline = o.timeline === false ? null : await recordTimeline(evalv).catch(() => null);
+    return { ...summarize(ents, stops), timeline };
   } catch { return null; } finally { await b.close(); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }

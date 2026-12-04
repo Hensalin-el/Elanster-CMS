@@ -1,4 +1,15 @@
-import { anthropicModel, askAI, chain, geminiModel, type AIImage, type AIMessage, type AITier } from "./ai";
+import { anthropicModel, askAI, callerOf, chain, geminiModel, GEMINI_THINK_ROOM, logCall, type AIImage, type AIMessage, type AITier } from "./ai";
+
+/* Claude's prompt cache for a tool-using agent: every step sends the whole conversation again, and before only the system prompt was cached,
+   so a long build paid full price for its growing history on every step. The newest message is now marked as a cache point on each step
+   (older marks removed: at most 4 are allowed), so the next step reads everything before it from the cache (about a tenth of the price). */
+function markCache(messages: Json[]) {
+  for (const m of messages) if (Array.isArray(m.content)) for (const b of m.content as Json[]) delete b.cache_control;
+  const last = messages[messages.length - 1]; if (!last) return;
+  if (typeof last.content === "string") last.content = [{ type: "text", text: last.content }];
+  const blocks = last.content as Json[]; const tail = blocks[blocks.length - 1];
+  if (tail && tail.type !== "thinking" && tail.type !== "redacted_thinking") tail.cache_control = { type: "ephemeral" };
+}
 
 /* A small tool-using agent loop. The model is given tools, asks for one or more, sees what each returned (text and pictures), and keeps going until it answers
    without asking for a tool or the step limit is reached. This is what lets the CMS work the way a person does: build, look at the result, find what is wrong,
@@ -145,6 +156,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
     finally { if (timer) clearTimeout(timer); }
   };
   const usage: AgentUsage = { input: 0, output: 0, cached: 0, calls: 0 };
+  const caller = callerOf();   // which build step runs this agent, for the AI call log
   const stop = (stopped: AgentResult["stopped"], text: string, steps: number, error?: string): AgentResult => ({ text, steps, calls, stopped, error, usage });
 
   let nudges = 0; let cutoffs = 0;
@@ -158,12 +170,15 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
     const tools = o.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
     for (let step = 1; step <= maxSteps; step++) {
       if (o.signal?.aborted) return stop("error", "", step - 1, "Stopped by you."); if (Date.now() > until) return stop("time", "", step - 1);
-      let j: { content?: Json[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number } };
+      let j: { content?: Json[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
+      markCache(messages); const t0 = Date.now();
       // with thinking on, the assistant's content (thinking blocks included) is sent back unchanged below, as the API requires
       try { j = (await post("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01" }, { model, max_tokens: maxTokens, ...(think ? { thinking: { type: "adaptive" } } : {}), system: [{ type: "text", text: o.system, cache_control: { type: "ephemeral" } }], tools, messages }, "Anthropic", o.requestTimeoutMs)) as typeof j; }
-      catch (e) { return stop("error", "", step - 1, (e as Error).message); }
-      // Anthropic reports cache reads separately from input_tokens, so the full input is both
-      addUsage(usage, { input: (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0), output: j.usage?.output_tokens, cached: j.usage?.cache_read_input_tokens });
+      catch (e) { void logCall({ provider: "anthropic", model, caller, stage: `agent step ${step}`, ms: Date.now() - t0, ok: false, error: String((e as Error).message).slice(0, 300) }); return stop("error", "", step - 1, (e as Error).message); }
+      // Anthropic reports cache reads (and cache writes) separately from input_tokens, so the full input is all three
+      const cw = j.usage?.cache_creation_input_tokens ?? 0;
+      addUsage(usage, { input: (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + cw, output: j.usage?.output_tokens, cached: j.usage?.cache_read_input_tokens });
+      void logCall({ provider: "anthropic", model, caller, stage: `agent step ${step}`, think, maxTokens, ms: Date.now() - t0, ok: true, truncated: j.stop_reason === "max_tokens", usage: { input: (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + cw, output: j.usage?.output_tokens ?? 0, cached: j.usage?.cache_read_input_tokens ?? 0, cacheWrite: cw } });
       const content = j.content ?? [];
       const uses = content.filter((c) => c.type === "tool_use") as { id: string; name: string; input: Record<string, unknown> }[];
       // a reply cut off by the length limit is not a finished job: its unfinished tool calls are dropped and the agent is asked to go on in smaller pieces
@@ -215,8 +230,10 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   for (let step = 1; step <= maxSteps; step++) {
     if (o.signal?.aborted) return stop("error", "", step - 1, "Stopped by you."); if (Date.now() > until) return stop("time", "", step - 1);
     let j: { candidates?: { content?: { parts?: Json[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number } };
-    try { j = (await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { "x-goog-api-key": key }, { systemInstruction: { parts: [{ text: o.system }] }, contents, tools: [{ functionDeclarations }], generationConfig: { maxOutputTokens: maxTokens, temperature: 1 } }, "Gemini")) as typeof j; }
-    catch (e) { return stop("error", "", step - 1, (e as Error).message); }
+    const t0 = Date.now();
+    try { j = (await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { "x-goog-api-key": key }, { systemInstruction: { parts: [{ text: o.system }] }, contents, tools: [{ functionDeclarations }], generationConfig: { maxOutputTokens: maxTokens + GEMINI_THINK_ROOM(), temperature: 1 } }, "Gemini")) as typeof j; }
+    catch (e) { void logCall({ provider: "gemini", model, caller, stage: `agent step ${step}`, ms: Date.now() - t0, ok: false, error: String((e as Error).message).slice(0, 300) }); return stop("error", "", step - 1, (e as Error).message); }
+    void logCall({ provider: "gemini", model, caller, stage: `agent step ${step}`, maxTokens, ms: Date.now() - t0, ok: true, truncated: j.candidates?.[0]?.finishReason === "MAX_TOKENS", usage: { input: j.usageMetadata?.promptTokenCount ?? 0, output: (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0), cached: j.usageMetadata?.cachedContentTokenCount ?? 0 } });
     addUsage(usage, { input: j.usageMetadata?.promptTokenCount, output: (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0), cached: j.usageMetadata?.cachedContentTokenCount });
     const parts = j.candidates?.[0]?.content?.parts ?? [];
     const fcs = parts.filter((p) => p.functionCall) as { functionCall: { name: string; args?: Record<string, unknown> } }[];

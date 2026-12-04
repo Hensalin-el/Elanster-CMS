@@ -44,6 +44,23 @@ const SHADOW = (v: string) => v === "none" || v.length <= 160 && (
 );
 /** Two percentages from 0 to 100, like "30% 65%". */
 const POS = (v: string) => { const m = /^(\d{1,3}(?:\.\d)?)% (\d{1,3}(?:\.\d)?)%$/.exec(v); return !!m && +m[1] <= 100 && +m[2] <= 100; };
+/** A gradient the editor's gradient picker writes: linear at an angle, or radial, with 2 to 4 colour stops (each optionally at a percentage). Nothing else
+    (no url(), no var(), no nested functions besides rgb/rgba) gets through. */
+const STOP = String.raw`(?:#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]+\)|transparent)(?:\s+\d{1,3}%)?`;
+const GRADIENT_RE = new RegExp(String.raw`^(?:linear-gradient\((?:\d{1,3}deg,\s*)?|radial-gradient\((?:circle|ellipse)(?:\s+at\s+(?:center|top|bottom|left|right))?,\s*)${STOP}(?:,\s*${STOP}){1,3}\)$`, "i");
+export const isGradient = (v: string) => v.length <= 240 && GRADIENT_RE.test(v);
+/** Picture and box shapes, as fixed CSS: the editor sends only the shape's name. */
+export const SHAPES: Record<string, Record<string, string | null>> = {
+  none: { "border-radius": null, "clip-path": null, "aspect-ratio": null },
+  rounded: { "border-radius": "24px", "clip-path": null, "aspect-ratio": null },
+  circle: { "border-radius": "50%", "clip-path": null, "aspect-ratio": "1 / 1", "object-fit": "cover" },
+  pill: { "border-radius": "999px", "clip-path": null, "aspect-ratio": null },
+  arch: { "border-radius": "999px 999px 0 0", "clip-path": null, "aspect-ratio": "4 / 5", "object-fit": "cover" },
+  blob: { "border-radius": "42% 58% 63% 37% / 41% 44% 56% 59%", "clip-path": null, "aspect-ratio": "1 / 1", "object-fit": "cover" },
+  hexagon: { "border-radius": "0", "clip-path": "polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)", "aspect-ratio": "1 / 1", "object-fit": "cover" },
+  diamond: { "border-radius": "0", "clip-path": "polygon(50% 0,100% 50%,50% 100%,0 50%)", "aspect-ratio": "1 / 1", "object-fit": "cover" },
+  slant: { "border-radius": "0", "clip-path": "polygon(0 0,100% 0,100% 86%,0 100%)", "aspect-ratio": null },
+};
 /** Only properties the editor can write: each value is checked here before it reaches an HTML attribute. */
 export const STYLE_PROPS: Record<string, { css: string; ok: (v: string) => boolean }> = {
   color: { css: "color", ok: (v) => COLOR.test(v) },
@@ -101,6 +118,17 @@ export function setElementStyle(files: DraftFile[], page: string, path: number[]
       if (!/^(\.\.\/)*[a-z0-9][a-z0-9/_.-]{0,160}\.(jpe?g|png|webp|avif)$/i.test(v) || v.includes("..//")) return { ok: false, error: "That picture is not one of the site's pictures." };
       decls["background-image"] = `linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url('${v}')`; decls["background-size"] = "cover"; decls["background-position"] = "center"; decls["color"] = "#ffffff";
       continue;
+    }
+    if (k === "gradient" || k === "textGradient") {   // a gradient background, or gradient-filled text (the gradient shows through the letters)
+      const v = String(raw).trim(); const text = k === "textGradient";
+      if (v && !isGradient(v)) return { ok: false, error: "That gradient could not be used. Pick the colours again." };
+      decls["background-image"] = v || null;
+      if (text) { for (const c of ["-webkit-background-clip", "background-clip"]) decls[c] = v ? "text" : null; decls["-webkit-text-fill-color"] = v ? "transparent" : null; }
+      continue;
+    }
+    if (k === "shape") {
+      const s = SHAPES[String(raw).trim()]; if (!s) return { ok: false, error: "That shape is not available." };
+      Object.assign(decls, s); continue;
     }
     const p = STYLE_PROPS[k]; if (!p) return { ok: false, error: `Cannot change “${k}”.` };
     const v = String(raw).trim(); if (!v) { decls[p.css] = null; continue; }
